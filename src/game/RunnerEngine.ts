@@ -99,9 +99,7 @@ export class RunnerEngine {
   private hitstopTimer = 0;
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
-  private activePointerId: number | null = null;
-  private pointerStart: { x: number; y: number } | null = null;
-  private swipeTriggered = false;
+  private pointers = new Map<number, { x: number; y: number; triggered: boolean }>();
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
@@ -161,6 +159,7 @@ export class RunnerEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -320,6 +319,7 @@ export class RunnerEngine {
     soundManager.unlock();
     soundManager.play('start');
     this.clearEntities();
+    this.pointers.clear();
 
     this.phase = 'playing';
     this.lane = 1;
@@ -358,6 +358,7 @@ export class RunnerEngine {
   }
 
   public togglePause(): void {
+    this.pointers.clear();
     if (this.phase === 'playing') {
       this.phase = 'paused';
       this.saveRecords();
@@ -370,6 +371,7 @@ export class RunnerEngine {
   }
 
   public returnToTitle(): void {
+    this.pointers.clear();
     this.saveRecords();
     this.phase = 'title';
     this.activeForm = 'ben';
@@ -481,47 +483,61 @@ export class RunnerEngine {
     }
   };
 
-  private handlePointerDown = (e: PointerEvent): void => {
-    soundManager.unlock();
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('button')) return;
-    if (this.phase !== 'playing') return;
-
-    this.activePointerId = e.pointerId;
-    this.pointerStart = { x: e.clientX, y: e.clientY };
-    this.swipeTriggered = false;
-  };
-
-  private handlePointerMove = (e: PointerEvent): void => {
-    if (
-      this.phase !== 'playing' ||
-      this.activePointerId !== e.pointerId ||
-      !this.pointerStart ||
-      this.swipeTriggered
-    ) {
-      return;
-    }
-
-    const dx = e.clientX - this.pointerStart.x;
-    const dy = e.clientY - this.pointerStart.y;
+  private dispatchSwipe(dx: number, dy: number): void {
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
-    if (Math.max(absX, absY) < 22) return;
-
-    this.swipeTriggered = true;
     if (absX > absY) {
       this.queueLaneChange(dx < 0 ? -1 : 1);
     } else {
       if (dy < 0) this.queueJump();
       else this.queueSlide();
     }
+  }
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    soundManager.unlock();
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('button')) return;
+    if (this.phase !== 'playing') return;
+
+    this.pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      triggered: false,
+    });
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    if (this.phase !== 'playing') return;
+    const entry = this.pointers.get(e.pointerId);
+    if (!entry || entry.triggered) return;
+
+    const dx = e.clientX - entry.x;
+    const dy = e.clientY - entry.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+
+    entry.triggered = true;
+    this.dispatchSwipe(dx, dy);
   };
 
   private handlePointerEnd = (e: PointerEvent): void => {
-    if (this.activePointerId === e.pointerId) {
-      this.activePointerId = null;
-      this.pointerStart = null;
-      this.swipeTriggered = false;
+    const entry = this.pointers.get(e.pointerId);
+    if (!entry) return;
+    this.pointers.delete(e.pointerId);
+
+    // Also catch rapid flicks that lift before pointermove passes threshold
+    if (this.phase === 'playing' && !entry.triggered && e.type === 'pointerup') {
+      const dx = e.clientX - entry.x;
+      const dy = e.clientY - entry.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 16) {
+        this.dispatchSwipe(dx, dy);
+      }
+    }
+  };
+
+  private handleTouchMovePrevent = (e: TouchEvent): void => {
+    if (this.phase === 'playing') {
+      e.preventDefault();
     }
   };
 
@@ -535,9 +551,7 @@ export class RunnerEngine {
   };
 
   private handleBlur = (): void => {
-    this.activePointerId = null;
-    this.pointerStart = null;
-    this.swipeTriggered = false;
+    this.pointers.clear();
     if (this.phase === 'playing') {
       this.togglePause();
     }
@@ -558,6 +572,9 @@ export class RunnerEngine {
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerEnd);
     window.addEventListener('pointercancel', this.handlePointerEnd);
+    this.renderer.domElement.addEventListener('touchmove', this.handleTouchMovePrevent, {
+      passive: false,
+    });
   }
 
   private unbindEvents(): void {
@@ -569,6 +586,7 @@ export class RunnerEngine {
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerEnd);
     window.removeEventListener('pointercancel', this.handlePointerEnd);
+    this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMovePrevent);
   }
 
   private emitHud(): void {

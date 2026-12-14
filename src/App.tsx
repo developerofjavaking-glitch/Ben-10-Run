@@ -56,6 +56,8 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() =>
     detectTouchControlsDefault()
   );
+  const manualTouchOverrideRef = useRef<boolean>(false);
+  const lastTouchBtnAtRef = useRef<number>(0);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -66,7 +68,15 @@ export default function App() {
     });
     engineRef.current = engine;
 
+    const onResize = () => {
+      if (!manualTouchOverrideRef.current) {
+        setShowTouchControls(detectTouchControlsDefault());
+      }
+    };
+    window.addEventListener('resize', onResize);
+
     return () => {
+      window.removeEventListener('resize', onResize);
       engine.dispose();
       engineRef.current = null;
     };
@@ -90,7 +100,20 @@ export default function App() {
   }, []);
 
   const handleToggleTouchControls = useCallback(() => {
+    manualTouchOverrideRef.current = true;
     setShowTouchControls((prev) => !prev);
+  }, []);
+
+  const triggerTouchAction = useCallback((action: () => void, fromPointerDown: boolean) => {
+    const now = performance.now();
+    if (fromPointerDown) {
+      lastTouchBtnAtRef.current = now;
+      soundManager.unlock();
+      action();
+    } else if (now - lastTouchBtnAtRef.current > 350) {
+      soundManager.unlock();
+      action();
+    }
   }, []);
 
   const formMeta = FORM_LABELS[hud.form];
@@ -98,9 +121,9 @@ export default function App() {
     hud.form !== 'ben' ? Math.max(0, Math.min(100, (hud.formTimer / hud.formDuration) * 100)) : 0;
 
   return (
-    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100 touch-none">
       {/* Isolated WebGL Viewport */}
-      <div ref={mountRef} className="absolute inset-0 w-full h-full" />
+      <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
       {/* TITLE SCREEN */}
       {hud.phase === 'title' && (
@@ -259,10 +282,11 @@ export default function App() {
                     aria-label="Move left lane"
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      soundManager.unlock();
-                      engineRef.current?.queueLaneChange(-1);
+                      e.stopPropagation();
+                      triggerTouchAction(() => engineRef.current?.queueLaneChange(-1), true);
                     }}
-                    className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => triggerTouchAction(() => engineRef.current?.queueLaneChange(-1), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
                   >
                     <ArrowLeft className="w-6 h-6" />
                   </button>
@@ -271,10 +295,11 @@ export default function App() {
                     aria-label="Move right lane"
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      soundManager.unlock();
-                      engineRef.current?.queueLaneChange(1);
+                      e.stopPropagation();
+                      triggerTouchAction(() => engineRef.current?.queueLaneChange(1), true);
                     }}
-                    className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => triggerTouchAction(() => engineRef.current?.queueLaneChange(1), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
                   >
                     <ArrowRight className="w-6 h-6" />
                   </button>
@@ -287,10 +312,11 @@ export default function App() {
                     aria-label="Slide or fast fall"
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      soundManager.unlock();
-                      engineRef.current?.queueSlide();
+                      e.stopPropagation();
+                      triggerTouchAction(() => engineRef.current?.queueSlide(), true);
                     }}
-                    className="inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#2a1c1c] border border-white/20 active:border-amber-400 text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => triggerTouchAction(() => engineRef.current?.queueSlide(), false)}
+                    className="touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#2a1c1c] border border-white/20 active:border-amber-400 text-slate-100 active:scale-95 transition-transform cursor-pointer"
                   >
                     <ArrowDown className="w-6 h-6" />
                   </button>
@@ -299,10 +325,11 @@ export default function App() {
                     aria-label="Jump"
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      soundManager.unlock();
-                      engineRef.current?.queueJump();
+                      e.stopPropagation();
+                      triggerTouchAction(() => engineRef.current?.queueJump(), true);
                     }}
-                    className="inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#11261a]/92 active:bg-[#39e600] active:text-[#07110a] border border-[#39e600]/60 text-[#84ff4d] active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => triggerTouchAction(() => engineRef.current?.queueJump(), false)}
+                    className="touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#11261a]/92 active:bg-[#39e600] active:text-[#07110a] border border-[#39e600]/60 text-[#84ff4d] active:scale-95 transition-transform cursor-pointer"
                   >
                     <ArrowUp className="w-6 h-6" />
                   </button>

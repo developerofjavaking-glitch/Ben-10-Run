@@ -20,7 +20,16 @@
     font-family: var(--font-sans);
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
     touch-action: none;
+  }
+
+  button,
+  canvas {
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
