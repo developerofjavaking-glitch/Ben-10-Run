@@ -1,0 +1,619 @@
+import * as THREE from 'three';
+import { GameMaterialLibrary } from './materials';
+
+export const LANE_X = [-2.55, 0, 2.55] as const;
+export const CHUNK_LEN = 30;
+export const NUM_CHUNKS = 7;
+
+export type ObstacleKind = 'low_barrier' | 'laser_gate' | 'hover_train' | 'ramp' | 'drone';
+
+export interface ActiveObstacle {
+  id: number;
+  kind: ObstacleKind;
+  lane: number;
+  x: number;
+  y: number;
+  z: number;
+  halfW: number;
+  minY: number;
+  maxY: number;
+  halfZ: number;
+  speedOffset: number; // e.g., moving hover-train
+  mesh: THREE.Group;
+  rotorA?: THREE.Object3D;
+  rotorB?: THREE.Object3D;
+  beamMesh?: THREE.Mesh;
+  smashed: boolean;
+}
+
+export interface ActiveCollectible {
+  id: number;
+  kind: 'orb' | 'core';
+  lane: number;
+  x: number;
+  y: number;
+  z: number;
+  mesh: THREE.Group;
+  collected: boolean;
+}
+
+export interface TrackChunk {
+  group: THREE.Group;
+  z: number;
+}
+
+export interface ParticleBurstPool {
+  update: (dt: number) => void;
+  spawn: (x: number, y: number, z: number, colorHex: number, count?: number, speed?: number) => void;
+  dispose: () => void;
+}
+
+export function createTrackChunks(mats: GameMaterialLibrary): {
+  chunks: TrackChunk[];
+  dispose: () => void;
+} {
+  const geos: THREE.BufferGeometry[] = [];
+  const localMats: THREE.Material[] = [];
+  const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const regMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const roadGeo = regGeo(new THREE.PlaneGeometry(9.4, CHUNK_LEN));
+  const shoulderGeo = regGeo(new THREE.BoxGeometry(5.5, 0.35, CHUNK_LEN));
+  const groundExtendGeo = regGeo(new THREE.PlaneGeometry(90, CHUNK_LEN));
+  const groundMat = regMat(
+    new THREE.MeshStandardMaterial({ color: 0x091018, roughness: 0.95, metalness: 0.05 })
+  );
+
+  const pylonPostGeo = regGeo(new THREE.CylinderGeometry(0.14, 0.18, 4.4, 8));
+  const pylonArmGeo = regGeo(new THREE.BoxGeometry(1.1, 0.14, 0.18));
+  const pylonLampGeo = regGeo(new THREE.BoxGeometry(0.65, 0.1, 0.24));
+  const railGeo = regGeo(new THREE.BoxGeometry(0.14, 0.16, CHUNK_LEN));
+  const archPostGeo = regGeo(new THREE.BoxGeometry(0.45, 7.2, 0.6));
+  const archBeamGeo = regGeo(new THREE.BoxGeometry(11.4, 0.55, 0.7));
+  const archTrimGeo = regGeo(new THREE.BoxGeometry(10.6, 0.14, 0.76));
+
+  const bldgGeoA = regGeo(new THREE.BoxGeometry(7.5, 22, 10));
+  const bldgGeoB = regGeo(new THREE.BoxGeometry(6.5, 32, 9));
+  const bldgGeoC = regGeo(new THREE.BoxGeometry(8.5, 16, 11));
+  const roofCapMat = regMat(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
+  );
+
+  const chunks: TrackChunk[] = [];
+
+  for (let i = 0; i < NUM_CHUNKS; i++) {
+    const group = new THREE.Group();
+    const z = 15 - i * CHUNK_LEN;
+    group.position.z = z;
+
+    // Extended dark urban ground so there are never floating-void edges
+    const outerGround = new THREE.Mesh(groundExtendGeo, groundMat);
+    outerGround.rotation.x = -Math.PI / 2;
+    outerGround.position.y = -0.18;
+    group.add(outerGround);
+
+    // Main 3-lane track surface
+    const road = new THREE.Mesh(roadGeo, mats.trackSurface);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0;
+    road.receiveShadow = true;
+    group.add(road);
+
+    // Left & right raised metro platforms
+    [-7.45, 7.45].forEach((sx) => {
+      const shoulder = new THREE.Mesh(shoulderGeo, mats.sidewalk);
+      shoulder.position.set(sx, 0.16, 0);
+      shoulder.receiveShadow = true;
+      group.add(shoulder);
+    });
+
+    // Side metallic guardrails
+    [-4.75, 4.75].forEach((rx) => {
+      const rail = new THREE.Mesh(railGeo, mats.trackRail);
+      rail.position.set(rx, 0.48, 0);
+      group.add(rail);
+    });
+
+    // Glowing Omnitrix street pylons (2 per side per chunk)
+    [-9, 6].forEach((pz) => {
+      [-4.95, 4.95].forEach((px) => {
+        const sign = px < 0 ? 1 : -1;
+        const post = new THREE.Mesh(pylonPostGeo, mats.pylonBody);
+        post.position.set(px, 2.2, pz);
+        group.add(post);
+
+        const arm = new THREE.Mesh(pylonArmGeo, mats.pylonBody);
+        arm.position.set(px + sign * 0.48, 4.3, pz);
+        group.add(arm);
+
+        const lamp = new THREE.Mesh(pylonLampGeo, mats.omniGlow);
+        lamp.position.set(px + sign * 0.72, 4.22, pz);
+        group.add(lamp);
+      });
+    });
+
+    // Overhead Metro Gantry Arch every other chunk
+    if (i % 2 === 0) {
+      [-5.2, 5.2].forEach((ax) => {
+        const ap = new THREE.Mesh(archPostGeo, mats.pylonBody);
+        ap.position.set(ax, 3.6, 0);
+        group.add(ap);
+      });
+      const beam = new THREE.Mesh(archBeamGeo, mats.pylonBody);
+      beam.position.set(0, 7.1, 0);
+      group.add(beam);
+
+      const trim = new THREE.Mesh(archTrimGeo, mats.omniGlow);
+      trim.position.set(0, 6.82, 0);
+      group.add(trim);
+    }
+
+    // Parallax Bellwood Skyline Towers on both flanks
+    const leftPositions: [number, number, THREE.BufferGeometry, number][] = [
+      [-15.5, -8, bldgGeoA, 22],
+      [-16.5, 6, bldgGeoB, 32],
+      [-26, -1, bldgGeoB, 32],
+    ];
+    const rightPositions: [number, number, THREE.BufferGeometry, number][] = [
+      [15.5, -6, bldgGeoC, 16],
+      [16.2, 8, bldgGeoB, 32],
+      [25.5, 1, bldgGeoA, 22],
+    ];
+
+    [...leftPositions, ...rightPositions].forEach(([bx, bz, geo, h]) => {
+      const bldg = new THREE.Mesh(geo, mats.buildingMat);
+      bldg.position.set(bx, h / 2 - 0.2, bz);
+      group.add(bldg);
+
+      const cap = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(6.8, 0.6, 9.4)),
+        roofCapMat
+      );
+      cap.position.set(bx, h + 0.1, bz);
+      group.add(cap);
+    });
+
+    chunks.push({ group, z });
+  }
+
+  return {
+    chunks,
+    dispose: () => {
+      geos.forEach((g) => g.dispose());
+      localMats.forEach((m) => m.dispose());
+    },
+  };
+}
+
+export class WorldEntityBuilder {
+  private geos: THREE.BufferGeometry[] = [];
+  private localMats: THREE.Material[] = [];
+  private mats: GameMaterialLibrary;
+  private nextId = 1;
+
+  // Shared obstacle geometries
+  private barrierPostGeo: THREE.CylinderGeometry;
+  private barrierBoardGeo: THREE.BoxGeometry;
+  private barrierRailGeo: THREE.BoxGeometry;
+  private barrierShadowGeo: THREE.PlaneGeometry;
+  private gatePostGeo: THREE.BoxGeometry;
+  private gateSignGeo: THREE.BoxGeometry;
+  private gateLaserGeo: THREE.CylinderGeometry;
+  private trainBodyGeo: THREE.BoxGeometry;
+  private trainCabGeo: THREE.BoxGeometry;
+  private trainRoofGeo: THREE.BoxGeometry;
+  private trainLampGeo: THREE.SphereGeometry;
+  private trainThrusterGeo: THREE.CylinderGeometry;
+  private rampDeckGeo: THREE.BoxGeometry;
+  private rampSideGeo: THREE.BoxGeometry;
+  private droneBodyGeo: THREE.SphereGeometry;
+  private droneCrestGeo: THREE.CylinderGeometry;
+  private droneRotorGeo: THREE.BoxGeometry;
+  private droneShadowGeo: THREE.PlaneGeometry;
+  private orbSphereGeo: THREE.OctahedronGeometry;
+  private orbRingGeo: THREE.TorusGeometry;
+  private coreDiscGeo: THREE.CylinderGeometry;
+  private coreRingGeo: THREE.TorusGeometry;
+
+  constructor(mats: GameMaterialLibrary) {
+    this.mats = mats;
+    const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.geos.push(g);
+      return g;
+    };
+
+    this.barrierPostGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.15, 10));
+    this.barrierBoardGeo = regGeo(new THREE.BoxGeometry(2.05, 0.56, 0.22));
+    this.barrierRailGeo = regGeo(new THREE.BoxGeometry(2.15, 0.12, 0.26));
+    this.barrierShadowGeo = regGeo(new THREE.PlaneGeometry(2.3, 1.0));
+
+    this.gatePostGeo = regGeo(new THREE.BoxGeometry(0.22, 3.2, 0.26));
+    this.gateSignGeo = regGeo(new THREE.BoxGeometry(2.1, 0.62, 0.28));
+    this.gateLaserGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.055, 2.0, 10));
+
+    this.trainBodyGeo = regGeo(new THREE.BoxGeometry(2.16, 2.65, 10.2));
+    this.trainCabGeo = regGeo(new THREE.BoxGeometry(2.02, 2.25, 0.85));
+    this.trainRoofGeo = regGeo(new THREE.BoxGeometry(1.94, 0.22, 9.8));
+    this.trainLampGeo = regGeo(new THREE.SphereGeometry(0.18, 10, 10));
+    this.trainThrusterGeo = regGeo(new THREE.CylinderGeometry(0.32, 0.24, 0.26, 12));
+
+    this.rampDeckGeo = regGeo(new THREE.BoxGeometry(2.1, 0.18, 5.0));
+    this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.14, 0.36, 5.0));
+
+    this.droneBodyGeo = regGeo(new THREE.SphereGeometry(0.45, 14, 12));
+    this.droneCrestGeo = regGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 16));
+    this.droneRotorGeo = regGeo(new THREE.BoxGeometry(1.15, 0.04, 0.12));
+    this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.3, 1.3));
+
+    this.orbSphereGeo = regGeo(new THREE.OctahedronGeometry(0.32, 1));
+    this.orbRingGeo = regGeo(new THREE.TorusGeometry(0.42, 0.045, 8, 22));
+
+    this.coreDiscGeo = regGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 22));
+    this.coreRingGeo = regGeo(new THREE.TorusGeometry(0.58, 0.06, 10, 26));
+  }
+
+  public createObstacle(kind: ObstacleKind, lane: number, z: number, speedOffset = 0): ActiveObstacle {
+    const x = LANE_X[lane];
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    if (kind === 'low_barrier') {
+      // Composite 5-part plasma hazard barrier (jump over)
+      [-0.96, 0.96].forEach((px) => {
+        const post = new THREE.Mesh(this.barrierPostGeo, this.mats.pylonBody);
+        post.position.set(px, 0.58, 0);
+        post.castShadow = true;
+        group.add(post);
+      });
+
+      const board = new THREE.Mesh(this.barrierBoardGeo, this.mats.hazardStripe);
+      board.position.set(0, 0.72, 0);
+      board.castShadow = true;
+      group.add(board);
+
+      const topBeam = new THREE.Mesh(this.barrierRailGeo, this.mats.laserBeam);
+      topBeam.position.set(0, 1.08, 0);
+      group.add(topBeam);
+
+      const shadow = new THREE.Mesh(this.barrierShadowGeo, this.mats.contactShadow);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      group.add(shadow);
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        halfW: 0.95,
+        minY: 0,
+        maxY: 1.15,
+        halfZ: 0.4,
+        speedOffset: 0,
+        mesh: group,
+        smashed: false,
+      };
+    }
+
+    if (kind === 'laser_gate') {
+      // Composite 6-part overhead laser gantry (slide underneath!)
+      [-1.02, 1.02].forEach((px) => {
+        const post = new THREE.Mesh(this.gatePostGeo, this.mats.pylonBody);
+        post.position.set(px, 1.6, 0);
+        post.castShadow = true;
+        group.add(post);
+      });
+
+      const sign = new THREE.Mesh(this.gateSignGeo, this.mats.hazardStripe);
+      sign.position.set(0, 2.75, 0);
+      sign.castShadow = true;
+      group.add(sign);
+
+      const beam1 = new THREE.Mesh(this.gateLaserGeo, this.mats.laserBeam);
+      beam1.rotation.z = Math.PI / 2;
+      beam1.position.set(0, 1.48, 0);
+      group.add(beam1);
+
+      const beam2 = new THREE.Mesh(this.gateLaserGeo, this.mats.laserBeam);
+      beam2.rotation.z = Math.PI / 2;
+      beam2.position.set(0, 2.02, 0);
+      group.add(beam2);
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        halfW: 0.95,
+        minY: 1.12, // Safe when sliding (player slide height ~0.9)
+        maxY: 3.1,
+        halfZ: 0.42,
+        speedOffset: 0,
+        mesh: group,
+        beamMesh: beam1,
+        smashed: false,
+      };
+    }
+
+    if (kind === 'hover_train') {
+      // Composite 8-part Bellwood Metro Hover-Train
+      const body = new THREE.Mesh(
+        this.trainBodyGeo,
+        [
+          this.mats.trainBody,
+          this.mats.trainBody,
+          this.mats.trainRoof,
+          this.mats.trainFront,
+          this.mats.trainFront,
+          this.mats.trainFront,
+        ]
+      );
+      body.position.set(0, 1.52, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const nose = new THREE.Mesh(this.trainCabGeo, this.mats.trainFront);
+      nose.position.set(0, 1.42, 5.28);
+      nose.castShadow = true;
+      group.add(nose);
+
+      const roof = new THREE.Mesh(this.trainRoofGeo, this.mats.trainRoof);
+      roof.position.set(0, 2.94, 0);
+      roof.receiveShadow = true;
+      group.add(roof);
+
+      // Glowing green metro headlights
+      [-0.68, 0.68].forEach((lx) => {
+        const lamp = new THREE.Mesh(this.trainLampGeo, this.mats.omniGlow);
+        lamp.position.set(lx, 0.95, 5.72);
+        group.add(lamp);
+      });
+
+      // Under-chassis hover thrusters
+      [-3.4, 3.4].forEach((tz) => {
+        const thruster = new THREE.Mesh(this.trainThrusterGeo, this.mats.omniGlow);
+        thruster.position.set(0, 0.18, tz);
+        group.add(thruster);
+      });
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        halfW: 1.0,
+        minY: 0,
+        maxY: 3.05,
+        halfZ: 5.35,
+        speedOffset,
+        mesh: group,
+        smashed: false,
+      };
+    }
+
+    if (kind === 'ramp') {
+      // Composite 4-part glowing Omnitrix launch ramp leading onto train roof
+      const deck = new THREE.Mesh(this.rampDeckGeo, this.mats.rampDeck);
+      deck.position.set(0, 1.52, 0);
+      deck.rotation.x = 0.64; // Slopes up toward -Z (height 0 -> 3.05 across ~4.0m Z)
+      deck.receiveShadow = true;
+      group.add(deck);
+
+      [-1.02, 1.02].forEach((sx) => {
+        const rail = new THREE.Mesh(this.rampSideGeo, this.mats.omniGlow);
+        rail.position.set(sx, 1.6, 0);
+        rail.rotation.x = 0.64;
+        group.add(rail);
+      });
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        halfW: 1.04,
+        minY: 0,
+        maxY: 3.05,
+        halfZ: 2.02,
+        speedOffset: 0,
+        mesh: group,
+        smashed: false,
+      };
+    }
+
+    // 'drone' - hovering oscillating DNAlien sentry drone
+    const body = new THREE.Mesh(this.droneBodyGeo, this.mats.pylonBody);
+    body.position.set(0, 1.35, 0);
+    body.castShadow = true;
+    group.add(body);
+
+    const crest = new THREE.Mesh(this.droneCrestGeo, this.mats.droneEye);
+    crest.rotation.x = Math.PI / 2;
+    crest.position.set(0, 1.35, 0.42);
+    group.add(crest);
+
+    const rotorA = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
+    rotorA.position.set(-0.55, 1.85, 0);
+    group.add(rotorA);
+
+    const rotorB = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
+    rotorB.position.set(0.55, 1.85, 0);
+    group.add(rotorB);
+
+    const shadow = new THREE.Mesh(this.droneShadowGeo, this.mats.contactShadow);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    group.add(shadow);
+
+    return {
+      id: this.nextId++,
+      kind,
+      lane,
+      x,
+      y: 0,
+      z,
+      halfW: 0.72,
+      minY: 0.92,
+      maxY: 2.0,
+      halfZ: 0.55,
+      speedOffset: 0,
+      mesh: group,
+      rotorA,
+      rotorB,
+      smashed: false,
+    };
+  }
+
+  public createCollectible(
+    kind: 'orb' | 'core',
+    lane: number,
+    y: number,
+    z: number
+  ): ActiveCollectible {
+    const x = LANE_X[lane];
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+
+    if (kind === 'orb') {
+      const crystal = new THREE.Mesh(this.orbSphereGeo, this.mats.orbMat);
+      group.add(crystal);
+
+      const ring = new THREE.Mesh(this.orbRingGeo, this.mats.omniGlow);
+      group.add(ring);
+    } else {
+      // Rotating Omnitrix Core Power-Up
+      const disc = new THREE.Mesh(this.coreDiscGeo, this.mats.coreMat);
+      disc.rotation.x = Math.PI / 2;
+      group.add(disc);
+
+      const halo = new THREE.Mesh(this.coreRingGeo, this.mats.omniGlow);
+      group.add(halo);
+    }
+
+    return {
+      id: this.nextId++,
+      kind,
+      lane,
+      x,
+      y,
+      z,
+      mesh: group,
+      collected: false,
+    };
+  }
+
+  public dispose(): void {
+    this.geos.forEach((g) => g.dispose());
+    this.localMats.forEach((m) => m.dispose());
+  }
+}
+
+export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
+  const MAX_PARTICLES = 120;
+  const geo = new THREE.OctahedronGeometry(0.14, 0);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const instanced = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+  instanced.frustumCulled = false;
+  instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(instanced);
+
+  const active = new Uint8Array(MAX_PARTICLES);
+  const pos = new Float32Array(MAX_PARTICLES * 3);
+  const vel = new Float32Array(MAX_PARTICLES * 3);
+  const life = new Float32Array(MAX_PARTICLES);
+  const maxLife = new Float32Array(MAX_PARTICLES);
+
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color(0x65ff2e);
+
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    dummy.scale.setScalar(0);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(i, dummy.matrix);
+    instanced.setColorAt(i, color);
+  }
+  instanced.instanceMatrix.needsUpdate = true;
+  if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+
+  let cursor = 0;
+
+  const spawn = (x: number, y: number, z: number, colorHex: number, count = 14, speed = 8) => {
+    color.setHex(colorHex);
+    for (let k = 0; k < count; k++) {
+      const idx = cursor;
+      cursor = (cursor + 1) % MAX_PARTICLES;
+      active[idx] = 1;
+      pos[idx * 3] = x + (Math.random() - 0.5) * 0.4;
+      pos[idx * 3 + 1] = y + (Math.random() - 0.5) * 0.4;
+      pos[idx * 3 + 2] = z + (Math.random() - 0.5) * 0.4;
+
+      const theta = Math.random() * Math.PI * 2;
+      const up = 0.25 + Math.random() * 0.9;
+      const spd = speed * (0.45 + Math.random() * 0.75);
+      vel[idx * 3] = Math.cos(theta) * spd;
+      vel[idx * 3 + 1] = up * spd;
+      vel[idx * 3 + 2] = Math.sin(theta) * spd * 0.6;
+
+      life[idx] = 0;
+      maxLife[idx] = 0.35 + Math.random() * 0.3;
+      instanced.setColorAt(idx, color);
+    }
+    if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+  };
+
+  const update = (dt: number) => {
+    let anyChanged = false;
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      if (!active[i]) continue;
+      anyChanged = true;
+      life[i] += dt;
+      if (life[i] >= maxLife[i]) {
+        active[i] = 0;
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        instanced.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+
+      vel[i * 3 + 1] -= 18 * dt;
+      pos[i * 3] += vel[i * 3] * dt;
+      pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
+      pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+
+      const t = 1 - life[i] / maxLife[i];
+      dummy.position.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      dummy.rotation.set(life[i] * 8, life[i] * 6, 0);
+      dummy.scale.setScalar(t * 1.1);
+      dummy.updateMatrix();
+      instanced.setMatrixAt(i, dummy.matrix);
+    }
+    if (anyChanged) {
+      instanced.instanceMatrix.needsUpdate = true;
+    }
+  };
+
+  return {
+    spawn,
+    update,
+    dispose: () => {
+      scene.remove(instanced);
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}

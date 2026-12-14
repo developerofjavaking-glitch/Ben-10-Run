@@ -1,0 +1,6 @@
+{
+  "name": "Ben 10 Run",
+  "description": "High-speed 3D endless runner inspired by Ben 10 featuring Omnitrix alien transformations, animated 3D obstacles, SVG decals, and MP3 sound effects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
