@@ -148,3 +148,36 @@ export function svgToCanvasTexture(
 
   return texture;
 }
+
+export function urlToCanvasTexture(
+  assetUrl: string,
+  width: number,
+  height: number,
+  anisotropy: number,
+  fallbackColor = '#1e293b'
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = fallbackColor;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = anisotropy;
+
+  const img = new Image();
+  img.onload = () => {
+    if (ctx) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      texture.needsUpdate = true;
+    }
+  };
+  img.src = assetUrl;
+
+  return texture;
+}

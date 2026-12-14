@@ -8,6 +8,7 @@ import {
   ActiveObstacle,
   CHUNK_LEN,
   createParticleBurstPool,
+  createSubwayStationLobby,
   createTrackChunks,
   LANE_X,
   NUM_CHUNKS,
@@ -17,6 +18,7 @@ import {
 } from './worldBuilder';
 
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
 
 export interface HudSnapshot {
   phase: GamePhase;
@@ -30,11 +32,25 @@ export interface HudSnapshot {
   formDuration: number;
   speedKmh: number;
   smashedCount: number;
+  jetpackTimer: number;
+  jetpackDuration: number;
+  magnetTimer: number;
+  magnetDuration: number;
+  multiplierTimer: number;
+  multiplierDuration: number;
+  shieldTimer: number;
+  shieldDuration: number;
+  scoreMultiplier: number;
+  recentPickup: { kind: PowerUpKind; id: number } | null;
 }
 
 const HIGH_SCORE_KEY = 'ben10run_best_score';
 const HIGH_DIST_KEY = 'ben10run_best_dist';
 const FORM_DURATION = 9.0;
+const JETPACK_DURATION = 6.5;
+const MAGNET_DURATION = 8.0;
+const MULTIPLIER_DURATION = 9.0;
+const SHIELD_DURATION = 14.0;
 
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
@@ -52,6 +68,8 @@ export class RunnerEngine {
   private hero!: HeroSuite;
   private chunks: TrackChunk[] = [];
   private disposeChunks: () => void = () => {};
+  private stationLobby!: { group: THREE.Group; dispose: () => void };
+  private lobbyTrains: ActiveObstacle[] = [];
   private entityBuilder!: WorldEntityBuilder;
   private particles!: ParticleBurstPool;
 
@@ -94,12 +112,25 @@ export class RunnerEngine {
   private bestDistance = 0;
 
   private activeForm: HeroForm = 'ben';
+  private previewForm: HeroForm = 'ben';
   private formTimer = 0;
-  private nextSpawnZ = -48;
+
+  // Power-up timers & pickup toast state
+  private jetpackTimer = 0;
+  private magnetTimer = 0;
+  private multiplierTimer = 0;
+  private shieldTimer = 0;
+  private postJetpackGrace = 0;
+  private jetpackOrbAccum = 0;
+  private recentPickup: { kind: PowerUpKind; id: number } | null = null;
+  private recentPickupTimer = 0;
+  private pickupSeq = 1;
+
+  private nextSpawnZ = -58;
   private hitstopTimer = 0;
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
-  private pointers = new Map<number, { x: number; y: number; triggered: boolean }>();
+  private pointers = new Map<number, { x: number; y: number; lastSwipeAt: number }>();
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
@@ -205,15 +236,32 @@ export class RunnerEngine {
     this.disposeChunks = track.dispose;
     this.chunks.forEach((c) => this.scene.add(c.group));
 
+    this.stationLobby = createSubwayStationLobby(this.mats);
+    this.scene.add(this.stationLobby.group);
+
     this.entityBuilder = new WorldEntityBuilder(this.mats);
     this.particles = createParticleBurstPool(this.scene);
 
-    // Populate initial scenery obstacles for live-world title screen depth
-    this.populateInitialWave(-52);
+    // Populate parked Subway Express trains in the Waiting Lobby & distant horizon waves
+    this.spawnLobbyTrains();
+    this.populateInitialWave(-60);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
+  }
+
+  private spawnLobbyTrains(): void {
+    this.clearLobbyTrains();
+    const rightTrain = this.entityBuilder.createObstacle('hover_train', 2, -3.8, 0);
+    const leftTrain = this.entityBuilder.createObstacle('hover_train', 0, -11.5, 0);
+    this.lobbyTrains.push(rightTrain, leftTrain);
+    this.scene.add(rightTrain.mesh, leftTrain.mesh);
+  }
+
+  private clearLobbyTrains(): void {
+    this.lobbyTrains.forEach((t) => this.scene.remove(t.mesh));
+    this.lobbyTrains = [];
   }
 
   private populateInitialWave(startZ: number): void {
@@ -302,24 +350,70 @@ export class RunnerEngine {
         this.scene.add(orb.mesh);
       }
     } else {
-      // Pattern 5: Omnitrix Core Power-Up + Hover-Train flank!
-      const coreLane = shuffleLanes[0];
-      const core = this.entityBuilder.createCollectible('core', coreLane, 1.15, z);
-      this.collectibles.push(core);
-      this.scene.add(core.mesh);
+      // Pattern 5: Omnitrix Core OR Power-Up (Jetpack, Magnet, 2X Multiplier, Shield) + Hover-Train flank!
+      const puLane = shuffleLanes[0];
+      const puRoll = Math.random();
+      const pickupKind =
+        puRoll < 0.34
+          ? 'core'
+          : puRoll < 0.52
+            ? 'jetpack'
+            : puRoll < 0.68
+              ? 'magnet'
+              : puRoll < 0.84
+                ? 'multiplier'
+                : 'shield';
+      const pickup = this.entityBuilder.createCollectible(pickupKind, puLane, 1.15, z);
+      this.collectibles.push(pickup);
+      this.scene.add(pickup.mesh);
 
       const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 2.8);
       const gate = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z + 2);
       this.obstacles.push(train, gate);
       this.scene.add(train.mesh, gate.mesh);
     }
+
+    // Bonus chance for a power-up on open track in earlier patterns
+    if (roll < 0.78 && Math.random() < 0.24) {
+      const kinds: PowerUpKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
+      const chosen = kinds[Math.floor(Math.random() * kinds.length)];
+      const bonusPu = this.entityBuilder.createCollectible(chosen, shuffleLanes[2], 1.15, z - 11);
+      this.collectibles.push(bonusPu);
+      this.scene.add(bonusPu.mesh);
+    }
+  }
+
+  public setLobbyPreviewForm(form: HeroForm): void {
+    if (this.phase !== 'title') return;
+    soundManager.unlock();
+    this.previewForm = form;
+    this.hero.setForm(form);
+    soundManager.play('transform');
+    this.particles.spawn(
+      0,
+      1.1,
+      0,
+      form === 'xlr8' ? 0x38bdf8 : form === 'diamondhead' ? 0x2dd4bf : 0x65ff2e,
+      18,
+      8
+    );
+    this.emitHud();
   }
 
   public startRun(): void {
     soundManager.unlock();
     soundManager.play('start');
+    this.clearLobbyTrains();
     this.clearEntities();
     this.pointers.clear();
+
+    // Reset track chunks & station lobby to clean launch position so hero sprints out of the station
+    this.chunks.forEach((c, idx) => {
+      c.z = 15 - idx * CHUNK_LEN;
+      c.group.position.z = c.z;
+    });
+    this.stationLobby.group.position.z = 0;
+    this.stationLobby.group.visible = true;
 
     this.phase = 'playing';
     this.lane = 1;
@@ -348,12 +442,24 @@ export class RunnerEngine {
     this.smashedCount = 0;
     this.activeForm = 'ben';
     this.formTimer = 0;
+    this.jetpackTimer = 0;
+    this.magnetTimer = 0;
+    this.multiplierTimer = 0;
+    this.shieldTimer = 0;
+    this.postJetpackGrace = 0;
+    this.jetpackOrbAccum = 0;
+    this.recentPickup = null;
+    this.recentPickupTimer = 0;
     this.hero.setForm('ben');
+    this.hero.setPowerVisuals(
+      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      0
+    );
     this.hitstopTimer = 0;
     this.shakeIntensity = 0;
 
     this.hero.wrapper.position.set(0, 0, 0);
-    this.populateInitialWave(-54);
+    this.populateInitialWave(-60);
     this.emitHud();
   }
 
@@ -376,14 +482,37 @@ export class RunnerEngine {
     this.phase = 'title';
     this.activeForm = 'ben';
     this.formTimer = 0;
-    this.hero.setForm('ben');
+    this.jetpackTimer = 0;
+    this.magnetTimer = 0;
+    this.multiplierTimer = 0;
+    this.shieldTimer = 0;
+    this.postJetpackGrace = 0;
+    this.recentPickup = null;
+    this.recentPickupTimer = 0;
+    this.hero.setForm(this.previewForm);
+    this.hero.setPowerVisuals(
+      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      0
+    );
     this.lane = 1;
     this.prevLane = 1;
     this.playerX = 0;
     this.playerY = 0;
+    this.velY = 0;
+    this.groundY = 0;
+    this.isGrounded = true;
     this.hero.wrapper.position.set(0, 0, 0);
+
+    this.chunks.forEach((c, idx) => {
+      c.z = 15 - idx * CHUNK_LEN;
+      c.group.position.z = c.z;
+    });
+    this.stationLobby.group.position.z = 0;
+    this.stationLobby.group.visible = true;
+
     this.clearEntities();
-    this.populateInitialWave(-52);
+    this.spawnLobbyTrains();
+    this.populateInitialWave(-60);
     this.emitHud();
   }
 
@@ -494,6 +623,43 @@ export class RunnerEngine {
     }
   }
 
+  private activatePowerUp(kind: PowerUpKind): void {
+    soundManager.play('transform');
+    this.recentPickup = { kind, id: this.pickupSeq++ };
+    this.recentPickupTimer = 1.9;
+    this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
+
+    if (kind === 'jetpack') {
+      const wasFlying = this.jetpackTimer > 0;
+      this.jetpackTimer = JETPACK_DURATION;
+      this.slideTimer = 0;
+      this.velY = 0;
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xf97316, 22, 10);
+      if (!wasFlying) {
+        // Seed initial skyway orb stream along random lanes
+        let skyLane = this.lane;
+        for (let z = -14; z >= -46; z -= 4) {
+          if (Math.random() < 0.35) {
+            skyLane = Math.max(0, Math.min(2, skyLane + (Math.random() < 0.5 ? -1 : 1)));
+          }
+          const orb = this.entityBuilder.createCollectible('orb', skyLane, 4.65, z);
+          this.collectibles.push(orb);
+          this.scene.add(orb.mesh);
+        }
+      }
+    } else if (kind === 'magnet') {
+      this.magnetTimer = MAGNET_DURATION;
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9);
+    } else if (kind === 'multiplier') {
+      this.multiplierTimer = MULTIPLIER_DURATION;
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9);
+    } else {
+      this.shieldTimer = SHIELD_DURATION;
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x2dd4bf, 22, 10);
+    }
+    this.emitHud();
+  }
+
   private handlePointerDown = (e: PointerEvent): void => {
     soundManager.unlock();
     const target = e.target as HTMLElement | null;
@@ -503,20 +669,26 @@ export class RunnerEngine {
     this.pointers.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
-      triggered: false,
+      lastSwipeAt: 0,
     });
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
     if (this.phase !== 'playing') return;
     const entry = this.pointers.get(e.pointerId);
-    if (!entry || entry.triggered) return;
+    if (!entry) return;
+
+    const now = performance.now();
+    if (now - entry.lastSwipeAt < 95) return;
 
     const dx = e.clientX - entry.x;
     const dy = e.clientY - entry.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
 
-    entry.triggered = true;
+    // Trigger gesture and re-anchor finger so continuous multi-swipes work without lifting
+    entry.x = e.clientX;
+    entry.y = e.clientY;
+    entry.lastSwipeAt = now;
     this.dispatchSwipe(dx, dy);
   };
 
@@ -525,14 +697,19 @@ export class RunnerEngine {
     if (!entry) return;
     this.pointers.delete(e.pointerId);
 
-    // Also catch rapid flicks that lift before pointermove passes threshold
-    if (this.phase === 'playing' && !entry.triggered && e.type === 'pointerup') {
+    const now = performance.now();
+    // Catch ultra-fast finger flicks that lift before pointermove fires
+    if (this.phase === 'playing' && now - entry.lastSwipeAt >= 95 && e.type === 'pointerup') {
       const dx = e.clientX - entry.x;
       const dy = e.clientY - entry.y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 16) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 14) {
         this.dispatchSwipe(dx, dy);
       }
     }
+  };
+
+  private handleTouchStartPrevent = (): void => {
+    soundManager.unlock();
   };
 
   private handleTouchMovePrevent = (e: TouchEvent): void => {
@@ -572,7 +749,10 @@ export class RunnerEngine {
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerEnd);
     window.addEventListener('pointercancel', this.handlePointerEnd);
-    this.renderer.domElement.addEventListener('touchmove', this.handleTouchMovePrevent, {
+    this.container.addEventListener('touchstart', this.handleTouchStartPrevent, {
+      passive: false,
+    });
+    this.container.addEventListener('touchmove', this.handleTouchMovePrevent, {
       passive: false,
     });
   }
@@ -586,7 +766,8 @@ export class RunnerEngine {
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerEnd);
     window.removeEventListener('pointercancel', this.handlePointerEnd);
-    this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMovePrevent);
+    this.container.removeEventListener('touchstart', this.handleTouchStartPrevent);
+    this.container.removeEventListener('touchmove', this.handleTouchMovePrevent);
   }
 
   private emitHud(): void {
@@ -597,11 +778,21 @@ export class RunnerEngine {
       orbs: this.orbs,
       bestScore: Math.floor(this.bestScore),
       bestDistance: Math.floor(this.bestDistance),
-      form: this.activeForm,
+      form: this.phase === 'title' ? this.previewForm : this.activeForm,
       formTimer: this.formTimer,
       formDuration: FORM_DURATION,
       speedKmh: Math.round(this.currentSpeed * 3.6),
       smashedCount: this.smashedCount,
+      jetpackTimer: this.jetpackTimer,
+      jetpackDuration: JETPACK_DURATION,
+      magnetTimer: this.magnetTimer,
+      magnetDuration: MAGNET_DURATION,
+      multiplierTimer: this.multiplierTimer,
+      multiplierDuration: MULTIPLIER_DURATION,
+      shieldTimer: this.shieldTimer,
+      shieldDuration: SHIELD_DURATION,
+      scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
+      recentPickup: this.recentPickup,
     });
   }
 
@@ -611,7 +802,7 @@ export class RunnerEngine {
       return;
     }
 
-    // Alien transformation timer
+    // Alien transformation & power-up timers
     if (this.activeForm !== 'ben') {
       this.formTimer -= dt;
       if (this.formTimer <= 0) {
@@ -619,15 +810,37 @@ export class RunnerEngine {
       }
     }
 
+    const wasFlying = this.jetpackTimer > 0;
+    if (this.jetpackTimer > 0) {
+      this.jetpackTimer = Math.max(0, this.jetpackTimer - dt);
+      if (wasFlying && this.jetpackTimer === 0) {
+        this.postJetpackGrace = 0.85;
+      }
+    }
+    if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+    if (this.multiplierTimer > 0) this.multiplierTimer = Math.max(0, this.multiplierTimer - dt);
+    if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    if (this.postJetpackGrace > 0) this.postJetpackGrace = Math.max(0, this.postJetpackGrace - dt);
+    if (this.recentPickupTimer > 0) {
+      this.recentPickupTimer -= dt;
+      if (this.recentPickupTimer <= 0) {
+        this.recentPickup = null;
+      }
+    }
+
+    const isFlying = this.jetpackTimer > 0;
+    const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
+
     // Smooth difficulty speed ramp
     const rampSpeed = Math.min(39, 19.5 + this.distance * 0.016);
     const formBoost = this.activeForm === 'xlr8' ? 1.42 : this.activeForm === 'diamondhead' ? 1.12 : 1.0;
+    const jetBoost = isFlying ? 1.35 : 1.0;
     this.baseSpeed = rampSpeed;
-    this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost, 5, dt);
+    this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost * jetBoost, 5, dt);
 
     const stepZ = this.currentSpeed * dt;
     this.distance += stepZ;
-    this.score += stepZ * (this.activeForm === 'ben' ? 1.5 : 2.5);
+    this.score += stepZ * (this.activeForm === 'ben' ? 1.5 : 2.5) * scoreMult;
 
     if (this.score > this.bestScore) this.bestScore = this.score;
     if (this.distance > this.bestDistance) this.bestDistance = this.distance;
@@ -654,92 +867,12 @@ export class RunnerEngine {
     // Exponential lane damping
     const targetX = LANE_X[this.lane];
     this.playerX = THREE.MathUtils.damp(this.playerX, targetX, 17, dt);
+    if (Math.abs(this.playerX - targetX) < 0.08) {
+      this.prevLane = this.lane;
+    }
     this.leanX = THREE.MathUtils.damp(this.leanX, (this.playerX - targetX) * 0.25, 14, dt);
 
-    // Determine ground height beneath player (supporting train roofs & ramps seamlessly)
-    let supportY = 0;
-    let onRampNow = false;
-    for (let i = 0; i < this.obstacles.length; i++) {
-      const o = this.obstacles[i];
-      if (o.smashed) continue;
-      if (Math.abs(this.playerX - o.x) < o.halfW + 0.16) {
-        if (o.kind === 'hover_train' && Math.abs(o.z) < o.halfZ + 0.45) {
-          if (this.playerY >= 2.2) {
-            supportY = Math.max(supportY, o.maxY);
-          }
-        } else if (o.kind === 'ramp' && Math.abs(o.z) < o.halfZ + 0.45) {
-          const t = THREE.MathUtils.clamp((o.halfZ - o.z) / (o.halfZ * 2), 0, 1);
-          const rampH = t * 3.05;
-          if (this.playerY >= rampH - 1.1) {
-            supportY = Math.max(supportY, rampH);
-            onRampNow = true;
-          }
-        }
-      }
-    }
-    this.groundY = supportY;
-
-    // Coyote time & jump buffer
-    if (this.isGrounded) {
-      this.coyoteTimer = 0.095;
-    } else {
-      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
-    }
-
-    if (this.jumpBuffer > 0) {
-      this.jumpBuffer -= dt;
-      if (this.coyoteTimer > 0) {
-        this.velY = 14.5;
-        this.isGrounded = false;
-        this.coyoteTimer = 0;
-        this.jumpBuffer = 0;
-        this.slideTimer = 0;
-        this.squashY = 1.26;
-        soundManager.play('jump');
-        this.particles.spawn(this.playerX, this.playerY + 0.15, 0, 0x86efac, 8, 5);
-      }
-    }
-
-    // Slide / Fast-Fall buffer
-    if (this.slideBuffer > 0) {
-      this.slideBuffer -= dt;
-      if (this.isGrounded) {
-        this.slideTimer = 0.65;
-        this.slideBuffer = 0;
-        soundManager.play('slide');
-      } else {
-        // Fast-fall slam
-        this.velY = Math.min(this.velY, -25);
-        this.slideTimer = 0.48;
-        this.slideBuffer = 0;
-        soundManager.play('slide');
-      }
-    }
-
-    if (this.slideTimer > 0) {
-      this.slideTimer = Math.max(0, this.slideTimer - dt);
-    }
-
-    // Vertical gravity integration
-    this.velY -= 38 * dt;
-    this.playerY += this.velY * dt;
-
-    if (this.playerY <= this.groundY || (onRampNow && this.velY <= 2 && this.playerY < this.groundY + 0.35)) {
-      if (!this.isGrounded && this.velY < -8) {
-        this.squashY = 0.76;
-        this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
-      }
-      this.playerY = this.groundY;
-      this.velY = 0;
-      this.isGrounded = true;
-    } else {
-      this.isGrounded = false;
-    }
-
-    this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
-    this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
-
-    // Scroll track chunks infinitely
+    // Scroll track chunks & starting subway station cleanly behind player
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
       c.z += stepZ;
@@ -747,6 +880,12 @@ export class RunnerEngine {
         c.z -= NUM_CHUNKS * CHUNK_LEN;
       }
       c.group.position.z = c.z;
+    }
+    if (this.stationLobby.group.visible) {
+      this.stationLobby.group.position.z += stepZ;
+      if (this.stationLobby.group.position.z > 38) {
+        this.stationLobby.group.visible = false;
+      }
     }
 
     // Advance spawn frontier & generate new waves
@@ -757,17 +896,22 @@ export class RunnerEngine {
       this.nextSpawnZ -= spacing;
     }
 
-    // Player collision bounds
-    const isSliding = this.slideTimer > 0 && this.isGrounded;
-    const playerMinY = this.playerY;
-    const playerMaxY = this.playerY + (isSliding ? 0.80 : 1.72);
-    const playerHalfW = 0.36;
-    const playerHalfZ = 0.36;
+    // Spawn ongoing sky orbs while jetpack flight is active
+    if (isFlying && this.jetpackTimer > 1.2) {
+      this.jetpackOrbAccum += stepZ;
+      if (this.jetpackOrbAccum >= 4.2) {
+        this.jetpackOrbAccum = 0;
+        const skyLane = Math.floor(Math.random() * 3);
+        const skyOrb = this.entityBuilder.createCollectible('orb', skyLane, 4.65, -48);
+        this.collectibles.push(skyOrb);
+        this.scene.add(skyOrb.mesh);
+      }
+    }
 
-    // Update obstacles & test swept collisions (prevents high-speed tunneling!)
+    // STEP 1: Advance all obstacles BEFORE computing ramp/train roof support & collisions
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
-      const prevZ = o.z;
+      o.prevZ = o.z;
       o.z += stepZ + o.speedOffset * dt;
       o.mesh.position.z = o.z;
 
@@ -786,23 +930,140 @@ export class RunnerEngine {
       if (o.z > 20) {
         this.scene.remove(o.mesh);
         this.obstacles.splice(i, 1);
-        continue;
+      }
+    }
+
+    // STEP 2: Compute ground support height beneath player (swept Z + fixed upward ramp slope)
+    let supportY = 0;
+    let onRampNow = false;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.smashed) continue;
+      if (Math.abs(this.playerX - o.x) < o.halfW + 0.28) {
+        const onZ = o.z + o.halfZ >= -0.45 && o.prevZ - o.halfZ <= 0.45;
+        if (!onZ) continue;
+
+        if (o.kind === 'ramp') {
+          const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
+          const rampH = t * 3.05;
+          if (this.playerY >= rampH - 1.2) {
+            supportY = Math.max(supportY, rampH);
+            onRampNow = true;
+          }
+        } else if (o.kind === 'hover_train') {
+          if (this.playerY >= o.maxY - 0.28) {
+            supportY = Math.max(supportY, o.maxY);
+          }
+        }
+      }
+    }
+    this.groundY = supportY;
+
+    // Coyote time & jump/slide buffers (suppressed while flying with jetpack)
+    if (isFlying) {
+      this.jumpBuffer = 0;
+      this.slideBuffer = 0;
+      this.slideTimer = 0;
+      this.coyoteTimer = 0;
+      this.velY = 0;
+      this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, 8, dt);
+      this.isGrounded = false;
+    } else {
+      if (this.isGrounded) {
+        this.coyoteTimer = 0.095;
+      } else {
+        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
       }
 
+      if (this.jumpBuffer > 0) {
+        this.jumpBuffer -= dt;
+        if (this.coyoteTimer > 0) {
+          this.velY = 14.5;
+          this.isGrounded = false;
+          this.coyoteTimer = 0;
+          this.jumpBuffer = 0;
+          this.slideTimer = 0;
+          this.squashY = 1.26;
+          soundManager.play('jump');
+          this.particles.spawn(this.playerX, this.playerY + 0.15, 0, 0x86efac, 8, 5);
+        }
+      }
+
+      // Slide / Fast-Fall buffer
+      if (this.slideBuffer > 0) {
+        this.slideBuffer -= dt;
+        if (this.isGrounded) {
+          this.slideTimer = 0.65;
+          this.slideBuffer = 0;
+          soundManager.play('slide');
+        } else {
+          this.velY = Math.min(this.velY, -25);
+          this.slideTimer = 0.48;
+          this.slideBuffer = 0;
+          soundManager.play('slide');
+        }
+      }
+
+      if (this.slideTimer > 0) {
+        this.slideTimer = Math.max(0, this.slideTimer - dt);
+      }
+
+      // STEP 3: Vertical gravity integration & seamless ramp/rooftop grounding
+      this.velY -= 38 * dt;
+      this.playerY += this.velY * dt;
+
+      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.77 && this.velY <= 4.0;
+      if (
+        this.playerY <= this.groundY ||
+        (onRampNow && this.velY <= 3.0 && this.playerY < this.groundY + 0.45) ||
+        steppingOntoRoof
+      ) {
+        if (!this.isGrounded && this.velY < -8) {
+          this.squashY = 0.76;
+          this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
+        }
+        this.playerY = this.groundY;
+        this.velY = 0;
+        this.isGrounded = true;
+      } else {
+        this.isGrounded = false;
+      }
+    }
+
+    this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
+    this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
+
+    // STEP 4: Player collision bounds & swept collision checks
+    const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
+    const playerMinY = this.playerY;
+    const playerMaxY = this.playerY + (isSliding ? 0.80 : 1.72);
+    const playerHalfW = 0.32;
+    const playerHalfZ = 0.34;
+
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp') continue;
 
-      // Swept Z-interval overlap check (no tunneling at any speed)
+      const roofClearance = o.kind === 'hover_train' ? 0.24 : 0.14;
       const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
-      const overlapZ = o.z + o.halfZ >= -playerHalfZ && prevZ - o.halfZ <= playerHalfZ;
-      const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - 0.12;
+      const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
+      const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
 
       if (overlapX && overlapZ && overlapY) {
+        // Post-jetpack landing grace clears obstacle beneath descending player safely
+        if (this.postJetpackGrace > 0) {
+          o.smashed = true;
+          if (o.kind !== 'hover_train') this.scene.remove(o.mesh);
+          this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, 0x65ff2e, 14, 8);
+          continue;
+        }
+
         // Diamondhead smashes straight through barriers, laser gates, and drones
         if (this.activeForm === 'diamondhead' && o.kind !== 'hover_train') {
           o.smashed = true;
           this.scene.remove(o.mesh);
           this.smashedCount += 1;
-          this.score += 200;
+          this.score += 200 * scoreMult;
           this.hitstopTimer = 0.04;
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
@@ -816,14 +1077,27 @@ export class RunnerEngine {
           o.kind === 'hover_train' &&
           this.sideBounceCooldown <= 0 &&
           this.lane !== this.prevLane &&
-          prevZ + o.halfZ > playerHalfZ + 0.45 &&
-          Math.abs(this.playerX - LANE_X[this.lane]) > 0.28
+          o.prevZ + o.halfZ > playerHalfZ + 0.45 &&
+          Math.abs(this.playerX - LANE_X[this.lane]) > 0.24
         ) {
           this.lane = this.prevLane;
           this.sideBounceCooldown = 0.25;
           this.shakeIntensity = 0.26;
           soundManager.play('smash');
           this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 10, 6);
+          continue;
+        }
+
+        // Active Energy Shield absorbs 1 crash of any kind!
+        if (this.shieldTimer > 0) {
+          this.shieldTimer = 0;
+          o.smashed = true;
+          if (o.kind !== 'hover_train') this.scene.remove(o.mesh);
+          this.hitstopTimer = 0.045;
+          this.shakeIntensity = 0.36;
+          soundManager.play('smash');
+          this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
+          this.emitHud();
           continue;
         }
 
@@ -842,20 +1116,26 @@ export class RunnerEngine {
     }
 
     // Update collectibles & magnet pull with swept Z check
-    const magnetRange = this.activeForm === 'xlr8' ? 4.4 : 1.45;
+    const magnetRange = this.magnetTimer > 0 ? 9.5 : this.activeForm === 'xlr8' ? 4.4 : 1.45;
+    const magnetZRange = this.magnetTimer > 0 ? 12.0 : 4.5;
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
       const prevZ = c.z;
       c.z += stepZ;
 
-      if (c.kind === 'orb' && Math.abs(c.z) < 4.5 && Math.abs(this.playerX - c.x) < magnetRange) {
-        c.x = THREE.MathUtils.damp(c.x, this.playerX, 14, dt);
-        c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, 14, dt);
-        c.z = THREE.MathUtils.damp(c.z, 0, 14, dt);
+      if (
+        c.kind === 'orb' &&
+        c.z > -magnetZRange &&
+        c.z < 3.0 &&
+        Math.abs(this.playerX - c.x) < magnetRange
+      ) {
+        c.x = THREE.MathUtils.damp(c.x, this.playerX, 15, dt);
+        c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, 15, dt);
+        c.z = THREE.MathUtils.damp(c.z, 0, 15, dt);
       }
 
       c.mesh.position.set(c.x, c.y + Math.sin(elapsed * 4 + c.id) * 0.1, c.z);
-      c.mesh.rotation.y += dt * (c.kind === 'core' ? 2.8 : 3.4);
+      c.mesh.rotation.y += dt * (c.kind === 'orb' ? 3.4 : 2.6);
 
       if (c.z > 16) {
         this.scene.remove(c.mesh);
@@ -866,23 +1146,35 @@ export class RunnerEngine {
       const dx = Math.abs(this.playerX - c.x);
       const dy = Math.abs(this.playerY + 0.9 - c.y);
       const sweptZ = c.z + 0.65 >= -playerHalfZ && prevZ - 0.65 <= playerHalfZ;
-      if (dx < 0.9 && dy < 1.2 && sweptZ) {
+      if (dx < 0.95 && dy < 1.3 && sweptZ) {
         this.scene.remove(c.mesh);
         this.collectibles.splice(i, 1);
 
         if (c.kind === 'orb') {
           this.orbs += 1;
-          this.score += 25;
+          this.score += 25 * scoreMult;
           soundManager.play('orb');
           this.particles.spawn(c.x, c.y, c.z, 0x65ff2e, 8, 5.5);
-        } else {
-          this.score += 150;
+        } else if (c.kind === 'core') {
+          this.score += 150 * scoreMult;
           this.triggerTransform();
+        } else {
+          this.activatePowerUp(c.kind);
         }
       }
     }
 
-    // Hero animation & XLR8 trail sparks
+    // Hero animation, active 3D power-up rigs & particle trails
+    this.hero.setPowerVisuals(
+      {
+        jetpack: isFlying,
+        magnet: this.magnetTimer > 0,
+        shield: this.shieldTimer > 0,
+        multiplier: this.multiplierTimer > 0,
+      },
+      elapsed
+    );
+
     this.hero.updateAnimation(
       dt,
       elapsed,
@@ -891,15 +1183,18 @@ export class RunnerEngine {
       isSliding,
       false,
       this.squashY,
-      this.leanX
+      this.leanX,
+      isFlying
     );
 
-    if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
+    if (isFlying && Math.random() < dt * 36) {
+      this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
+    } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
       this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
     }
 
     // Dynamic chase camera + speed FOV widening + decaying shake
-    const targetFov = this.activeForm === 'xlr8' ? 72 : 60 + (this.currentSpeed - 19) * 0.42;
+    const targetFov = isFlying ? 74 : this.activeForm === 'xlr8' ? 72 : 60 + (this.currentSpeed - 19) * 0.42;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -909,7 +1204,7 @@ export class RunnerEngine {
     const sx = (Math.random() - 0.5) * this.shakeIntensity;
     const sy = (Math.random() - 0.5) * this.shakeIntensity;
 
-    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, 7.1);
+    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.2 : 7.1);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
     _lookTarget.set(this.playerX * 0.72, 1.55 + this.playerY * 0.85, -8.5);
     this.camera.lookAt(_lookTarget);
@@ -932,17 +1227,17 @@ export class RunnerEngine {
   }
 
   private updateTitleCamera(dt: number, elapsed: number): void {
-    // Atmospheric live-world hero orbit pan on Title Screen
+    // Showcase the Bellwood Central Subway Waiting Lobby, parked SVG Subway Express trains & hero
     this.hero.updateAnimation(dt, elapsed, 10, true, false, true, 1, 0);
-    const panX = Math.sin(elapsed * 0.45) * 2.2;
-    const panZ = 4.6 + Math.cos(elapsed * 0.35) * 0.6;
-    _camTarget.set(panX, 2.35, panZ);
+    const panX = Math.sin(elapsed * 0.42) * 1.45;
+    const panZ = 5.4 + Math.cos(elapsed * 0.32) * 0.45;
+    _camTarget.set(panX, 2.45, panZ);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-4 * dt));
-    _lookTarget.set(0, 1.35, -1.5);
+    _lookTarget.set(0.35, 1.85, -4.5);
     this.camera.lookAt(_lookTarget);
 
-    if (Math.abs(this.camera.fov - 56) > 0.05) {
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 56, 5, dt);
+    if (Math.abs(this.camera.fov - 60) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 60, 5, dt);
       this.camera.updateProjectionMatrix();
     }
   }
@@ -996,8 +1291,10 @@ export class RunnerEngine {
     cancelAnimationFrame(this.rafId);
     clearTimeout(this.rafId);
     this.unbindEvents();
+    this.clearLobbyTrains();
     this.clearEntities();
     this.disposeChunks();
+    this.stationLobby.dispose();
     this.entityBuilder.dispose();
     this.hero.dispose();
     this.particles.dispose();

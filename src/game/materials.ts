@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import stationSignSvgUrl from '../assets/svg/subway-station-sign.svg';
+import trainFrontSvgUrl from '../assets/svg/subway-train-front.svg';
+import trainSideSvgUrl from '../assets/svg/subway-train-side.svg';
 import {
   BEN_FACE_SVG,
   DRONE_CREST_SVG,
   HAZARD_BARRIER_SVG,
-  HOVER_TRAIN_SVG,
   JACKET_10_SVG,
   OMNITRIX_SVG,
   svgToCanvasTexture,
+  urlToCanvasTexture,
 } from './svgAssets';
 
 export interface GameMaterialLibrary {
@@ -15,13 +18,19 @@ export interface GameMaterialLibrary {
   trackSurface: THREE.MeshStandardMaterial;
   trackRail: THREE.MeshStandardMaterial;
   sidewalk: THREE.MeshStandardMaterial;
+  platformEdge: THREE.MeshStandardMaterial;
+  stationSign: THREE.MeshStandardMaterial;
+  stationRoof: THREE.MeshStandardMaterial;
   buildingMat: THREE.MeshStandardMaterial;
   pylonBody: THREE.MeshStandardMaterial;
   omniGlow: THREE.MeshStandardMaterial;
+  headlightGlow: THREE.MeshStandardMaterial;
+  taillightGlow: THREE.MeshStandardMaterial;
   hazardStripe: THREE.MeshStandardMaterial;
   trainBody: THREE.MeshStandardMaterial;
   trainRoof: THREE.MeshStandardMaterial;
   trainFront: THREE.MeshStandardMaterial;
+  trainCabHull: THREE.MeshStandardMaterial;
   droneEye: THREE.MeshStandardMaterial;
   laserBeam: THREE.MeshStandardMaterial;
   rampDeck: THREE.MeshStandardMaterial;
@@ -40,57 +49,98 @@ function createTrackCanvasTexture(anisotropy: number): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Asphalt base
-  ctx.fillStyle = '#141a22';
+  // Gravel ballast bed
+  ctx.fillStyle = '#121820';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle surface grain
-  for (let i = 0; i < 3200; i++) {
+  for (let i = 0; i < 3600; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const v = 18 + Math.floor(Math.random() * 24);
-    ctx.fillStyle = `rgb(${v},${v + 4},${v + 9})`;
+    const v = 16 + Math.floor(Math.random() * 26);
+    ctx.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Three lane beds with subtle rail ties
+  // Three subway rail tracks (ties + steel rails)
   const laneCenters = [104, 256, 408];
   laneCenters.forEach((cx) => {
-    ctx.fillStyle = '#1b2430';
-    ctx.fillRect(cx - 56, 0, 112, 512);
+    ctx.fillStyle = '#19222d';
+    ctx.fillRect(cx - 58, 0, 116, 512);
 
-    // Metallic sleepers / tech treads
-    ctx.fillStyle = '#253141';
-    for (let y = 0; y < 512; y += 64) {
-      ctx.fillRect(cx - 50, y + 8, 100, 14);
+    // Concrete / wooden sleepers
+    ctx.fillStyle = '#283444';
+    for (let y = 0; y < 512; y += 32) {
+      ctx.fillRect(cx - 52, y + 6, 104, 10);
     }
+
+    // Dual steel rails per lane
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(cx - 38, 0, 6, 512);
+    ctx.fillRect(cx + 32, 0, 6, 512);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(cx - 37, 0, 2, 512);
+    ctx.fillRect(cx + 33, 0, 2, 512);
   });
 
-  // Glowing green Omnitrix-inspired lane dividers
-  ctx.fillStyle = '#22c55e';
-  ctx.fillRect(176, 0, 6, 512);
-  ctx.fillRect(330, 0, 6, 512);
+  // Glowing green Omnitrix lane dividers
+  ctx.fillStyle = '#16a34a';
+  ctx.fillRect(177, 0, 5, 512);
+  ctx.fillRect(330, 0, 5, 512);
 
-  // Dashed bright inner edge guides
+  // Dashed lane guides
   ctx.fillStyle = '#86efac';
   for (let y = 0; y < 512; y += 64) {
-    ctx.fillRect(177, y + 10, 4, 34);
-    ctx.fillRect(331, y + 10, 4, 34);
+    ctx.fillRect(178, y + 10, 3, 30);
+    ctx.fillRect(331, y + 10, 3, 30);
   }
 
-  // Outer track curbs
+  // Platform concrete curb channels
   ctx.fillStyle = '#334155';
-  ctx.fillRect(0, 0, 26, 512);
-  ctx.fillRect(486, 0, 26, 512);
-  ctx.fillStyle = '#4ade80';
-  ctx.fillRect(26, 0, 5, 512);
-  ctx.fillRect(481, 0, 5, 512);
+  ctx.fillRect(0, 0, 24, 512);
+  ctx.fillRect(488, 0, 24, 512);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(22, 0, 4, 512);
+  ctx.fillRect(486, 0, 4, 512);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 2);
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function createPlatformTileTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#222e3d';
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Concrete subway tiles
+  ctx.strokeStyle = '#16202b';
+  ctx.lineWidth = 3;
+  for (let y = 0; y <= 512; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  for (let x = 0; x <= 256; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 512);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 4);
   tex.anisotropy = anisotropy;
   return tex;
 }
@@ -148,24 +198,32 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
   const materials: THREE.Material[] = [];
 
   const trackTex = createTrackCanvasTexture(anisotropy);
+  const tileTex = createPlatformTileTexture(anisotropy);
   const windowTex = createWindowFacadeTexture(anisotropy);
   const shadowTex = createContactShadowTexture();
   const omniTex = svgToCanvasTexture(OMNITRIX_SVG, 256, 256, anisotropy, '#16a34a');
   const faceTex = svgToCanvasTexture(BEN_FACE_SVG, 256, 256, anisotropy, '#f3c6a5');
   const jacketTex = svgToCanvasTexture(JACKET_10_SVG, 256, 256, anisotropy, '#16a34a');
   const hazardTex = svgToCanvasTexture(HAZARD_BARRIER_SVG, 512, 128, anisotropy, '#facc15');
-  const trainTex = svgToCanvasTexture(HOVER_TRAIN_SVG, 512, 256, anisotropy, '#1e293b');
+
+  // Standalone .svg file textures for the Subway Train & Station Signboard
+  const trainSideTex = urlToCanvasTexture(trainSideSvgUrl, 1024, 512, anisotropy, '#1e293b');
+  const trainFrontTex = urlToCanvasTexture(trainFrontSvgUrl, 512, 512, anisotropy, '#0f172a');
+  const stationSignTex = urlToCanvasTexture(stationSignSvgUrl, 1024, 256, anisotropy, '#090d16');
   const droneTex = svgToCanvasTexture(DRONE_CREST_SVG, 256, 256, anisotropy, '#18181b');
 
   textures.push(
     trackTex,
+    tileTex,
     windowTex,
     shadowTex,
     omniTex,
     faceTex,
     jacketTex,
     hazardTex,
-    trainTex,
+    trainSideTex,
+    trainFrontTex,
+    stationSignTex,
     droneTex
   );
 
@@ -178,23 +236,50 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     new THREE.MeshStandardMaterial({
       map: trackTex,
       roughness: 0.78,
-      metalness: 0.15,
+      metalness: 0.18,
     })
   );
 
   const trackRail = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      roughness: 0.25,
+      color: 0x64748b,
+      roughness: 0.24,
       metalness: 0.85,
     })
   );
 
   const sidewalk = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.85,
-      metalness: 0.08,
+      map: tileTex,
+      roughness: 0.82,
+      metalness: 0.1,
+    })
+  );
+
+  const platformEdge = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.45,
+      metalness: 0.15,
+    })
+  );
+
+  const stationSign = reg(
+    new THREE.MeshStandardMaterial({
+      map: stationSignTex,
+      emissive: 0x1e293b,
+      emissiveMap: stationSignTex,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+      metalness: 0.4,
+    })
+  );
+
+  const stationRoof = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x16212e,
+      roughness: 0.48,
+      metalness: 0.62,
     })
   );
 
@@ -209,8 +294,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
   const pylonBody = reg(
     new THREE.MeshStandardMaterial({
       color: 0x1e293b,
-      roughness: 0.3,
-      metalness: 0.8,
+      roughness: 0.28,
+      metalness: 0.82,
     })
   );
 
@@ -220,6 +305,26 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
       emissive: 0x39e600,
       emissiveIntensity: 1.35,
       roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+
+  const headlightGlow = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfde047,
+      emissiveIntensity: 2.1,
+      roughness: 0.12,
+      metalness: 0.1,
+    })
+  );
+
+  const taillightGlow = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xf87171,
+      emissive: 0xef4444,
+      emissiveIntensity: 1.6,
+      roughness: 0.18,
       metalness: 0.1,
     })
   );
@@ -234,25 +339,33 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
 
   const trainBody = reg(
     new THREE.MeshStandardMaterial({
-      map: trainTex,
-      roughness: 0.32,
-      metalness: 0.58,
+      map: trainSideTex,
+      roughness: 0.28,
+      metalness: 0.62,
     })
   );
 
   const trainRoof = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.55,
-      metalness: 0.45,
+      color: 0x475569,
+      roughness: 0.48,
+      metalness: 0.52,
     })
   );
 
   const trainFront = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.22,
-      metalness: 0.75,
+      map: trainFrontTex,
+      roughness: 0.26,
+      metalness: 0.64,
+    })
+  );
+
+  const trainCabHull = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.24,
+      metalness: 0.78,
     })
   );
 
@@ -278,8 +391,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     new THREE.MeshStandardMaterial({
       color: 0x16a34a,
       emissive: 0x14532d,
-      emissiveIntensity: 0.5,
-      roughness: 0.35,
+      emissiveIntensity: 0.55,
+      roughness: 0.32,
       metalness: 0.65,
     })
   );
@@ -346,13 +459,19 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     trackSurface,
     trackRail,
     sidewalk,
+    platformEdge,
+    stationSign,
+    stationRoof,
     buildingMat,
     pylonBody,
     omniGlow,
+    headlightGlow,
+    taillightGlow,
     hazardStripe,
     trainBody,
     trainRoof,
     trainFront,
+    trainCabHull,
     droneEye,
     laserBeam,
     rampDeck,

@@ -22,6 +22,10 @@ export interface HeroSuite {
   forms: Record<HeroForm, ArticulatedHero>;
   activeForm: HeroForm;
   setForm: (form: HeroForm) => void;
+  setPowerVisuals: (
+    opts: { jetpack: boolean; magnet: boolean; shield: boolean; multiplier: boolean },
+    elapsed: number
+  ) => void;
   updateAnimation: (
     dt: number,
     elapsed: number,
@@ -30,7 +34,8 @@ export interface HeroSuite {
     isSliding: boolean,
     isIdle: boolean,
     squashY: number,
-    leanX: number
+    leanX: number,
+    isFlying?: boolean
   ) => void;
   dispose: () => void;
 }
@@ -554,6 +559,89 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     wrapper.add(model.root);
   });
 
+  // Shared 3D Power-Up Visual Rigs attached to hero wrapper
+  const trackRigGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackRigMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  // 1) Jetpack backpack + flickering flame cones
+  const jetpackRig = new THREE.Group();
+  jetpackRig.position.set(0, 1.18, 0.26);
+  jetpackRig.visible = false;
+  const jpSteelMat = trackRigMat(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.85 })
+  );
+  const jpFlameMat = trackRigMat(
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
+  );
+  const jpPodGeo = trackRigGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.48, 10));
+  const jpFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.11, 0.45, 10));
+  const jpFlames: THREE.Mesh[] = [];
+  [-0.14, 0.14].forEach((px) => {
+    const pod = new THREE.Mesh(jpPodGeo, jpSteelMat);
+    pod.position.set(px, 0, 0);
+    jetpackRig.add(pod);
+
+    const cap = new THREE.Mesh(trackRigGeo(new THREE.SphereGeometry(0.11, 8, 8)), mats.omniGlow);
+    cap.position.set(px, 0.24, 0);
+    jetpackRig.add(cap);
+
+    const flame = new THREE.Mesh(jpFlameGeo, jpFlameMat);
+    flame.rotation.x = Math.PI;
+    flame.position.set(px, -0.44, 0);
+    jetpackRig.add(flame);
+    jpFlames.push(flame);
+  });
+  wrapper.add(jetpackRig);
+
+  // 2) Energy Shield Forcefield Dome
+  const shieldBubbleMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x2dd4bf,
+      transparent: true,
+      opacity: 0.24,
+      wireframe: true,
+    })
+  );
+  const shieldRig = new THREE.Mesh(
+    trackRigGeo(new THREE.IcosahedronGeometry(1.18, 1)),
+    shieldBubbleMat
+  );
+  shieldRig.position.set(0, 1.05, 0);
+  shieldRig.visible = false;
+  wrapper.add(shieldRig);
+
+  // 3) Magnet Induction Ring
+  const magnetRingMat = trackRigMat(
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+  );
+  const magnetRig = new THREE.Mesh(
+    trackRigGeo(new THREE.TorusGeometry(0.76, 0.04, 8, 28)),
+    magnetRingMat
+  );
+  magnetRig.rotation.x = Math.PI / 2;
+  magnetRig.position.set(0, 1.0, 0);
+  magnetRig.visible = false;
+  wrapper.add(magnetRig);
+
+  // 4) 2X Multiplier Golden Aura Ring
+  const multAuraMat = trackRigMat(
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78 })
+  );
+  const multRig = new THREE.Mesh(
+    trackRigGeo(new THREE.TorusGeometry(0.64, 0.038, 8, 24)),
+    multAuraMat
+  );
+  multRig.rotation.x = Math.PI / 2;
+  multRig.position.set(0, 0.18, 0);
+  multRig.visible = false;
+  wrapper.add(multRig);
+
   let activeForm: HeroForm = 'ben';
   let runPhase = 0;
 
@@ -564,6 +652,38 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     });
   };
 
+  const setPowerVisuals = (
+    opts: { jetpack: boolean; magnet: boolean; shield: boolean; multiplier: boolean },
+    elapsed: number
+  ) => {
+    jetpackRig.visible = opts.jetpack;
+    if (opts.jetpack) {
+      const flicker = 0.85 + Math.sin(elapsed * 42) * 0.25;
+      jpFlames.forEach((f) => f.scale.set(1, flicker, 1));
+    }
+
+    shieldRig.visible = opts.shield;
+    if (opts.shield) {
+      shieldRig.rotation.y = elapsed * 1.4;
+      shieldRig.rotation.z = elapsed * 0.7;
+      const pulse = 1 + Math.sin(elapsed * 6) * 0.04;
+      shieldRig.scale.setScalar(pulse);
+    }
+
+    magnetRig.visible = opts.magnet;
+    if (opts.magnet) {
+      magnetRig.rotation.z = elapsed * 4.5;
+      magnetRig.position.y = 0.96 + Math.sin(elapsed * 5) * 0.14;
+    }
+
+    multRig.visible = opts.multiplier;
+    if (opts.multiplier) {
+      multRig.rotation.z = -elapsed * 3.8;
+      const pulse = 1 + Math.sin(elapsed * 7) * 0.08;
+      multRig.scale.setScalar(pulse);
+    }
+  };
+
   const updateAnimation = (
     dt: number,
     elapsed: number,
@@ -572,11 +692,15 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     isSliding: boolean,
     isIdle: boolean,
     squashY: number,
-    leanX: number
+    leanX: number,
+    isFlying = false
   ) => {
     const hero = forms[activeForm];
     const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed;
     runPhase += dt * strideFreq;
+
+    // Keep contact shadow hidden while high in the air on jetpack
+    hero.contactShadow.visible = !isFlying;
 
     if (isIdle) {
       // Title screen hero pose: gentle breathing + slight Omnitrix dial inspection
@@ -590,6 +714,23 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.headGroup.rotation.set(Math.sin(elapsed * 1.4) * 0.05, Math.sin(elapsed * 0.9) * 0.12, 0);
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * 0.18;
+      }
+      hero.bodyPivot.scale.set(1, 1, 1);
+      return;
+    }
+
+    if (isFlying) {
+      // Jetpack high-altitude hover/flight pose
+      const hoverBob = Math.sin(elapsed * 8) * 0.06;
+      hero.bodyPivot.position.y = 0.94 + hoverBob;
+      hero.bodyPivot.rotation.set(-0.42, Math.PI, leanX * 1.2);
+      hero.leftArm.rotation.set(-0.9, 0, -0.35);
+      hero.rightArm.rotation.set(-0.9, 0, 0.35);
+      hero.leftLeg.rotation.set(0.32, 0, 0);
+      hero.rightLeg.rotation.set(0.18, 0, 0);
+      hero.headGroup.rotation.set(0.35, 0, 0);
+      if (hero.tailGroup) {
+        hero.tailGroup.rotation.y = Math.sin(elapsed * 6) * 0.15;
       }
       hero.bodyPivot.scale.set(1, 1, 1);
       return;
@@ -654,6 +795,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       return activeForm;
     },
     setForm,
+    setPowerVisuals,
     updateAnimation,
     dispose,
   };

@@ -14,11 +14,12 @@ export interface ActiveObstacle {
   x: number;
   y: number;
   z: number;
+  prevZ: number;
   halfW: number;
   minY: number;
   maxY: number;
   halfZ: number;
-  speedOffset: number; // e.g., moving hover-train
+  speedOffset: number;
   mesh: THREE.Group;
   rotorA?: THREE.Object3D;
   rotorB?: THREE.Object3D;
@@ -26,9 +27,11 @@ export interface ActiveObstacle {
   smashed: boolean;
 }
 
+export type CollectibleKind = 'orb' | 'core' | 'jetpack' | 'magnet' | 'multiplier' | 'shield';
+
 export interface ActiveCollectible {
   id: number;
-  kind: 'orb' | 'core';
+  kind: CollectibleKind;
   lane: number;
   x: number;
   y: number;
@@ -46,6 +49,145 @@ export interface ParticleBurstPool {
   update: (dt: number) => void;
   spawn: (x: number, y: number, z: number, colorHex: number, count?: number, speed?: number) => void;
   dispose: () => void;
+}
+
+export function createSubwayStationLobby(mats: GameMaterialLibrary): {
+  group: THREE.Group;
+  dispose: () => void;
+} {
+  const geos: THREE.BufferGeometry[] = [];
+  const localMats: THREE.Material[] = [];
+  const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const regMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const benchWoodMat = regMat(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.4 })
+  );
+  const ceilingLightMat = regMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+  const tunnelWallMat = regMat(
+    new THREE.MeshStandardMaterial({ color: 0x111a24, roughness: 0.85, metalness: 0.2 })
+  );
+
+  const group = new THREE.Group();
+
+  // Tactile yellow subway platform edge strips
+  const edgeGeo = regGeo(new THREE.BoxGeometry(0.28, 0.06, 32));
+  [-4.85, 4.85].forEach((ex) => {
+    const strip = new THREE.Mesh(edgeGeo, mats.platformEdge);
+    strip.position.set(ex, 0.35, -6);
+    group.add(strip);
+  });
+
+  // Outer subway station tiled walls
+  const wallGeo = regGeo(new THREE.BoxGeometry(0.6, 6.8, 32));
+  [-10.1, 10.1].forEach((wx) => {
+    const wall = new THREE.Mesh(wallGeo, tunnelWallMat);
+    wall.position.set(wx, 3.4, -6);
+    group.add(wall);
+  });
+
+  // Vaulted Station Canopy Roof + Structural Rib Beams
+  const roofPanelGeo = regGeo(new THREE.BoxGeometry(21, 0.45, 32));
+  const roofPanel = new THREE.Mesh(roofPanelGeo, mats.stationRoof);
+  roofPanel.position.set(0, 7.1, -6);
+  group.add(roofPanel);
+
+  // Linear ceiling LED light strips over each track
+  const lightStripGeo = regGeo(new THREE.BoxGeometry(0.45, 0.12, 28));
+  [-2.55, 0, 2.55].forEach((lx) => {
+    const strip = new THREE.Mesh(lightStripGeo, ceilingLightMat);
+    strip.position.set(lx, 6.82, -6);
+    group.add(strip);
+  });
+
+  // Station Support Pillars + Ribbed Arches
+  const pillarGeo = regGeo(new THREE.CylinderGeometry(0.24, 0.28, 6.9, 12));
+  const archCrossGeo = regGeo(new THREE.BoxGeometry(19.8, 0.42, 0.55));
+  [-16, -6, 4].forEach((pz) => {
+    [-6.6, 6.6].forEach((px) => {
+      const pillar = new THREE.Mesh(pillarGeo, mats.pylonBody);
+      pillar.position.set(px, 3.55, pz);
+      group.add(pillar);
+
+      const collar = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 12)),
+        mats.omniGlow
+      );
+      collar.position.set(px, 4.6, pz);
+      group.add(collar);
+    });
+
+    const beam = new THREE.Mesh(archCrossGeo, mats.pylonBody);
+    beam.position.set(0, 6.75, pz);
+    group.add(beam);
+  });
+
+  // Hanging "BELLWOOD CENTRAL" Subway Station Signboards (SVG-backed)
+  const signGeo = regGeo(new THREE.BoxGeometry(6.8, 1.45, 0.18));
+  const hangerGeo = regGeo(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 8));
+  [-11, -1].forEach((sz) => {
+    const sign = new THREE.Mesh(signGeo, mats.stationSign);
+    sign.position.set(0, 5.45, sz);
+    group.add(sign);
+
+    [-2.4, 2.4].forEach((hx) => {
+      const hanger = new THREE.Mesh(hangerGeo, mats.trackRail);
+      hanger.position.set(hx, 6.3, sz);
+      group.add(hanger);
+    });
+  });
+
+  // Platform Subway Benches & Ticket Turnstiles
+  const benchSeatGeo = regGeo(new THREE.BoxGeometry(0.75, 0.14, 2.6));
+  const benchLegGeo = regGeo(new THREE.BoxGeometry(0.65, 0.45, 0.16));
+  [-8.5, -2.5].forEach((bz) => {
+    [-7.8, 7.8].forEach((bx) => {
+      const seat = new THREE.Mesh(benchSeatGeo, benchWoodMat);
+      seat.position.set(bx, 0.82, bz);
+      group.add(seat);
+
+      [-1.0, 1.0].forEach((lo) => {
+        const leg = new THREE.Mesh(benchLegGeo, mats.trackRail);
+        leg.position.set(bx, 0.54, bz + lo);
+        group.add(leg);
+      });
+    });
+  });
+
+  // Glowing Ticket Turnstiles along platforms
+  const gateBodyGeo = regGeo(new THREE.BoxGeometry(0.28, 0.98, 1.25));
+  const gateLedGeo = regGeo(new THREE.BoxGeometry(0.3, 0.12, 0.25));
+  [-7.2, -5.8].forEach((gx) => {
+    const body = new THREE.Mesh(gateBodyGeo, mats.pylonBody);
+    body.position.set(gx, 0.84, 3.2);
+    group.add(body);
+
+    const led = new THREE.Mesh(gateLedGeo, mats.omniGlow);
+    led.position.set(gx, 1.34, 3.2);
+    group.add(led);
+  });
+
+  return {
+    group,
+    dispose: () => {
+      geos.forEach((g) => g.dispose());
+      localMats.forEach((m) => m.dispose());
+    },
+  };
 }
 
 export function createTrackChunks(mats: GameMaterialLibrary): {
@@ -74,6 +216,7 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
   const pylonArmGeo = regGeo(new THREE.BoxGeometry(1.1, 0.14, 0.18));
   const pylonLampGeo = regGeo(new THREE.BoxGeometry(0.65, 0.1, 0.24));
   const railGeo = regGeo(new THREE.BoxGeometry(0.14, 0.16, CHUNK_LEN));
+  const safetyEdgeGeo = regGeo(new THREE.BoxGeometry(0.22, 0.04, CHUNK_LEN));
   const archPostGeo = regGeo(new THREE.BoxGeometry(0.45, 7.2, 0.6));
   const archBeamGeo = regGeo(new THREE.BoxGeometry(11.4, 0.55, 0.7));
   const archTrimGeo = regGeo(new THREE.BoxGeometry(10.6, 0.14, 0.76));
@@ -98,14 +241,14 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
     outerGround.position.y = -0.18;
     group.add(outerGround);
 
-    // Main 3-lane track surface
+    // Main 3-lane subway track bed
     const road = new THREE.Mesh(roadGeo, mats.trackSurface);
     road.rotation.x = -Math.PI / 2;
     road.position.y = 0;
     road.receiveShadow = true;
     group.add(road);
 
-    // Left & right raised metro platforms
+    // Left & right raised tiled subway platforms with tactile safety edge
     [-7.45, 7.45].forEach((sx) => {
       const shoulder = new THREE.Mesh(shoulderGeo, mats.sidewalk);
       shoulder.position.set(sx, 0.16, 0);
@@ -113,16 +256,22 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
       group.add(shoulder);
     });
 
+    [-4.82, 4.82].forEach((ex) => {
+      const safety = new THREE.Mesh(safetyEdgeGeo, mats.platformEdge);
+      safety.position.set(ex, 0.34, 0);
+      group.add(safety);
+    });
+
     // Side metallic guardrails
-    [-4.75, 4.75].forEach((rx) => {
+    [-4.72, 4.72].forEach((rx) => {
       const rail = new THREE.Mesh(railGeo, mats.trackRail);
       rail.position.set(rx, 0.48, 0);
       group.add(rail);
     });
 
-    // Glowing Omnitrix street pylons (2 per side per chunk)
+    // Glowing Omnitrix street pylons
     [-9, 6].forEach((pz) => {
-      [-4.95, 4.95].forEach((px) => {
+      [-5.1, 5.1].forEach((px) => {
         const sign = px < 0 ? 1 : -1;
         const post = new THREE.Mesh(pylonPostGeo, mats.pylonBody);
         post.position.set(px, 2.2, pz);
@@ -205,11 +354,18 @@ export class WorldEntityBuilder {
   private gatePostGeo: THREE.BoxGeometry;
   private gateSignGeo: THREE.BoxGeometry;
   private gateLaserGeo: THREE.CylinderGeometry;
-  private trainBodyGeo: THREE.BoxGeometry;
-  private trainCabGeo: THREE.BoxGeometry;
-  private trainRoofGeo: THREE.BoxGeometry;
-  private trainLampGeo: THREE.SphereGeometry;
-  private trainThrusterGeo: THREE.CylinderGeometry;
+
+  // Upgraded 12-part Subway Train geometries
+  private trainHullGeo: THREE.BoxGeometry;
+  private trainCabSlopeGeo: THREE.BoxGeometry;
+  private trainBumperGeo: THREE.BoxGeometry;
+  private trainRoofPodGeo: THREE.BoxGeometry;
+  private trainRoofStripeGeo: THREE.BoxGeometry;
+  private trainLampGeo: THREE.CylinderGeometry;
+  private trainWheelGeo: THREE.CylinderGeometry;
+  private trainBogieGeo: THREE.BoxGeometry;
+  private trainShadowGeo: THREE.PlaneGeometry;
+
   private rampDeckGeo: THREE.BoxGeometry;
   private rampSideGeo: THREE.BoxGeometry;
   private droneBodyGeo: THREE.SphereGeometry;
@@ -221,11 +377,32 @@ export class WorldEntityBuilder {
   private coreDiscGeo: THREE.CylinderGeometry;
   private coreRingGeo: THREE.TorusGeometry;
 
+  // Power-up pickup geometries & materials
+  private puHaloGeo: THREE.TorusGeometry;
+  private puPodGeo: THREE.CylinderGeometry;
+  private puFlameGeo: THREE.ConeGeometry;
+  private puMagnetArcGeo: THREE.TorusGeometry;
+  private puMagnetTipGeo: THREE.BoxGeometry;
+  private puMultCoinGeo: THREE.CylinderGeometry;
+  private puMultGemGeo: THREE.OctahedronGeometry;
+  private puShieldShellGeo: THREE.IcosahedronGeometry;
+
+  private puFlameMat: THREE.MeshStandardMaterial;
+  private puMagnetRedMat: THREE.MeshStandardMaterial;
+  private puCyanGlowMat: THREE.MeshStandardMaterial;
+  private puGoldMat: THREE.MeshStandardMaterial;
+  private puShieldMat: THREE.MeshStandardMaterial;
+  private puSteelMat: THREE.MeshStandardMaterial;
+
   constructor(mats: GameMaterialLibrary) {
     this.mats = mats;
     const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       this.geos.push(g);
       return g;
+    };
+    const regMat = <T extends THREE.Material>(m: T): T => {
+      this.localMats.push(m);
+      return m;
     };
 
     this.barrierPostGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.15, 10));
@@ -237,11 +414,16 @@ export class WorldEntityBuilder {
     this.gateSignGeo = regGeo(new THREE.BoxGeometry(2.1, 0.62, 0.28));
     this.gateLaserGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.055, 2.0, 10));
 
-    this.trainBodyGeo = regGeo(new THREE.BoxGeometry(2.16, 2.65, 10.2));
-    this.trainCabGeo = regGeo(new THREE.BoxGeometry(2.02, 2.25, 0.85));
-    this.trainRoofGeo = regGeo(new THREE.BoxGeometry(1.94, 0.22, 9.8));
-    this.trainLampGeo = regGeo(new THREE.SphereGeometry(0.18, 10, 10));
-    this.trainThrusterGeo = regGeo(new THREE.CylinderGeometry(0.32, 0.24, 0.26, 12));
+    // Subway Train: exact 10.7m length (halfZ = 5.35), 2.18m width, 3.05m roof height
+    this.trainHullGeo = regGeo(new THREE.BoxGeometry(2.14, 2.66, 10.5));
+    this.trainCabSlopeGeo = regGeo(new THREE.BoxGeometry(2.04, 0.62, 0.5));
+    this.trainBumperGeo = regGeo(new THREE.BoxGeometry(2.22, 0.34, 0.36));
+    this.trainRoofPodGeo = regGeo(new THREE.BoxGeometry(1.36, 0.24, 1.9));
+    this.trainRoofStripeGeo = regGeo(new THREE.BoxGeometry(0.32, 0.08, 9.8));
+    this.trainLampGeo = regGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 14));
+    this.trainWheelGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 14));
+    this.trainBogieGeo = regGeo(new THREE.BoxGeometry(1.86, 0.32, 1.9));
+    this.trainShadowGeo = regGeo(new THREE.PlaneGeometry(2.7, 11.4));
 
     this.rampDeckGeo = regGeo(new THREE.BoxGeometry(2.1, 0.18, 5.0));
     this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.14, 0.36, 5.0));
@@ -256,6 +438,68 @@ export class WorldEntityBuilder {
 
     this.coreDiscGeo = regGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 22));
     this.coreRingGeo = regGeo(new THREE.TorusGeometry(0.58, 0.06, 10, 26));
+
+    this.puHaloGeo = regGeo(new THREE.TorusGeometry(0.62, 0.05, 8, 24));
+    this.puPodGeo = regGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.56, 12));
+    this.puFlameGeo = regGeo(new THREE.ConeGeometry(0.13, 0.32, 10));
+    this.puMagnetArcGeo = regGeo(new THREE.TorusGeometry(0.24, 0.08, 10, 18, Math.PI));
+    this.puMagnetTipGeo = regGeo(new THREE.BoxGeometry(0.16, 0.24, 0.16));
+    this.puMultCoinGeo = regGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 18));
+    this.puMultGemGeo = regGeo(new THREE.OctahedronGeometry(0.24, 0));
+    this.puShieldShellGeo = regGeo(new THREE.IcosahedronGeometry(0.42, 1));
+
+    this.puFlameMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xfacc15,
+        emissiveIntensity: 1.6,
+        roughness: 0.2,
+      })
+    );
+    this.puMagnetRedMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.5,
+        roughness: 0.25,
+        metalness: 0.5,
+      })
+    );
+    this.puCyanGlowMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 1.35,
+        roughness: 0.18,
+      })
+    );
+    this.puGoldMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xeab308,
+        emissiveIntensity: 1.2,
+        roughness: 0.18,
+        metalness: 0.72,
+      })
+    );
+    this.puShieldMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        emissive: 0x14b8a6,
+        emissiveIntensity: 1.15,
+        roughness: 0.12,
+        metalness: 0.3,
+        transparent: true,
+        opacity: 0.78,
+      })
+    );
+    this.puSteelMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.22,
+        metalness: 0.85,
+      })
+    );
   }
 
   public createObstacle(kind: ObstacleKind, lane: number, z: number, speedOffset = 0): ActiveObstacle {
@@ -264,7 +508,6 @@ export class WorldEntityBuilder {
     group.position.set(x, 0, z);
 
     if (kind === 'low_barrier') {
-      // Composite 5-part plasma hazard barrier (jump over)
       [-0.96, 0.96].forEach((px) => {
         const post = new THREE.Mesh(this.barrierPostGeo, this.mats.pylonBody);
         post.position.set(px, 0.58, 0);
@@ -293,6 +536,7 @@ export class WorldEntityBuilder {
         x,
         y: 0,
         z,
+        prevZ: z,
         halfW: 0.95,
         minY: 0,
         maxY: 1.15,
@@ -304,7 +548,6 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'laser_gate') {
-      // Composite 6-part overhead laser gantry (slide underneath!)
       [-1.02, 1.02].forEach((px) => {
         const post = new THREE.Mesh(this.gatePostGeo, this.mats.pylonBody);
         post.position.set(px, 1.6, 0);
@@ -334,8 +577,9 @@ export class WorldEntityBuilder {
         x,
         y: 0,
         z,
+        prevZ: z,
         halfW: 0.95,
-        minY: 1.12, // Safe when sliding (player slide height ~0.9)
+        minY: 1.12,
         maxY: 3.1,
         halfZ: 0.42,
         speedOffset: 0,
@@ -346,46 +590,80 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'hover_train') {
-      // Composite 8-part Bellwood Metro Hover-Train
-      const body = new THREE.Mesh(
-        this.trainBodyGeo,
-        [
-          this.mats.trainBody,
-          this.mats.trainBody,
-          this.mats.trainRoof,
-          this.mats.trainFront,
-          this.mats.trainFront,
-          this.mats.trainFront,
-        ]
-      );
-      body.position.set(0, 1.52, 0);
+      // Composite 12-part Bellwood Subway Express Car with standalone SVG textures!
+      const body = new THREE.Mesh(this.trainHullGeo, [
+        this.mats.trainBody, // +X side (subway-train-side.svg)
+        this.mats.trainBody, // -X side (subway-train-side.svg)
+        this.mats.trainRoof, // +Y roof deck
+        this.mats.trainCabHull, // -Y underside
+        this.mats.trainFront, // +Z front cab (subway-train-front.svg)
+        this.mats.trainFront, // -Z rear cab
+      ]);
+      body.position.set(0, 1.69, 0); // Top surface sits cleanly at y = 3.02
       body.castShadow = true;
       body.receiveShadow = true;
       group.add(body);
 
-      const nose = new THREE.Mesh(this.trainCabGeo, this.mats.trainFront);
-      nose.position.set(0, 1.42, 5.28);
-      nose.castShadow = true;
-      group.add(nose);
-
-      const roof = new THREE.Mesh(this.trainRoofGeo, this.mats.trainRoof);
-      roof.position.set(0, 2.94, 0);
-      roof.receiveShadow = true;
-      group.add(roof);
-
-      // Glowing green metro headlights
-      [-0.68, 0.68].forEach((lx) => {
-        const lamp = new THREE.Mesh(this.trainLampGeo, this.mats.omniGlow);
-        lamp.position.set(lx, 0.95, 5.72);
-        group.add(lamp);
+      // Sloped aerodynamic cab roof visor (+Z & -Z)
+      [5.12, -5.12].forEach((cz, idx) => {
+        const visor = new THREE.Mesh(this.trainCabSlopeGeo, this.mats.trainCabHull);
+        visor.position.set(0, 2.78, cz);
+        visor.rotation.x = idx === 0 ? -0.35 : 0.35;
+        group.add(visor);
       });
 
-      // Under-chassis hover thrusters
-      [-3.4, 3.4].forEach((tz) => {
-        const thruster = new THREE.Mesh(this.trainThrusterGeo, this.mats.omniGlow);
-        thruster.position.set(0, 0.18, tz);
-        group.add(thruster);
+      // Front & Rear reinforced safety bumpers
+      [5.22, -5.22].forEach((bz) => {
+        const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.trainCabHull);
+        bumper.position.set(0, 0.48, bz);
+        group.add(bumper);
       });
+
+      // Roof HVAC ventilation pods + glowing Omnitrix roof energy strip
+      [-2.8, 2.8].forEach((pz) => {
+        const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
+        pod.position.set(0, 3.08, pz);
+        group.add(pod);
+      });
+
+      const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, this.mats.omniGlow);
+      roofStrip.position.set(0, 3.03, 0);
+      group.add(roofStrip);
+
+      // Twin warm-yellow Headlights (+Z front) & red Taillights (-Z rear)
+      [-0.64, 0.64].forEach((lx) => {
+        const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
+        head.rotation.x = Math.PI / 2;
+        head.position.set(lx, 0.96, 5.26);
+        group.add(head);
+
+        const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
+        tail.rotation.x = Math.PI / 2;
+        tail.position.set(lx, 0.96, -5.26);
+        group.add(tail);
+      });
+
+      // Undercarriage bogie frames & 8 steel subway wheels
+      [-3.3, 3.3].forEach((bz) => {
+        const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
+        bogie.position.set(0, 0.34, bz);
+        group.add(bogie);
+
+        [-0.95, 0.95].forEach((wx) => {
+          [-0.55, 0.55].forEach((wz) => {
+            const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(wx, 0.28, bz + wz);
+            group.add(wheel);
+          });
+        });
+      });
+
+      // Ground contact shadow
+      const shadow = new THREE.Mesh(this.trainShadowGeo, this.mats.contactShadow);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      group.add(shadow);
 
       return {
         id: this.nextId++,
@@ -394,7 +672,8 @@ export class WorldEntityBuilder {
         x,
         y: 0,
         z,
-        halfW: 1.0,
+        prevZ: z,
+        halfW: 1.04,
         minY: 0,
         maxY: 3.05,
         halfZ: 5.35,
@@ -405,10 +684,9 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'ramp') {
-      // Composite 4-part glowing Omnitrix launch ramp leading onto train roof
       const deck = new THREE.Mesh(this.rampDeckGeo, this.mats.rampDeck);
       deck.position.set(0, 1.52, 0);
-      deck.rotation.x = 0.64; // Slopes up toward -Z (height 0 -> 3.05 across ~4.0m Z)
+      deck.rotation.x = 0.64; // +Z end on ground, -Z end at y = 3.05
       deck.receiveShadow = true;
       group.add(deck);
 
@@ -426,6 +704,7 @@ export class WorldEntityBuilder {
         x,
         y: 0,
         z,
+        prevZ: z,
         halfW: 1.04,
         minY: 0,
         maxY: 3.05,
@@ -467,6 +746,7 @@ export class WorldEntityBuilder {
       x,
       y: 0,
       z,
+      prevZ: z,
       halfW: 0.72,
       minY: 0.92,
       maxY: 2.0,
@@ -480,7 +760,7 @@ export class WorldEntityBuilder {
   }
 
   public createCollectible(
-    kind: 'orb' | 'core',
+    kind: CollectibleKind,
     lane: number,
     y: number,
     z: number
@@ -495,13 +775,59 @@ export class WorldEntityBuilder {
 
       const ring = new THREE.Mesh(this.orbRingGeo, this.mats.omniGlow);
       group.add(ring);
-    } else {
-      // Rotating Omnitrix Core Power-Up
+    } else if (kind === 'core') {
       const disc = new THREE.Mesh(this.coreDiscGeo, this.mats.coreMat);
       disc.rotation.x = Math.PI / 2;
       group.add(disc);
 
       const halo = new THREE.Mesh(this.coreRingGeo, this.mats.omniGlow);
+      group.add(halo);
+    } else if (kind === 'jetpack') {
+      [-0.18, 0.18].forEach((px) => {
+        const pod = new THREE.Mesh(this.puPodGeo, this.puSteelMat);
+        pod.position.set(px, 0.04, 0);
+        group.add(pod);
+
+        const flame = new THREE.Mesh(this.puFlameGeo, this.puFlameMat);
+        flame.rotation.x = Math.PI;
+        flame.position.set(px, -0.34, 0);
+        group.add(flame);
+      });
+      const halo = new THREE.Mesh(this.puHaloGeo, this.mats.omniGlow);
+      group.add(halo);
+    } else if (kind === 'magnet') {
+      const arc = new THREE.Mesh(this.puMagnetArcGeo, this.puMagnetRedMat);
+      arc.rotation.z = Math.PI;
+      arc.position.set(0, -0.05, 0);
+      group.add(arc);
+
+      [-0.24, 0.24].forEach((tx) => {
+        const tip = new THREE.Mesh(this.puMagnetTipGeo, this.puSteelMat);
+        tip.position.set(tx, 0.14, 0);
+        group.add(tip);
+      });
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puCyanGlowMat);
+      group.add(halo);
+    } else if (kind === 'multiplier') {
+      const coin = new THREE.Mesh(this.puMultCoinGeo, this.puGoldMat);
+      coin.rotation.x = Math.PI / 2;
+      group.add(coin);
+
+      const gem = new THREE.Mesh(this.puMultGemGeo, this.mats.omniGlow);
+      gem.position.z = 0.08;
+      group.add(gem);
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puGoldMat);
+      group.add(halo);
+    } else {
+      // 'shield'
+      const shell = new THREE.Mesh(this.puShieldShellGeo, this.puShieldMat);
+      group.add(shell);
+
+      const innerCore = new THREE.Mesh(this.puMultGemGeo, this.mats.omniGlow);
+      group.add(innerCore);
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puCyanGlowMat);
       group.add(halo);
     }
 
