@@ -130,7 +130,28 @@ export class RunnerEngine {
   private hitstopTimer = 0;
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
-  private pointers = new Map<number, { x: number; y: number; lastSwipeAt: number }>();
+  private pointers = new Map<
+    number,
+    {
+      x: number;
+      y: number;
+      lastSwipeAt: number;
+      swiped: boolean;
+      lastAxis: 'h' | 'v' | null;
+      lastDir: number;
+    }
+  >();
+  private touches = new Map<
+    number,
+    {
+      x: number;
+      y: number;
+      lastSwipeAt: number;
+      swiped: boolean;
+      lastAxis: 'h' | 'v' | null;
+      lastDir: number;
+    }
+  >();
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
@@ -406,6 +427,7 @@ export class RunnerEngine {
     this.clearLobbyTrains();
     this.clearEntities();
     this.pointers.clear();
+    this.touches.clear();
 
     // Reset track chunks & station lobby to clean launch position so hero sprints out of the station
     this.chunks.forEach((c, idx) => {
@@ -465,6 +487,7 @@ export class RunnerEngine {
 
   public togglePause(): void {
     this.pointers.clear();
+    this.touches.clear();
     if (this.phase === 'playing') {
       this.phase = 'paused';
       this.saveRecords();
@@ -478,6 +501,7 @@ export class RunnerEngine {
 
   public returnToTitle(): void {
     this.pointers.clear();
+    this.touches.clear();
     this.saveRecords();
     this.phase = 'title';
     this.activeForm = 'ben';
@@ -660,8 +684,64 @@ export class RunnerEngine {
     this.emitHud();
   }
 
+  private tryTriggerSwipeEntry(
+    entry: {
+      x: number;
+      y: number;
+      lastSwipeAt: number;
+      swiped: boolean;
+      lastAxis: 'h' | 'v' | null;
+      lastDir: number;
+    },
+    curX: number,
+    curY: number,
+    isEnd: boolean
+  ): void {
+    const dx = curX - entry.x;
+    const dy = curY - entry.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const dist = Math.max(absX, absY);
+
+    if (isEnd) {
+      if (!entry.swiped && dist >= 10) {
+        entry.swiped = true;
+        this.dispatchSwipe(dx, dy);
+      }
+      return;
+    }
+
+    const axis: 'h' | 'v' = absX >= absY ? 'h' : 'v';
+    const dir = axis === 'h' ? (dx < 0 ? -1 : 1) : dy < 0 ? -1 : 1;
+    const now = performance.now();
+
+    if (!entry.swiped) {
+      if (dist < 14) return;
+    } else {
+      const elapsed = now - entry.lastSwipeAt;
+      const changedAxis = axis !== entry.lastAxis;
+      const reversedDir = axis === entry.lastAxis && dir !== entry.lastDir;
+      if (changedAxis) {
+        if (dist < 22 || elapsed < 70) return;
+      } else if (reversedDir) {
+        if (dist < 26 || elapsed < 90) return;
+      } else {
+        if (dist < 38 || elapsed < 260) return;
+      }
+    }
+
+    entry.x = curX;
+    entry.y = curY;
+    entry.lastSwipeAt = now;
+    entry.swiped = true;
+    entry.lastAxis = axis;
+    entry.lastDir = dir;
+    this.dispatchSwipe(dx, dy);
+  }
+
   private handlePointerDown = (e: PointerEvent): void => {
     soundManager.unlock();
+    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
     const target = e.target as HTMLElement | null;
     if (target && target.closest('button')) return;
     if (this.phase !== 'playing') return;
@@ -670,51 +750,85 @@ export class RunnerEngine {
       x: e.clientX,
       y: e.clientY,
       lastSwipeAt: 0,
+      swiped: false,
+      lastAxis: null,
+      lastDir: 0,
     });
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
     if (this.phase !== 'playing') return;
     const entry = this.pointers.get(e.pointerId);
     if (!entry) return;
-
-    const now = performance.now();
-    if (now - entry.lastSwipeAt < 95) return;
-
-    const dx = e.clientX - entry.x;
-    const dy = e.clientY - entry.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
-
-    // Trigger gesture and re-anchor finger so continuous multi-swipes work without lifting
-    entry.x = e.clientX;
-    entry.y = e.clientY;
-    entry.lastSwipeAt = now;
-    this.dispatchSwipe(dx, dy);
+    this.tryTriggerSwipeEntry(entry, e.clientX, e.clientY, false);
   };
 
   private handlePointerEnd = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
     const entry = this.pointers.get(e.pointerId);
     if (!entry) return;
     this.pointers.delete(e.pointerId);
 
-    const now = performance.now();
-    // Catch ultra-fast finger flicks that lift before pointermove fires
-    if (this.phase === 'playing' && now - entry.lastSwipeAt >= 95 && e.type === 'pointerup') {
-      const dx = e.clientX - entry.x;
-      const dy = e.clientY - entry.y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 14) {
-        this.dispatchSwipe(dx, dy);
-      }
+    if (this.phase === 'playing') {
+      this.tryTriggerSwipeEntry(entry, e.clientX, e.clientY, true);
     }
   };
 
-  private handleTouchStartPrevent = (): void => {
+  private handleTouchStart = (e: TouchEvent): void => {
     soundManager.unlock();
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('button')) return;
+    if (this.phase !== 'playing') return;
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.touches.set(t.identifier, {
+        x: t.clientX,
+        y: t.clientY,
+        lastSwipeAt: 0,
+        swiped: false,
+        lastAxis: null,
+        lastDir: 0,
+      });
+    }
   };
 
-  private handleTouchMovePrevent = (e: TouchEvent): void => {
-    if (this.phase === 'playing') {
+  private handleTouchMove = (e: TouchEvent): void => {
+    if (this.phase !== 'playing') return;
+    const target = e.target as HTMLElement | null;
+    if (!target || !target.closest('button')) {
       e.preventDefault();
+    }
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      let entry = this.touches.get(t.identifier);
+      if (!entry) {
+        entry = {
+          x: t.clientX,
+          y: t.clientY,
+          lastSwipeAt: 0,
+          swiped: false,
+          lastAxis: null,
+          lastDir: 0,
+        };
+        this.touches.set(t.identifier, entry);
+        continue;
+      }
+      this.tryTriggerSwipeEntry(entry, t.clientX, t.clientY, false);
+    }
+  };
+
+  private handleTouchEnd = (e: TouchEvent): void => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      const entry = this.touches.get(t.identifier);
+      if (!entry) continue;
+      this.touches.delete(t.identifier);
+      if (this.phase === 'playing') {
+        this.tryTriggerSwipeEntry(entry, t.clientX, t.clientY, true);
+      }
     }
   };
 
@@ -729,6 +843,7 @@ export class RunnerEngine {
 
   private handleBlur = (): void => {
     this.pointers.clear();
+    this.touches.clear();
     if (this.phase === 'playing') {
       this.togglePause();
     }
@@ -749,12 +864,10 @@ export class RunnerEngine {
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerEnd);
     window.addEventListener('pointercancel', this.handlePointerEnd);
-    this.container.addEventListener('touchstart', this.handleTouchStartPrevent, {
-      passive: false,
-    });
-    this.container.addEventListener('touchmove', this.handleTouchMovePrevent, {
-      passive: false,
-    });
+    document.addEventListener('touchstart', this.handleTouchStart, { passive: true });
+    document.addEventListener('touchmove', this.handleTouchMove, { passive: false });
+    document.addEventListener('touchend', this.handleTouchEnd, { passive: true });
+    document.addEventListener('touchcancel', this.handleTouchEnd, { passive: true });
   }
 
   private unbindEvents(): void {
@@ -766,8 +879,10 @@ export class RunnerEngine {
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerEnd);
     window.removeEventListener('pointercancel', this.handlePointerEnd);
-    this.container.removeEventListener('touchstart', this.handleTouchStartPrevent);
-    this.container.removeEventListener('touchmove', this.handleTouchMovePrevent);
+    document.removeEventListener('touchstart', this.handleTouchStart);
+    document.removeEventListener('touchmove', this.handleTouchMove);
+    document.removeEventListener('touchend', this.handleTouchEnd);
+    document.removeEventListener('touchcancel', this.handleTouchEnd);
   }
 
   private emitHud(): void {
