@@ -94,12 +94,19 @@ export class RunnerEngine {
   private squashY = 1;
   private leanX = 0;
   private sideBounceCooldown = 0;
+  private invulnTimer = 0;
 
-  // Input buffer
+  // Input buffer & multi-tap lane queue
   private jumpBuffer = 0;
   private slideBuffer = 0;
-  private laneBuffer = 0; // -1 or +1
+  private laneQueue: (-1 | 1)[] = [];
   private laneBufferTimer = 0;
+
+  // Touch / pointer swipe state
+  private swipePointerId: number | null = null;
+  private swipeStartX = 0;
+  private swipeStartY = 0;
+  private swipeConsumed = false;
 
   // Run progression & power-up
   private baseSpeed = 19;
@@ -421,11 +428,15 @@ export class RunnerEngine {
     this.squashY = 1;
     this.leanX = 0;
     this.sideBounceCooldown = 0;
+    this.invulnTimer = 0;
+    this.hero.wrapper.visible = true;
 
     this.jumpBuffer = 0;
     this.slideBuffer = 0;
-    this.laneBuffer = 0;
+    this.laneQueue = [];
     this.laneBufferTimer = 0;
+    this.swipePointerId = null;
+    this.swipeConsumed = false;
 
     this.baseSpeed = 19.5;
     this.currentSpeed = 19.5;
@@ -452,6 +463,7 @@ export class RunnerEngine {
     this.shakeIntensity = 0;
 
     this.hero.wrapper.position.set(0, 0, 0);
+    this.clock.getDelta();
     this.populateInitialWave(-60);
     this.emitHud();
   }
@@ -492,6 +504,10 @@ export class RunnerEngine {
     this.velY = 0;
     this.groundY = 0;
     this.isGrounded = true;
+    this.invulnTimer = 0;
+    this.laneQueue = [];
+    this.laneBufferTimer = 0;
+    this.hero.wrapper.visible = true;
     this.hero.wrapper.position.set(0, 0, 0);
 
     this.chunks.forEach((c, idx) => {
@@ -509,22 +525,29 @@ export class RunnerEngine {
 
   public queueLaneChange(dir: -1 | 1): void {
     if (this.phase !== 'playing') return;
-    this.laneBuffer = dir;
-    this.laneBufferTimer = 0.14;
+    soundManager.unlock();
+    if (this.laneQueue.length < 2) {
+      this.laneQueue.push(dir);
+    } else {
+      this.laneQueue[1] = dir;
+    }
+    this.laneBufferTimer = 0.22;
   }
 
   public queueJump(): void {
+    soundManager.unlock();
     if (this.phase === 'title' || this.phase === 'gameover') {
       this.startRun();
       return;
     }
     if (this.phase !== 'playing') return;
-    this.jumpBuffer = 0.15;
+    this.jumpBuffer = 0.16;
   }
 
   public queueSlide(): void {
+    soundManager.unlock();
     if (this.phase !== 'playing') return;
-    this.slideBuffer = 0.15;
+    this.slideBuffer = 0.16;
   }
 
   private triggerTransform(): void {
@@ -644,6 +667,58 @@ export class RunnerEngine {
     soundManager.unlock();
   };
 
+  private handlePointerDown = (e: PointerEvent): void => {
+    soundManager.unlock();
+    if (this.phase !== 'playing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, [data-no-swipe]')) return;
+
+    this.swipePointerId = e.pointerId;
+    this.swipeStartX = e.clientX;
+    this.swipeStartY = e.clientY;
+    this.swipeConsumed = false;
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    if (this.phase !== 'playing') return;
+    if (this.swipePointerId !== e.pointerId || this.swipeConsumed) return;
+
+    const dx = e.clientX - this.swipeStartX;
+    const dy = e.clientY - this.swipeStartY;
+    const threshold = 24;
+    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      this.queueLaneChange(dx < 0 ? -1 : 1);
+    } else if (dy < 0) {
+      this.queueJump();
+    } else {
+      this.queueSlide();
+    }
+    this.swipeConsumed = true;
+  };
+
+  private handlePointerUpOrCancel = (e: PointerEvent): void => {
+    if (this.swipePointerId === e.pointerId) {
+      this.swipePointerId = null;
+      this.swipeConsumed = false;
+    }
+  };
+
+  private handleTouchMovePrevent = (e: TouchEvent): void => {
+    if (this.phase === 'playing') {
+      e.preventDefault();
+    }
+  };
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.phase === 'playing') {
+      this.togglePause();
+    }
+  };
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
@@ -666,19 +741,33 @@ export class RunnerEngine {
   };
 
   private bindEvents(): void {
+    const canvas = this.renderer.domElement;
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
+    canvas.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('pointerup', this.handlePointerUpOrCancel);
+    window.addEventListener('pointercancel', this.handlePointerUpOrCancel);
+    canvas.addEventListener('touchmove', this.handleTouchMovePrevent, { passive: false });
+    canvas.addEventListener('webglcontextlost', this.handleContextLost);
   }
 
   private unbindEvents(): void {
+    const canvas = this.renderer.domElement;
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('pointerdown', this.handleAudioUnlock);
+    canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUpOrCancel);
+    window.removeEventListener('pointercancel', this.handlePointerUpOrCancel);
+    canvas.removeEventListener('touchmove', this.handleTouchMovePrevent);
+    canvas.removeEventListener('webglcontextlost', this.handleContextLost);
   }
 
   private emitHud(): void {
@@ -759,18 +848,30 @@ export class RunnerEngine {
     if (this.sideBounceCooldown > 0) {
       this.sideBounceCooldown = Math.max(0, this.sideBounceCooldown - dt);
     }
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      this.hero.wrapper.visible = Math.floor(elapsed * 22) % 2 === 0;
+    } else {
+      this.hero.wrapper.visible = true;
+    }
 
-    // Process buffered lane change
+    // Process queued lane changes (supports rapid double-taps / swipes)
     if (this.laneBufferTimer > 0) {
       this.laneBufferTimer -= dt;
-      const targetLane = this.lane + this.laneBuffer;
+      if (this.laneBufferTimer <= 0) {
+        this.laneQueue = [];
+      }
+    }
+    if (this.laneQueue.length > 0 && this.sideBounceCooldown <= 0) {
+      const dir = this.laneQueue.shift()!;
+      const targetLane = this.lane + dir;
       if (targetLane >= 0 && targetLane <= 2) {
         this.prevLane = this.lane;
         this.lane = targetLane;
-        this.leanX = this.laneBuffer * 0.34;
-        this.laneBufferTimer = 0;
+        this.leanX = dir * 0.34;
         soundManager.play('lane');
-      } else {
+      }
+      if (this.laneQueue.length === 0) {
         this.laneBufferTimer = 0;
       }
     }
@@ -851,22 +952,40 @@ export class RunnerEngine {
     // STEP 2: Compute ground support height beneath player (wider X/Z support than crash box)
     let supportY = 0;
     let onRampNow = false;
+    let rampLane = -1;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
       if (o.smashed) continue;
-      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.06) {
-        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.14 && o.prevZ - o.halfZ <= playerHalfZ + 0.14;
+      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
+        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
         if (!onZ) continue;
 
         if (o.kind === 'ramp') {
           const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
           const rampH = t * 3.04;
-          if (this.playerY >= rampH - 1.25) {
+          if (this.playerY >= rampH - 1.35) {
             supportY = Math.max(supportY, rampH);
             onRampNow = true;
+            rampLane = o.lane;
+          } else if (
+            this.sideBounceCooldown <= 0 &&
+            this.lane !== this.prevLane &&
+            rampH > 1.35 &&
+            Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
+          ) {
+            // Side-glance bounce if switching sideways into the tall flank of a ramp
+            const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
+            this.lane = this.prevLane;
+            this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
+            this.sideBounceCooldown = 0.28;
+            this.shakeIntensity = 0.22;
+            soundManager.play('smash');
+            this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
           }
         } else if (o.kind === 'hover_train') {
-          if (this.playerY >= o.maxY - 0.30) {
+          // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
+          const rampBridge = onRampNow && rampLane === o.lane && supportY >= 2.25;
+          if (this.playerY >= o.maxY - 0.34 || rampBridge) {
             supportY = Math.max(supportY, o.maxY);
           }
         }
@@ -908,12 +1027,12 @@ export class RunnerEngine {
       if (this.slideBuffer > 0) {
         this.slideBuffer -= dt;
         if (this.isGrounded) {
-          this.slideTimer = 0.65;
+          this.slideTimer = 0.7;
           this.slideBuffer = 0;
           soundManager.play('slide');
         } else {
           this.velY = Math.min(this.velY, -25);
-          this.slideTimer = 0.48;
+          this.slideTimer = 0.52;
           this.slideBuffer = 0;
           soundManager.play('slide');
         }
@@ -927,10 +1046,10 @@ export class RunnerEngine {
       this.velY -= 38 * dt;
       this.playerY += this.velY * dt;
 
-      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.74 && this.velY <= 4.0;
+      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.7 && this.velY <= 0.5;
       if (
         this.playerY <= this.groundY ||
-        (onRampNow && this.velY <= 3.0 && this.playerY < this.groundY + 0.45) ||
+        (onRampNow && this.velY <= 3.5 && this.playerY < this.groundY + 0.48) ||
         steppingOntoRoof
       ) {
         if (!this.isGrounded && this.velY < -8) {
@@ -942,6 +1061,22 @@ export class RunnerEngine {
         this.isGrounded = true;
       } else {
         this.isGrounded = false;
+      }
+    }
+
+    // Keep slide active while directly under an overhead laser_gate or drone to prevent last-millisecond standup clips
+    if (this.slideTimer > 0 && this.slideTimer < 0.08 && this.isGrounded && !isFlying) {
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (o.smashed || (o.kind !== 'laser_gate' && o.kind !== 'drone')) continue;
+        if (
+          Math.abs(this.playerX - o.x) < playerHalfW + o.halfW &&
+          o.z + o.halfZ >= -playerHalfZ - 0.3 &&
+          o.prevZ - o.halfZ <= playerHalfZ + 0.2
+        ) {
+          this.slideTimer = 0.12;
+          break;
+        }
       }
     }
 
@@ -957,17 +1092,35 @@ export class RunnerEngine {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp') continue;
 
-      const roofClearance = o.kind === 'hover_train' ? 0.28 : 0.14;
+      const roofClearance = o.kind === 'hover_train' ? 0.30 : 0.14;
       const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
       const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
       const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
 
       if (overlapX && overlapZ && overlapY) {
-        // Post-jetpack landing grace clears obstacle beneath descending player safely
-        if (this.postJetpackGrace > 0) {
-          o.smashed = true;
-          if (o.kind !== 'hover_train') this.scene.remove(o.mesh);
-          this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, 0x65ff2e, 14, 8);
+        // Seamless ramp-top to train-roof transition at high speed
+        if (o.kind === 'hover_train' && onRampNow && rampLane === o.lane && this.playerY >= 2.25) {
+          this.playerY = o.maxY;
+          this.groundY = o.maxY;
+          this.velY = 0;
+          this.isGrounded = true;
+          this.hero.wrapper.position.y = this.playerY;
+          continue;
+        }
+
+        // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains
+        if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
+          if (o.kind === 'hover_train') {
+            this.playerY = o.maxY + 0.08;
+            this.groundY = o.maxY;
+            this.velY = 5.0;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else {
+            o.smashed = true;
+            this.scene.remove(o.mesh);
+            this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, 0x65ff2e, 14, 8);
+          }
           continue;
         }
 
@@ -990,12 +1143,13 @@ export class RunnerEngine {
           o.kind === 'hover_train' &&
           this.sideBounceCooldown <= 0 &&
           this.lane !== this.prevLane &&
-          o.prevZ + o.halfZ > playerHalfZ + 0.45 &&
-          Math.abs(this.playerX - LANE_X[this.lane]) > 0.20
+          o.prevZ + o.halfZ > -playerHalfZ + 0.35 &&
+          Math.abs(this.playerX - o.x) > o.halfW * 0.42
         ) {
           const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
           this.lane = this.prevLane;
-          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.08);
+          this.laneQueue = [];
+          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
           this.hero.wrapper.position.x = this.playerX;
           this.sideBounceCooldown = 0.28;
           this.shakeIntensity = 0.26;
@@ -1007,8 +1161,17 @@ export class RunnerEngine {
         // Active Energy Shield absorbs 1 crash of any kind!
         if (this.shieldTimer > 0) {
           this.shieldTimer = 0;
-          o.smashed = true;
-          if (o.kind !== 'hover_train') this.scene.remove(o.mesh);
+          this.invulnTimer = 0.9;
+          if (o.kind === 'hover_train') {
+            this.playerY = o.maxY + 0.1;
+            this.groundY = o.maxY;
+            this.velY = 5.5;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else {
+            o.smashed = true;
+            this.scene.remove(o.mesh);
+          }
           this.hitstopTimer = 0.045;
           this.shakeIntensity = 0.36;
           soundManager.play('smash');
@@ -1017,10 +1180,19 @@ export class RunnerEngine {
           continue;
         }
 
-        // XLR8 or Diamondhead hitting a train absorbs impact as a shield!
+        // XLR8 or Diamondhead hitting a train/obstacle absorbs impact as a shield!
         if (this.activeForm !== 'ben') {
-          o.smashed = true;
-          if (o.kind !== 'hover_train') this.scene.remove(o.mesh);
+          this.invulnTimer = 0.9;
+          if (o.kind === 'hover_train') {
+            this.playerY = o.maxY + 0.1;
+            this.groundY = o.maxY;
+            this.velY = 5.5;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else {
+            o.smashed = true;
+            this.scene.remove(o.mesh);
+          }
           this.revertToBen(true);
           continue;
         }
@@ -1060,9 +1232,11 @@ export class RunnerEngine {
       }
 
       const dx = Math.abs(this.playerX - c.x);
-      const inVerticalBody = c.y >= playerMinY - 0.35 && c.y <= playerMaxY + 0.45;
-      const sweptZ = c.z + 0.65 >= -playerHalfZ && prevZ - 0.65 <= playerHalfZ;
-      if (dx < 0.95 && inVerticalBody && sweptZ) {
+      const inVerticalBody = c.y >= playerMinY - 0.4 && c.y <= playerMaxY + 0.5;
+      const minZ = Math.min(prevZ, c.z);
+      const maxZ = Math.max(prevZ, c.z);
+      const sweptZ = maxZ + 0.65 >= -playerHalfZ && minZ - 0.65 <= playerHalfZ;
+      if (dx < 1.0 && inVerticalBody && sweptZ) {
         this.scene.remove(c.mesh);
         this.collectibles.splice(i, 1);
 
@@ -1134,6 +1308,7 @@ export class RunnerEngine {
 
   private triggerCrash(): void {
     this.phase = 'gameover';
+    this.hero.wrapper.visible = true;
     this.hitstopTimer = 0.06;
     this.shakeIntensity = 0.55;
     soundManager.play('crash');

@@ -61,30 +61,27 @@ class SoundManager {
     });
   }
 
+  private unlocked = false;
+
   public unlock(): void {
     if (!this.initialized) this.init();
-    if (this.muted) return;
-    // Prime one lightweight audio element silently during user gesture for iOS/Android
-    const pool = this.pools.get('lane');
-    const sample = pool?.[0];
-    if (!sample) return;
+    if (this.unlocked || this.muted || typeof Audio === 'undefined') return;
+    this.unlocked = true;
+    // Prime a dedicated silent audio instance so pooled SFX elements are never paused mid-play
     try {
-      const prevVol = sample.volume;
-      sample.volume = 0;
-      const p = sample.play();
+      const primer = new Audio(SFX_SOURCES.lane.url);
+      primer.volume = 0;
+      const p = primer.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
-          sample.pause();
-          sample.currentTime = 0;
-          sample.volume = prevVol;
+          primer.pause();
+          primer.src = '';
         }).catch(() => {
-          sample.volume = prevVol;
+          this.unlocked = false;
         });
-      } else {
-        sample.volume = prevVol;
       }
     } catch {
-      // ignore unlock failures
+      this.unlocked = false;
     }
   }
 

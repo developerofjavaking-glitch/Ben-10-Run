@@ -41,3 +41,85 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes textShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes titleFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ctaGlow {
+  0%,
+  100% {
+    box-shadow: 0 8px 24px rgba(57, 230, 0, 0.35), 0 0 0 0 rgba(57, 230, 0, 0.28);
+  }
+  50% {
+    box-shadow: 0 12px 32px rgba(82, 255, 26, 0.55), 0 0 0 6px rgba(57, 230, 0, 0.08);
+  }
+}
+
+@keyframes letterBounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.02);
+  }
+}
+
+.animate-text-shimmer {
+  background: linear-gradient(90deg, #84ff4d 0%, #e2ffe0 35%, #38bdf8 68%, #84ff4d 100%);
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: textShimmer 4s ease-in-out infinite;
+}
+
+.animate-gold-shimmer {
+  background: linear-gradient(90deg, #fde047 0%, #ffffff 45%, #f59e0b 80%, #fde047 100%);
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: textShimmer 3.2s ease-in-out infinite;
+}
+
+.animate-title-float {
+  animation: titleFloat 3.4s ease-in-out infinite;
+}
+
+.animate-cta-glow {
+  animation: ctaGlow 2.4s ease-in-out infinite;
+}
+
+.animate-letter-bounce {
+  animation: letterBounce 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-text-shimmer,
+  .animate-gold-shimmer,
+  .animate-title-float,
+  .animate-cta-glow,
+  .animate-letter-bounce {
+    animation: none;
+  }
+}
