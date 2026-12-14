@@ -130,28 +130,6 @@ export class RunnerEngine {
   private hitstopTimer = 0;
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
-  private pointers = new Map<
-    number,
-    {
-      x: number;
-      y: number;
-      lastSwipeAt: number;
-      swiped: boolean;
-      lastAxis: 'h' | 'v' | null;
-      lastDir: number;
-    }
-  >();
-  private touches = new Map<
-    number,
-    {
-      x: number;
-      y: number;
-      lastSwipeAt: number;
-      swiped: boolean;
-      lastAxis: 'h' | 'v' | null;
-      lastDir: number;
-    }
-  >();
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
@@ -426,8 +404,6 @@ export class RunnerEngine {
     soundManager.play('start');
     this.clearLobbyTrains();
     this.clearEntities();
-    this.pointers.clear();
-    this.touches.clear();
 
     // Reset track chunks & station lobby to clean launch position so hero sprints out of the station
     this.chunks.forEach((c, idx) => {
@@ -486,8 +462,6 @@ export class RunnerEngine {
   }
 
   public togglePause(): void {
-    this.pointers.clear();
-    this.touches.clear();
     if (this.phase === 'playing') {
       this.phase = 'paused';
       this.saveRecords();
@@ -500,8 +474,6 @@ export class RunnerEngine {
   }
 
   public returnToTitle(): void {
-    this.pointers.clear();
-    this.touches.clear();
     this.saveRecords();
     this.phase = 'title';
     this.activeForm = 'ben';
@@ -636,17 +608,6 @@ export class RunnerEngine {
     }
   };
 
-  private dispatchSwipe(dx: number, dy: number): void {
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-    if (absX > absY) {
-      this.queueLaneChange(dx < 0 ? -1 : 1);
-    } else {
-      if (dy < 0) this.queueJump();
-      else this.queueSlide();
-    }
-  }
-
   private activatePowerUp(kind: PowerUpKind): void {
     soundManager.play('transform');
     this.recentPickup = { kind, id: this.pickupSeq++ };
@@ -684,152 +645,8 @@ export class RunnerEngine {
     this.emitHud();
   }
 
-  private tryTriggerSwipeEntry(
-    entry: {
-      x: number;
-      y: number;
-      lastSwipeAt: number;
-      swiped: boolean;
-      lastAxis: 'h' | 'v' | null;
-      lastDir: number;
-    },
-    curX: number,
-    curY: number,
-    isEnd: boolean
-  ): void {
-    const dx = curX - entry.x;
-    const dy = curY - entry.y;
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-    const dist = Math.max(absX, absY);
-
-    if (isEnd) {
-      if (!entry.swiped && dist >= 10) {
-        entry.swiped = true;
-        this.dispatchSwipe(dx, dy);
-      }
-      return;
-    }
-
-    const axis: 'h' | 'v' = absX >= absY ? 'h' : 'v';
-    const dir = axis === 'h' ? (dx < 0 ? -1 : 1) : dy < 0 ? -1 : 1;
-    const now = performance.now();
-
-    if (!entry.swiped) {
-      if (dist < 14) return;
-    } else {
-      const elapsed = now - entry.lastSwipeAt;
-      const changedAxis = axis !== entry.lastAxis;
-      const reversedDir = axis === entry.lastAxis && dir !== entry.lastDir;
-      if (changedAxis) {
-        if (dist < 22 || elapsed < 70) return;
-      } else if (reversedDir) {
-        if (dist < 26 || elapsed < 90) return;
-      } else {
-        if (dist < 38 || elapsed < 260) return;
-      }
-    }
-
-    entry.x = curX;
-    entry.y = curY;
-    entry.lastSwipeAt = now;
-    entry.swiped = true;
-    entry.lastAxis = axis;
-    entry.lastDir = dir;
-    this.dispatchSwipe(dx, dy);
-  }
-
-  private handlePointerDown = (e: PointerEvent): void => {
+  private handleAudioUnlock = (): void => {
     soundManager.unlock();
-    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('button')) return;
-    if (this.phase !== 'playing') return;
-
-    this.pointers.set(e.pointerId, {
-      x: e.clientX,
-      y: e.clientY,
-      lastSwipeAt: 0,
-      swiped: false,
-      lastAxis: null,
-      lastDir: 0,
-    });
-  };
-
-  private handlePointerMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
-    if (this.phase !== 'playing') return;
-    const entry = this.pointers.get(e.pointerId);
-    if (!entry) return;
-    this.tryTriggerSwipeEntry(entry, e.clientX, e.clientY, false);
-  };
-
-  private handlePointerEnd = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch' && 'ontouchstart' in window) return;
-    const entry = this.pointers.get(e.pointerId);
-    if (!entry) return;
-    this.pointers.delete(e.pointerId);
-
-    if (this.phase === 'playing') {
-      this.tryTriggerSwipeEntry(entry, e.clientX, e.clientY, true);
-    }
-  };
-
-  private handleTouchStart = (e: TouchEvent): void => {
-    soundManager.unlock();
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('button')) return;
-    if (this.phase !== 'playing') return;
-
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      this.touches.set(t.identifier, {
-        x: t.clientX,
-        y: t.clientY,
-        lastSwipeAt: 0,
-        swiped: false,
-        lastAxis: null,
-        lastDir: 0,
-      });
-    }
-  };
-
-  private handleTouchMove = (e: TouchEvent): void => {
-    if (this.phase !== 'playing') return;
-    const target = e.target as HTMLElement | null;
-    if (!target || !target.closest('button')) {
-      e.preventDefault();
-    }
-
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      let entry = this.touches.get(t.identifier);
-      if (!entry) {
-        entry = {
-          x: t.clientX,
-          y: t.clientY,
-          lastSwipeAt: 0,
-          swiped: false,
-          lastAxis: null,
-          lastDir: 0,
-        };
-        this.touches.set(t.identifier, entry);
-        continue;
-      }
-      this.tryTriggerSwipeEntry(entry, t.clientX, t.clientY, false);
-    }
-  };
-
-  private handleTouchEnd = (e: TouchEvent): void => {
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      const entry = this.touches.get(t.identifier);
-      if (!entry) continue;
-      this.touches.delete(t.identifier);
-      if (this.phase === 'playing') {
-        this.tryTriggerSwipeEntry(entry, t.clientX, t.clientY, true);
-      }
-    }
   };
 
   private handleResize = (): void => {
@@ -842,8 +659,6 @@ export class RunnerEngine {
   };
 
   private handleBlur = (): void => {
-    this.pointers.clear();
-    this.touches.clear();
     if (this.phase === 'playing') {
       this.togglePause();
     }
@@ -860,14 +675,7 @@ export class RunnerEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
-    window.addEventListener('pointerdown', this.handlePointerDown);
-    window.addEventListener('pointermove', this.handlePointerMove);
-    window.addEventListener('pointerup', this.handlePointerEnd);
-    window.addEventListener('pointercancel', this.handlePointerEnd);
-    document.addEventListener('touchstart', this.handleTouchStart, { passive: true });
-    document.addEventListener('touchmove', this.handleTouchMove, { passive: false });
-    document.addEventListener('touchend', this.handleTouchEnd, { passive: true });
-    document.addEventListener('touchcancel', this.handleTouchEnd, { passive: true });
+    window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
   }
 
   private unbindEvents(): void {
@@ -875,14 +683,7 @@ export class RunnerEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
-    window.removeEventListener('pointerdown', this.handlePointerDown);
-    window.removeEventListener('pointermove', this.handlePointerMove);
-    window.removeEventListener('pointerup', this.handlePointerEnd);
-    window.removeEventListener('pointercancel', this.handlePointerEnd);
-    document.removeEventListener('touchstart', this.handleTouchStart);
-    document.removeEventListener('touchmove', this.handleTouchMove);
-    document.removeEventListener('touchend', this.handleTouchEnd);
-    document.removeEventListener('touchcancel', this.handleTouchEnd);
+    window.removeEventListener('pointerdown', this.handleAudioUnlock);
   }
 
   private emitHud(): void {

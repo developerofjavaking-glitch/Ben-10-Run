@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import jetpackGif from './assets/gif/jetpack.gif';
 import magnetGif from './assets/gif/magnet.gif';
 import multiplierGif from './assets/gif/multiplier.gif';
@@ -76,6 +86,7 @@ const POWERUP_META: Record<
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RunnerEngine | null>(null);
+  const lastArrowBtnAtRef = useRef<number>(0);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState<boolean>(() => soundManager.isMuted());
 
@@ -113,6 +124,18 @@ export default function App() {
 
   const handlePreviewForm = useCallback((form: HeroForm) => {
     engineRef.current?.setLobbyPreviewForm(form);
+  }, []);
+
+  const triggerArrowAction = useCallback((action: () => void, fromPointerDown: boolean) => {
+    const now = performance.now();
+    if (fromPointerDown) {
+      lastArrowBtnAtRef.current = now;
+      soundManager.unlock();
+      action();
+    } else if (now - lastArrowBtnAtRef.current > 350) {
+      soundManager.unlock();
+      action();
+    }
   }, []);
 
   const formMeta = FORM_LABELS[hud.form];
@@ -252,7 +275,7 @@ export default function App() {
               </button>
 
               <p className="text-[11px] sm:text-xs text-slate-300 bg-[#081018]/88 border border-white/10 rounded-md px-3 py-2">
-                Swipe Anywhere with Finger · Left/Right Lane · Up Jump · Down Slide
+                On-Screen Arrow Buttons or Keyboard Arrows · W/A/S/D · Esc Pause
               </p>
             </div>
           </div>
@@ -355,12 +378,12 @@ export default function App() {
             )}
           </div>
 
-          {/* Bottom Perimeter Zone: Recent GIF Pickup Toast & Alien Form Timer */}
-          <div className="flex flex-col items-center gap-2 pb-1">
+          {/* Bottom Perimeter Zone: Recent GIF Pickup Toast, Alien Form Timer & On-Screen Arrow Controls */}
+          <div className="flex flex-col gap-2.5 pb-1">
             {hud.recentPickup && (
               <div
                 key={hud.recentPickup.id}
-                className="inline-flex items-center gap-2.5 bg-[#091118]/92 border border-white/15 rounded-lg px-3.5 py-2 shadow-lg"
+                className="mx-auto inline-flex items-center gap-2.5 bg-[#091118]/92 border border-white/15 rounded-lg px-3.5 py-2 shadow-lg"
               >
                 <img
                   src={POWERUP_META[hud.recentPickup.kind].gif}
@@ -382,7 +405,7 @@ export default function App() {
             )}
 
             {hud.form !== 'ben' && (
-              <div className="w-full max-w-[260px] sm:max-w-xs bg-[#091118]/90 border border-white/15 rounded-lg px-3.5 py-2">
+              <div className="mx-auto w-full max-w-[260px] sm:max-w-xs bg-[#091118]/90 border border-white/15 rounded-lg px-3.5 py-2">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span style={{ color: formMeta.accent }}>{formMeta.name}</span>
                   <span className="text-slate-300 font-mono-num">{hud.formTimer.toFixed(1)}s</span>
@@ -397,6 +420,70 @@ export default function App() {
                   />
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">{formMeta.perk}</div>
+              </div>
+            )}
+
+            {hud.phase === 'playing' && (
+              <div className="flex items-end justify-between gap-4">
+                {/* Bottom-Left Arrow Steering */}
+                <div className="pointer-events-auto flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    aria-label="Move left lane"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      triggerArrowAction(() => engineRef.current?.queueLaneChange(-1), true);
+                    }}
+                    onClick={() => triggerArrowAction(() => engineRef.current?.queueLaneChange(-1), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] hover:bg-[#132230] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <ArrowLeft className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Move right lane"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      triggerArrowAction(() => engineRef.current?.queueLaneChange(1), true);
+                    }}
+                    onClick={() => triggerArrowAction(() => engineRef.current?.queueLaneChange(1), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#193524] hover:bg-[#132230] border border-white/20 active:border-[#4ade80] text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <ArrowRight className="w-6 h-6" />
+                  </button>
+                </div>
+
+                {/* Bottom-Right Arrow Slide & Jump */}
+                <div className="pointer-events-auto flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    aria-label="Slide or fast fall"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      triggerArrowAction(() => engineRef.current?.queueSlide(), true);
+                    }}
+                    onClick={() => triggerArrowAction(() => engineRef.current?.queueSlide(), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#091118]/88 active:bg-[#2a1c1c] hover:bg-[#132230] border border-white/20 active:border-amber-400 text-slate-100 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <ArrowDown className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Jump"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      triggerArrowAction(() => engineRef.current?.queueJump(), true);
+                    }}
+                    onClick={() => triggerArrowAction(() => engineRef.current?.queueJump(), false)}
+                    className="touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#11261a]/92 active:bg-[#39e600] active:text-[#07110a] hover:bg-[#173524] border border-[#39e600]/60 text-[#84ff4d] active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <ArrowUp className="w-6 h-6" />
+                  </button>
+                </div>
               </div>
             )}
           </div>
