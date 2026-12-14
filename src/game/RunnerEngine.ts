@@ -287,7 +287,7 @@ export class RunnerEngine {
     if (roll < 0.24) {
       // Pattern 1: Ramp flush with Hover-Train nose leading onto roof + roof orb trail
       const trainLane = shuffleLanes[0];
-      const ramp = this.entityBuilder.createObstacle('ramp', trainLane, z + 7.35);
+      const ramp = this.entityBuilder.createObstacle('ramp', trainLane, z + 7.28);
       const train = this.entityBuilder.createObstacle('hover_train', trainLane, z, 0);
       this.obstacles.push(ramp, train);
       this.scene.add(ramp.mesh, train.mesh);
@@ -307,12 +307,7 @@ export class RunnerEngine {
     } else if (roll < 0.45) {
       // Pattern 2: Two-lane Hover-Train blockade with one guaranteed open escape lane
       const openLane = shuffleLanes[0];
-      const trainA = this.entityBuilder.createObstacle(
-        'hover_train',
-        shuffleLanes[1],
-        z - 1.5,
-        Math.random() > 0.55 ? 3.2 : 0
-      );
+      const trainA = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 1.5, 0);
       const trainB = this.entityBuilder.createObstacle('hover_train', shuffleLanes[2], z - 2.5, 0);
       this.obstacles.push(trainA, trainB);
       this.scene.add(trainA.mesh, trainB.mesh);
@@ -366,7 +361,7 @@ export class RunnerEngine {
       this.collectibles.push(pickup);
       this.scene.add(pickup.mesh);
 
-      const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 2.8);
+      const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 0);
       const gate = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z + 2);
       this.obstacles.push(train, gate);
       this.scene.add(train.mesh, gate.mesh);
@@ -804,11 +799,11 @@ export class RunnerEngine {
       }
     }
 
-    // Advance spawn frontier & generate new waves
+    // Advance spawn frontier & generate new waves (consistent minimum gap prevents wave overlaps)
     this.nextSpawnZ += stepZ;
     while (this.nextSpawnZ > -165) {
       this.spawnWave(this.nextSpawnZ);
-      const spacing = Math.max(22, 28 - (this.baseSpeed - 19) * 0.24);
+      const spacing = Math.max(26, 30 - (this.baseSpeed - 19) * 0.22);
       this.nextSpawnZ -= spacing;
     }
 
@@ -832,10 +827,10 @@ export class RunnerEngine {
       o.mesh.position.z = o.z;
 
       if (o.kind === 'drone') {
-        const hover = Math.sin(elapsed * 4.2 + o.id) * 0.14;
+        const hover = Math.sin(elapsed * 4.2 + o.id) * 0.08;
         o.mesh.position.y = hover;
-        o.minY = 0.94 + hover;
-        o.maxY = 2.02 + hover;
+        o.minY = 1.06 + hover;
+        o.maxY = 1.92 + hover;
         if (o.rotorA) o.rotorA.rotation.y += dt * 22;
         if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
       } else if (o.kind === 'laser_gate' && o.beamMesh) {
@@ -849,25 +844,29 @@ export class RunnerEngine {
       }
     }
 
-    // STEP 2: Compute ground support height beneath player (swept Z + fixed upward ramp slope)
+    // Player horizontal/depth collision dimensions (shared across support & collision steps)
+    const playerHalfW = 0.28;
+    const playerHalfZ = 0.30;
+
+    // STEP 2: Compute ground support height beneath player (wider X/Z support than crash box)
     let supportY = 0;
     let onRampNow = false;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
       if (o.smashed) continue;
-      if (Math.abs(this.playerX - o.x) < o.halfW + 0.28) {
-        const onZ = o.z + o.halfZ >= -0.45 && o.prevZ - o.halfZ <= 0.45;
+      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.06) {
+        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.14 && o.prevZ - o.halfZ <= playerHalfZ + 0.14;
         if (!onZ) continue;
 
         if (o.kind === 'ramp') {
           const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
-          const rampH = t * 3.05;
-          if (this.playerY >= rampH - 1.2) {
+          const rampH = t * 3.04;
+          if (this.playerY >= rampH - 1.25) {
             supportY = Math.max(supportY, rampH);
             onRampNow = true;
           }
         } else if (o.kind === 'hover_train') {
-          if (this.playerY >= o.maxY - 0.28) {
+          if (this.playerY >= o.maxY - 0.30) {
             supportY = Math.max(supportY, o.maxY);
           }
         }
@@ -928,7 +927,7 @@ export class RunnerEngine {
       this.velY -= 38 * dt;
       this.playerY += this.velY * dt;
 
-      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.77 && this.velY <= 4.0;
+      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.74 && this.velY <= 4.0;
       if (
         this.playerY <= this.groundY ||
         (onRampNow && this.velY <= 3.0 && this.playerY < this.groundY + 0.45) ||
@@ -953,14 +952,12 @@ export class RunnerEngine {
     const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
     const playerMinY = this.playerY;
     const playerMaxY = this.playerY + (isSliding ? 0.80 : 1.72);
-    const playerHalfW = 0.32;
-    const playerHalfZ = 0.34;
 
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp') continue;
 
-      const roofClearance = o.kind === 'hover_train' ? 0.24 : 0.14;
+      const roofClearance = o.kind === 'hover_train' ? 0.28 : 0.14;
       const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
       const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
       const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
@@ -994,10 +991,13 @@ export class RunnerEngine {
           this.sideBounceCooldown <= 0 &&
           this.lane !== this.prevLane &&
           o.prevZ + o.halfZ > playerHalfZ + 0.45 &&
-          Math.abs(this.playerX - LANE_X[this.lane]) > 0.24
+          Math.abs(this.playerX - LANE_X[this.lane]) > 0.20
         ) {
+          const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
           this.lane = this.prevLane;
-          this.sideBounceCooldown = 0.25;
+          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.08);
+          this.hero.wrapper.position.x = this.playerX;
+          this.sideBounceCooldown = 0.28;
           this.shakeIntensity = 0.26;
           soundManager.play('smash');
           this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 10, 6);
@@ -1060,9 +1060,9 @@ export class RunnerEngine {
       }
 
       const dx = Math.abs(this.playerX - c.x);
-      const dy = Math.abs(this.playerY + 0.9 - c.y);
+      const inVerticalBody = c.y >= playerMinY - 0.35 && c.y <= playerMaxY + 0.45;
       const sweptZ = c.z + 0.65 >= -playerHalfZ && prevZ - 0.65 <= playerHalfZ;
-      if (dx < 0.95 && dy < 1.3 && sweptZ) {
+      if (dx < 0.95 && inVerticalBody && sweptZ) {
         this.scene.remove(c.mesh);
         this.collectibles.splice(i, 1);
 

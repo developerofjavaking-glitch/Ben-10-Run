@@ -405,33 +405,33 @@ export class WorldEntityBuilder {
       return m;
     };
 
-    this.barrierPostGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.15, 10));
-    this.barrierBoardGeo = regGeo(new THREE.BoxGeometry(2.05, 0.56, 0.22));
-    this.barrierRailGeo = regGeo(new THREE.BoxGeometry(2.15, 0.12, 0.26));
-    this.barrierShadowGeo = regGeo(new THREE.PlaneGeometry(2.3, 1.0));
+    this.barrierPostGeo = regGeo(new THREE.CylinderGeometry(0.10, 0.12, 1.04, 10));
+    this.barrierBoardGeo = regGeo(new THREE.BoxGeometry(1.86, 0.52, 0.20));
+    this.barrierRailGeo = regGeo(new THREE.BoxGeometry(1.94, 0.11, 0.24));
+    this.barrierShadowGeo = regGeo(new THREE.PlaneGeometry(2.1, 0.9));
 
-    this.gatePostGeo = regGeo(new THREE.BoxGeometry(0.22, 3.2, 0.26));
-    this.gateSignGeo = regGeo(new THREE.BoxGeometry(2.1, 0.62, 0.28));
-    this.gateLaserGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.055, 2.0, 10));
+    this.gatePostGeo = regGeo(new THREE.BoxGeometry(0.18, 2.95, 0.24));
+    this.gateSignGeo = regGeo(new THREE.BoxGeometry(1.96, 0.62, 0.26));
+    this.gateLaserGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.055, 1.88, 10));
 
-    // Subway Train: exact 10.7m length (halfZ = 5.35), 2.18m width, 3.05m roof height
-    this.trainHullGeo = regGeo(new THREE.BoxGeometry(2.14, 2.66, 10.5));
-    this.trainCabSlopeGeo = regGeo(new THREE.BoxGeometry(2.04, 0.62, 0.5));
-    this.trainBumperGeo = regGeo(new THREE.BoxGeometry(2.22, 0.34, 0.36));
-    this.trainRoofPodGeo = regGeo(new THREE.BoxGeometry(1.36, 0.24, 1.9));
-    this.trainRoofStripeGeo = regGeo(new THREE.BoxGeometry(0.32, 0.08, 9.8));
-    this.trainLampGeo = regGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 14));
-    this.trainWheelGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 14));
-    this.trainBogieGeo = regGeo(new THREE.BoxGeometry(1.86, 0.32, 1.9));
-    this.trainShadowGeo = regGeo(new THREE.PlaneGeometry(2.7, 11.4));
+    // Subway Train: 10.56m length (halfZ = 5.28), 1.98m width, 3.04m roof height
+    this.trainHullGeo = regGeo(new THREE.BoxGeometry(1.98, 2.64, 10.4));
+    this.trainCabSlopeGeo = regGeo(new THREE.BoxGeometry(1.90, 0.60, 0.48));
+    this.trainBumperGeo = regGeo(new THREE.BoxGeometry(2.02, 0.34, 0.34));
+    this.trainRoofPodGeo = regGeo(new THREE.BoxGeometry(1.26, 0.22, 1.85));
+    this.trainRoofStripeGeo = regGeo(new THREE.BoxGeometry(0.30, 0.07, 9.6));
+    this.trainLampGeo = regGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 14));
+    this.trainWheelGeo = regGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.14, 14));
+    this.trainBogieGeo = regGeo(new THREE.BoxGeometry(1.74, 0.32, 1.85));
+    this.trainShadowGeo = regGeo(new THREE.PlaneGeometry(2.4, 11.2));
 
-    this.rampDeckGeo = regGeo(new THREE.BoxGeometry(2.1, 0.18, 5.0));
-    this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.14, 0.36, 5.0));
+    this.rampDeckGeo = regGeo(new THREE.BoxGeometry(1.96, 0.18, 5.0));
+    this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.12, 0.34, 5.0));
 
-    this.droneBodyGeo = regGeo(new THREE.SphereGeometry(0.45, 14, 12));
-    this.droneCrestGeo = regGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 16));
-    this.droneRotorGeo = regGeo(new THREE.BoxGeometry(1.15, 0.04, 0.12));
-    this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.3, 1.3));
+    this.droneBodyGeo = regGeo(new THREE.SphereGeometry(0.42, 14, 12));
+    this.droneCrestGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.11, 16));
+    this.droneRotorGeo = regGeo(new THREE.BoxGeometry(0.68, 0.04, 0.10));
+    this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.2, 1.2));
 
     this.orbSphereGeo = regGeo(new THREE.OctahedronGeometry(0.32, 1));
     this.orbRingGeo = regGeo(new THREE.TorusGeometry(0.42, 0.045, 8, 22));
@@ -508,20 +508,20 @@ export class WorldEntityBuilder {
     group.position.set(x, 0, z);
 
     if (kind === 'low_barrier') {
-      [-0.96, 0.96].forEach((px) => {
+      [-0.88, 0.88].forEach((px) => {
         const post = new THREE.Mesh(this.barrierPostGeo, this.mats.pylonBody);
-        post.position.set(px, 0.58, 0);
+        post.position.set(px, 0.52, 0);
         post.castShadow = true;
         group.add(post);
       });
 
       const board = new THREE.Mesh(this.barrierBoardGeo, this.mats.hazardStripe);
-      board.position.set(0, 0.72, 0);
+      board.position.set(0, 0.64, 0);
       board.castShadow = true;
       group.add(board);
 
       const topBeam = new THREE.Mesh(this.barrierRailGeo, this.mats.laserBeam);
-      topBeam.position.set(0, 1.08, 0);
+      topBeam.position.set(0, 0.98, 0);
       group.add(topBeam);
 
       const shadow = new THREE.Mesh(this.barrierShadowGeo, this.mats.contactShadow);
@@ -537,10 +537,10 @@ export class WorldEntityBuilder {
         y: 0,
         z,
         prevZ: z,
-        halfW: 0.95,
+        halfW: 0.86,
         minY: 0,
-        maxY: 1.15,
-        halfZ: 0.4,
+        maxY: 1.02,
+        halfZ: 0.26,
         speedOffset: 0,
         mesh: group,
         smashed: false,
@@ -548,26 +548,26 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'laser_gate') {
-      [-1.02, 1.02].forEach((px) => {
+      [-0.95, 0.95].forEach((px) => {
         const post = new THREE.Mesh(this.gatePostGeo, this.mats.pylonBody);
-        post.position.set(px, 1.6, 0);
+        post.position.set(px, 1.48, 0);
         post.castShadow = true;
         group.add(post);
       });
 
       const sign = new THREE.Mesh(this.gateSignGeo, this.mats.hazardStripe);
-      sign.position.set(0, 2.75, 0);
+      sign.position.set(0, 2.55, 0);
       sign.castShadow = true;
       group.add(sign);
 
       const beam1 = new THREE.Mesh(this.gateLaserGeo, this.mats.laserBeam);
       beam1.rotation.z = Math.PI / 2;
-      beam1.position.set(0, 1.48, 0);
+      beam1.position.set(0, 1.18, 0);
       group.add(beam1);
 
       const beam2 = new THREE.Mesh(this.gateLaserGeo, this.mats.laserBeam);
       beam2.rotation.z = Math.PI / 2;
-      beam2.position.set(0, 2.02, 0);
+      beam2.position.set(0, 1.78, 0);
       group.add(beam2);
 
       return {
@@ -578,10 +578,10 @@ export class WorldEntityBuilder {
         y: 0,
         z,
         prevZ: z,
-        halfW: 0.95,
+        halfW: 0.88,
         minY: 1.12,
-        maxY: 3.1,
-        halfZ: 0.42,
+        maxY: 2.90,
+        halfZ: 0.26,
         speedOffset: 0,
         mesh: group,
         beamMesh: beam1,
@@ -590,7 +590,7 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'hover_train') {
-      // Composite 12-part Bellwood Subway Express Car with standalone SVG textures!
+      // Composite 12-part Bellwood Subway Express Car with standalone SVG textures
       const body = new THREE.Mesh(this.trainHullGeo, [
         this.mats.trainBody, // +X side (subway-train-side.svg)
         this.mats.trainBody, // -X side (subway-train-side.svg)
@@ -599,13 +599,13 @@ export class WorldEntityBuilder {
         this.mats.trainFront, // +Z front cab (subway-train-front.svg)
         this.mats.trainFront, // -Z rear cab
       ]);
-      body.position.set(0, 1.69, 0); // Top surface sits cleanly at y = 3.02
+      body.position.set(0, 1.70, 0); // Top surface sits cleanly at y = 3.02
       body.castShadow = true;
       body.receiveShadow = true;
       group.add(body);
 
       // Sloped aerodynamic cab roof visor (+Z & -Z)
-      [5.12, -5.12].forEach((cz, idx) => {
+      [5.06, -5.06].forEach((cz, idx) => {
         const visor = new THREE.Mesh(this.trainCabSlopeGeo, this.mats.trainCabHull);
         visor.position.set(0, 2.78, cz);
         visor.rotation.x = idx === 0 ? -0.35 : 0.35;
@@ -613,14 +613,14 @@ export class WorldEntityBuilder {
       });
 
       // Front & Rear reinforced safety bumpers
-      [5.22, -5.22].forEach((bz) => {
+      [5.18, -5.18].forEach((bz) => {
         const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.trainCabHull);
         bumper.position.set(0, 0.48, bz);
         group.add(bumper);
       });
 
       // Roof HVAC ventilation pods + glowing Omnitrix roof energy strip
-      [-2.8, 2.8].forEach((pz) => {
+      [-2.75, 2.75].forEach((pz) => {
         const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
         pod.position.set(0, 3.08, pz);
         group.add(pod);
@@ -631,29 +631,29 @@ export class WorldEntityBuilder {
       group.add(roofStrip);
 
       // Twin warm-yellow Headlights (+Z front) & red Taillights (-Z rear)
-      [-0.64, 0.64].forEach((lx) => {
+      [-0.58, 0.58].forEach((lx) => {
         const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
         head.rotation.x = Math.PI / 2;
-        head.position.set(lx, 0.96, 5.26);
+        head.position.set(lx, 0.96, 5.21);
         group.add(head);
 
         const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
         tail.rotation.x = Math.PI / 2;
-        tail.position.set(lx, 0.96, -5.26);
+        tail.position.set(lx, 0.96, -5.21);
         group.add(tail);
       });
 
       // Undercarriage bogie frames & 8 steel subway wheels
-      [-3.3, 3.3].forEach((bz) => {
+      [-3.25, 3.25].forEach((bz) => {
         const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
         bogie.position.set(0, 0.34, bz);
         group.add(bogie);
 
-        [-0.95, 0.95].forEach((wx) => {
+        [-0.88, 0.88].forEach((wx) => {
           [-0.55, 0.55].forEach((wz) => {
             const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
             wheel.rotation.z = Math.PI / 2;
-            wheel.position.set(wx, 0.28, bz + wz);
+            wheel.position.set(wx, 0.27, bz + wz);
             group.add(wheel);
           });
         });
@@ -673,10 +673,10 @@ export class WorldEntityBuilder {
         y: 0,
         z,
         prevZ: z,
-        halfW: 1.04,
+        halfW: 0.94,
         minY: 0,
-        maxY: 3.05,
-        halfZ: 5.35,
+        maxY: 3.04,
+        halfZ: 5.28,
         speedOffset,
         mesh: group,
         smashed: false,
@@ -686,11 +686,11 @@ export class WorldEntityBuilder {
     if (kind === 'ramp') {
       const deck = new THREE.Mesh(this.rampDeckGeo, this.mats.rampDeck);
       deck.position.set(0, 1.52, 0);
-      deck.rotation.x = 0.64; // +Z end on ground, -Z end at y = 3.05
+      deck.rotation.x = 0.64; // +Z end on ground, -Z end at y = 3.04
       deck.receiveShadow = true;
       group.add(deck);
 
-      [-1.02, 1.02].forEach((sx) => {
+      [-0.95, 0.95].forEach((sx) => {
         const rail = new THREE.Mesh(this.rampSideGeo, this.mats.omniGlow);
         rail.position.set(sx, 1.6, 0);
         rail.rotation.x = 0.64;
@@ -705,9 +705,9 @@ export class WorldEntityBuilder {
         y: 0,
         z,
         prevZ: z,
-        halfW: 1.04,
+        halfW: 0.95,
         minY: 0,
-        maxY: 3.05,
+        maxY: 3.04,
         halfZ: 2.02,
         speedOffset: 0,
         mesh: group,
@@ -717,21 +717,21 @@ export class WorldEntityBuilder {
 
     // 'drone' - hovering oscillating DNAlien sentry drone
     const body = new THREE.Mesh(this.droneBodyGeo, this.mats.pylonBody);
-    body.position.set(0, 1.35, 0);
+    body.position.set(0, 1.48, 0);
     body.castShadow = true;
     group.add(body);
 
     const crest = new THREE.Mesh(this.droneCrestGeo, this.mats.droneEye);
     crest.rotation.x = Math.PI / 2;
-    crest.position.set(0, 1.35, 0.42);
+    crest.position.set(0, 1.48, 0.39);
     group.add(crest);
 
     const rotorA = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
-    rotorA.position.set(-0.55, 1.85, 0);
+    rotorA.position.set(-0.46, 1.88, 0);
     group.add(rotorA);
 
     const rotorB = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
-    rotorB.position.set(0.55, 1.85, 0);
+    rotorB.position.set(0.46, 1.88, 0);
     group.add(rotorB);
 
     const shadow = new THREE.Mesh(this.droneShadowGeo, this.mats.contactShadow);
@@ -748,9 +748,9 @@ export class WorldEntityBuilder {
       z,
       prevZ: z,
       halfW: 0.72,
-      minY: 0.92,
-      maxY: 2.0,
-      halfZ: 0.55,
+      minY: 1.06,
+      maxY: 1.92,
+      halfZ: 0.42,
       speedOffset: 0,
       mesh: group,
       rotorA,
