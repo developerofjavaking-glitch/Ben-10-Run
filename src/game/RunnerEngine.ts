@@ -188,7 +188,7 @@ export const TUNING = {
   XLR8_DODGE_SLOWMO: true, // Passive: XLR8 triggers brief slow-mo on close-call dodges
   XLR8_SLOWMO_DURATION: 0.3, // Slow-mo duration (seconds) after XLR8 near-miss
   XLR8_SLOWMO_TIME_SCALE: 0.55, // Simulation time scale during XLR8 dodge slow-mo
-  SURGE_DURATION: 4.5, // Omnitrix Surge Overdrive active duration
+  SURGE_DURATION: 2.8, // Omnitrix Surge Overdrive active duration (brief speed + orb pull burst)
 } as const;
 
 interface ZonePalette {
@@ -711,7 +711,7 @@ export class RunnerEngine {
         jetpack: this.jetpackTimer > 0,
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
-        multiplier: this.multiplierTimer > 0 || this.surgeTimer > 0,
+        multiplier: this.multiplierTimer > 0,
         overdrive: this.surgeTimer > 0,
       },
       0
@@ -1450,25 +1450,25 @@ export class RunnerEngine {
     soundManager.unlock();
     this.surgeCharge = 0;
     this.surgeTimer = TUNING.SURGE_DURATION;
-    this.invulnTimer = Math.max(this.invulnTimer, 0.35);
-    this.squashY = 1.28;
-    this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+    this.invulnTimer = Math.max(this.invulnTimer, 0.45);
+    this.squashY = 1.18;
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
     soundManager.play('transform');
-    this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 30, 12);
-    this.showNotice('OMNITRIX SURGE!', '#facc15', 2.0);
+    this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 18, 9);
+    this.showNotice('SURGE BOOST!', '#84ff4d', 1.4);
 
-    // Shockwave clears nearby barriers/drones ahead of hero
+    // Modest shockwave clears immediate barriers/drones right next to the hero
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp' || o.kind === 'rail_gap') continue;
-      if (o.kind !== 'hover_train' && o.kind !== 'moving_train' && o.z >= -24 && o.z <= 4) {
+      if (o.kind !== 'hover_train' && o.kind !== 'moving_train' && o.z >= -8 && o.z <= 2) {
         const ox = o.x;
         const oz = o.z;
         const oy = Math.max(0.8, o.minY + 0.5);
         this.removeObstacleAt(i);
         this.smashedCount += 1;
-        this.score += 150 * (this.multiplierTimer > 0 ? 2 : 1) * 2;
-        this.particles.spawn(ox, oy, oz, 0x84ff4d, 12, 8);
+        this.score += 50 * (this.multiplierTimer > 0 ? 2 : 1);
+        this.particles.spawn(ox, oy, oz, 0x84ff4d, 10, 7);
       }
     }
     this.emitHud();
@@ -1767,7 +1767,7 @@ export class RunnerEngine {
       shieldDuration: this.shieldDuration,
       turboTimer: this.turboTimer,
       turboDuration: 2.2,
-      scoreMultiplier: (this.multiplierTimer > 0 ? 2 : 1) * (this.surgeTimer > 0 ? 2 : 1),
+      scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
       comboCount: this.orbComboCount,
       comboMultiplier: this.getComboMultiplier(),
       closeCall: this.closeCall,
@@ -1895,9 +1895,6 @@ export class RunnerEngine {
     if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
     if (this.surgeTimer > 0) {
       this.surgeTimer = Math.max(0, this.surgeTimer - dt);
-      if (this.surgeTimer > 0) {
-        this.invulnTimer = Math.max(this.invulnTimer, 0.25);
-      }
     }
     if (this.postJetpackGrace > 0) this.postJetpackGrace = Math.max(0, this.postJetpackGrace - dt);
     if (this.recentPickupTimer > 0) {
@@ -1932,7 +1929,7 @@ export class RunnerEngine {
     const isFlying = this.jetpackTimer > 0;
     const isSurging = this.surgeTimer > 0;
     const isTurbo = this.turboTimer > 0;
-    const scoreMult = (this.multiplierTimer > 0 ? 2 : 1) * (isSurging ? 2 : 1);
+    const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
 
     // Smooth difficulty speed ramp (temporarily -15% after revive)
     const rampSpeed = Math.min(TUNING.MAX_RAMP_SPEED, TUNING.BASE_START_SPEED + this.distance * TUNING.SPEED_RAMP_PER_METER);
@@ -1948,7 +1945,7 @@ export class RunnerEngine {
               ? 1.10
               : 1.0;
     const jetBoost = isFlying ? 1.35 : 1.0;
-    const surgeBoost = isSurging ? 1.32 : 1.0;
+    const surgeBoost = isSurging ? 1.14 : 1.0;
     const turboBoost = isTurbo ? 1.28 : 1.0;
     this.baseSpeed = rampSpeed;
     this.currentSpeed = THREE.MathUtils.damp(
@@ -2488,7 +2485,7 @@ export class RunnerEngine {
           this.smashedCount += 1;
           const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
           this.score += smashBonus * scoreMult;
-          this.addSurgeCharge(10);
+          this.addSurgeCharge(5);
           this.hitstopTimer = 0.04;
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
@@ -2599,7 +2596,7 @@ export class RunnerEngine {
           o.nearMissAwarded = true;
           this.nearMissesCount += 1;
           this.score += TUNING.NEAR_MISS_POINTS * scoreMult;
-          this.addSurgeCharge(14);
+          this.addSurgeCharge(6);
           this.closeCall = { id: this.closeSeq++ };
           this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
           if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
@@ -2619,8 +2616,8 @@ export class RunnerEngine {
           : this.activeForm === 'fourarms'
             ? 3.2
             : 1.45;
-    const magnetRange = isSurging ? Math.max(baseMagnetRange, 10.0) : baseMagnetRange;
-    const magnetZRange = this.magnetTimer > 0 || isSurging ? 12.5 : 4.5;
+    const magnetRange = isSurging ? Math.max(baseMagnetRange, 3.6) : baseMagnetRange;
+    const magnetZRange = this.magnetTimer > 0 ? 12.5 : isSurging ? 6.5 : 4.5;
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
       const prevZ = c.z;
@@ -2678,7 +2675,7 @@ export class RunnerEngine {
           const comboMult = this.getComboMultiplier();
           this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
           this.score += TUNING.ORB_BASE_SCORE * scoreMult * comboMult;
-          this.addSurgeCharge(5);
+          this.addSurgeCharge(2);
           soundManager.play('orb');
           this.particles.spawn(
             cx,
@@ -2691,18 +2688,18 @@ export class RunnerEngine {
         } else if (kind === 'speed_pad') {
           this.turboTimer = 2.2;
           this.score += 100 * scoreMult;
-          this.addSurgeCharge(18);
+          this.addSurgeCharge(8);
           soundManager.play('transform');
           this.showNotice('TURBO BOOST!', '#39e600', 1.15);
           this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
         } else if (kind === 'core') {
           this.pickupsCount += 1;
           this.score += 150 * scoreMult;
-          this.addSurgeCharge(12);
+          this.addSurgeCharge(6);
           this.triggerTransform();
         } else {
           this.pickupsCount += 1;
-          this.addSurgeCharge(12);
+          this.addSurgeCharge(6);
           this.activatePowerUp(kind);
         }
       }
@@ -2714,7 +2711,7 @@ export class RunnerEngine {
         jetpack: isFlying,
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
-        multiplier: this.multiplierTimer > 0 || isSurging,
+        multiplier: this.multiplierTimer > 0,
         overdrive: isSurging,
       },
       elapsed
@@ -2733,10 +2730,10 @@ export class RunnerEngine {
               : 0x4ade80;
     this.heroLight.color.setHex(accentHex);
     this.heroLight.position.set(this.playerX, this.playerY + 1.5, 0.8);
-    this.heroLight.intensity = isSurging ? 2.6 : 1.7;
+    this.heroLight.intensity = isSurging ? 2.0 : 1.7;
 
     const lineIntensity = isSurging
-      ? 1.0
+      ? 0.8
       : isTurbo || isFlying || this.activeForm === 'xlr8'
         ? 0.72
         : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));

@@ -117,7 +117,7 @@ const INITIAL_HUD: HudSnapshot = {
   surgeCharge: 0,
   surgeActive: false,
   surgeTimer: 0,
-  surgeDuration: 4.5,
+  surgeDuration: 2.8,
   zoneIndex: 0,
   zoneLabel: 'BELLWOOD CENTRAL',
 };
@@ -1382,57 +1382,106 @@ export default function App() {
                 {renderHudNotifications('desk')}
               </div>
 
-              {/* Top-Right Orbs & Coins Counter + Utility Controls */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 sm:px-3.5 min-h-[44px]">
-                  <AnimatedIcon
-                    name="orb"
-                    alt="Orb Coins"
-                    lazy
-                    className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
-                  />
-                  <span className="font-mono-num text-base sm:text-lg font-bold text-[#84ff4d]">
-                    {hud.coinsEarned}
-                  </span>
-                </div>
-
-                {hud.smashedCount > 0 && (
-                  <div className="hidden sm:flex items-center gap-1.5 bg-[#081018]/94 border border-white/14 rounded-xl px-3 min-h-[44px]">
+              {/* Top-Right Orbs & Coins Counter + Utility Controls + Compact Corner Surge */}
+              <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 sm:px-3.5 min-h-[44px]">
                     <AnimatedIcon
-                      name="smash"
-                      alt="Smashed Obstacles"
+                      name="orb"
+                      alt="Orb Coins"
                       lazy
-                      className="w-5 h-5 shrink-0 object-contain"
+                      className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                     />
-                    <span className="font-mono-num text-base font-bold text-teal-300">
-                      {hud.smashedCount}
+                    <span className="font-mono-num text-base sm:text-lg font-bold text-[#84ff4d]">
+                      {hud.coinsEarned}
                     </span>
                   </div>
-                )}
 
-                <button
-                  type="button"
-                  data-no-swipe
-                  onClick={handleToggleMute}
-                  aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                  className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
-                >
-                  {muted ? (
-                    <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
-                  ) : (
-                    <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                  {hud.smashedCount > 0 && (
+                    <div className="hidden sm:flex items-center gap-1.5 bg-[#081018]/94 border border-white/14 rounded-xl px-3 min-h-[44px]">
+                      <AnimatedIcon
+                        name="smash"
+                        alt="Smashed Obstacles"
+                        lazy
+                        className="w-5 h-5 shrink-0 object-contain"
+                      />
+                      <span className="font-mono-num text-base font-bold text-teal-300">
+                        {hud.smashedCount}
+                      </span>
+                    </div>
                   )}
-                </button>
 
-                <button
-                  type="button"
-                  data-no-swipe
-                  onClick={handlePauseToggle}
-                  aria-label="Pause game"
-                  className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
-                >
-                  <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handleToggleMute}
+                    aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+                    className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
+                  >
+                    {muted ? (
+                      <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handlePauseToggle}
+                    aria-label="Pause game"
+                    className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
+                  >
+                    <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </button>
+                </div>
+
+                {/* Compact Top-Right Corner Surge Micro-Meter / Trigger */}
+                {hud.surgeActive ? (
+                  <div className="w-[104px] sm:w-[116px] rounded-lg bg-[#182811]/92 border border-amber-300/60 px-2 py-1">
+                    <div className="flex items-center justify-between text-[10px] font-display font-bold text-amber-300 leading-none">
+                      <span className="inline-flex items-center gap-0.5">
+                        <Zap className="w-2.5 h-2.5 fill-current" />
+                        <span>SURGE</span>
+                      </span>
+                      <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
+                    </div>
+                    <div className="mt-1 h-[3px] w-full rounded-full bg-slate-900 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-400 transition-[width] duration-75"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, (hud.surgeTimer / hud.surgeDuration) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : hud.surgeCharge >= 100 ? (
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={() => engineRef.current?.triggerOverdrive()}
+                    className="pointer-events-auto touch-none inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[40px] px-2.5 py-1 rounded-lg bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-[10px] sm:text-[11px] tracking-wide cursor-pointer whitespace-nowrap"
+                  >
+                    <Zap className="w-3 h-3 fill-current shrink-0" />
+                    <span>SURGE [E]</span>
+                  </button>
+                ) : (
+                  <div className="w-[104px] sm:w-[116px] rounded-lg bg-[#081018]/88 border border-white/10 px-2 py-1">
+                    <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300 leading-none">
+                      <span className="inline-flex items-center gap-0.5 text-[#84ff4d]">
+                        <Zap className="w-2.5 h-2.5" />
+                        <span>SURGE</span>
+                      </span>
+                      <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
+                    </div>
+                    <div className="mt-1 h-[3px] w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#39e600] transition-[width] duration-150"
+                        style={{ width: `${hud.surgeCharge}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1574,95 +1623,44 @@ export default function App() {
             </div>
           </div>
 
-          {/* Bottom Perimeter Zone: Alien Form + Omnitrix Surge Side-by-Side & Arrow Controls */}
+          {/* Bottom Perimeter Zone: Alien Form (when active) & Arrow Controls */}
           <div className="flex flex-col gap-2 pb-[env(safe-area-inset-bottom,4px)]">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <AnimatePresence>
-                {hud.form !== 'ben' && (
-                  <motion.div
-                    key={`form-${hud.form}-${hud.formPermanent ? 'perm' : 'core'}`}
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                    transition={{ duration: 0.18 }}
-                    className="w-[185px] sm:w-[225px] bg-[#081018]/92 border border-white/16 rounded-xl px-2.5 py-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: formMeta.accent }}>
-                        <AnimatedIcon
-                          name="omnitrix"
-                          alt="Omnitrix Active"
-                          lazy
-                          className="w-3.5 h-3.5 shrink-0 object-contain"
-                        />
-                        <span className="font-display tracking-wide truncate">{formMeta.shortName}</span>
-                      </span>
-                      <span className="text-slate-200 font-mono-num shrink-0">
-                        {hud.formPermanent ? 'Equipped' : `${hud.formTimer.toFixed(1)}s`}
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-[width] duration-75"
-                        style={{
-                          width: `${formProgressPct}%`,
-                          backgroundColor: formMeta.accent,
-                        }}
+            <AnimatePresence>
+              {hud.form !== 'ben' && (
+                <motion.div
+                  key={`form-${hud.form}-${hud.formPermanent ? 'perm' : 'core'}`}
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                  transition={{ duration: 0.18 }}
+                  className="mx-auto w-[185px] sm:w-[225px] bg-[#081018]/92 border border-white/16 rounded-xl px-2.5 py-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: formMeta.accent }}>
+                      <AnimatedIcon
+                        name="omnitrix"
+                        alt="Omnitrix Active"
+                        lazy
+                        className="w-3.5 h-3.5 shrink-0 object-contain"
                       />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Omnitrix Surge Overdrive Gauge / Trigger */}
-              {hud.surgeActive ? (
-                <div className="w-[180px] sm:w-[215px] rounded-xl bg-[#182811]/94 border border-amber-300/75 px-2.5 py-1.5 shadow-lg">
-                  <div className="flex items-center justify-between text-[11px] font-display font-bold text-amber-300">
-                    <span className="inline-flex items-center gap-1">
-                      <Zap className="w-3.5 h-3.5 fill-current" />
-                      <span>SURGE 2X</span>
+                      <span className="font-display tracking-wide truncate">{formMeta.shortName}</span>
                     </span>
-                    <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
-                  </div>
-                  <div className="mt-1 h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-amber-400 transition-[width] duration-75"
-                      style={{
-                        width: `${Math.max(0, Math.min(100, (hud.surgeTimer / hud.surgeDuration) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : hud.surgeCharge >= 100 ? (
-                <div className="pointer-events-auto">
-                  <button
-                    type="button"
-                    data-no-swipe
-                    onClick={() => engineRef.current?.triggerOverdrive()}
-                    className="touch-none inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-1.5 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm tracking-wide cursor-pointer animate-cta-glow whitespace-nowrap"
-                  >
-                    <Zap className="w-4 h-4 fill-current" />
-                    <span>ACTIVATE SURGE [E]</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="w-[165px] sm:w-[190px] rounded-xl bg-[#081018]/90 border border-white/12 px-2.5 py-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300">
-                    <span className="inline-flex items-center gap-1 text-[#84ff4d]">
-                      <Zap className="w-3 h-3" />
-                      <span>SURGE</span>
+                    <span className="text-slate-200 font-mono-num shrink-0">
+                      {hud.formPermanent ? 'Equipped' : `${hud.formTimer.toFixed(1)}s`}
                     </span>
-                    <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
                   </div>
                   <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#39e600] transition-[width] duration-150"
-                      style={{ width: `${hud.surgeCharge}%` }}
+                      className="h-full rounded-full transition-[width] duration-75"
+                      style={{
+                        width: `${formProgressPct}%`,
+                        backgroundColor: formMeta.accent,
+                      }}
                     />
                   </div>
-                </div>
+                </motion.div>
               )}
-            </div>
+            </AnimatePresence>
 
             {/* First-Run Interactive 3-Step Tutorial Hint */}
             <AnimatePresence>
