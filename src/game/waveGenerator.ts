@@ -13,7 +13,8 @@ export type WaveCollectibleKind =
   | 'jetpack'
   | 'magnet'
   | 'multiplier'
-  | 'shield';
+  | 'shield'
+  | 'speed_pad';
 
 export interface WaveObstacleSpec {
   kind: WaveObstacleKind;
@@ -222,11 +223,17 @@ export function buildWaveSpecs(
     }
   }
 
-  // Bonus chance for a power-up on the open lane in non-pickup waves
-  if (pattern !== 2 && pattern !== 6 && rng() < 0.22) {
-    const kinds: readonly WaveCollectibleKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
-    const chosen = kinds[Math.floor(rng() * kinds.length)];
-    collectibles.push({ kind: chosen, lane: lanes[0], y: 1.15, zOffset: -12 });
+  // Bonus chance for a power-up or track turbo pad on the open lane in non-pickup waves
+  if (pattern !== 2 && pattern !== 6) {
+    const roll = rng();
+    if (roll < 0.22) {
+      const kinds: readonly WaveCollectibleKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
+      const chosen = kinds[Math.floor(rng() * kinds.length)];
+      collectibles.push({ kind: chosen, lane: lanes[0], y: 1.15, zOffset: -12 });
+    } else if (pattern !== 1 && pattern !== 8 && roll < 0.42) {
+      // Safe open-lane Track Turbo Pad
+      collectibles.push({ kind: 'speed_pad', lane: lanes[0], y: 0.04, zOffset: -9 });
+    }
   }
 
   return { pattern, obstacles, collectibles };

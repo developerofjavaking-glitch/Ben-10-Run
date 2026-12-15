@@ -34,6 +34,7 @@ export interface GameMaterialLibrary {
   droneEye: THREE.MeshStandardMaterial;
   laserBeam: THREE.MeshStandardMaterial;
   rampDeck: THREE.MeshStandardMaterial;
+  turboPad: THREE.MeshStandardMaterial;
   benFace: THREE.MeshStandardMaterial;
   benJacket: THREE.MeshStandardMaterial;
   omnitrixDial: THREE.MeshStandardMaterial;
@@ -398,6 +399,46 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     })
   );
 
+  // Glowing chevron turbo pad texture
+  const turboCanvas = document.createElement('canvas');
+  turboCanvas.width = 256;
+  turboCanvas.height = 512;
+  const tCtx = turboCanvas.getContext('2d')!;
+  tCtx.fillStyle = '#071410';
+  tCtx.fillRect(0, 0, 256, 512);
+  tCtx.strokeStyle = '#39e600';
+  tCtx.lineWidth = 10;
+  tCtx.strokeRect(10, 10, 236, 492);
+  for (let cy = 90; cy < 480; cy += 120) {
+    tCtx.fillStyle = '#84ff4d';
+    tCtx.beginPath();
+    tCtx.moveTo(42, cy + 56);
+    tCtx.lineTo(128, cy);
+    tCtx.lineTo(214, cy + 56);
+    tCtx.lineTo(188, cy + 78);
+    tCtx.lineTo(128, cy + 36);
+    tCtx.lineTo(68, cy + 78);
+    tCtx.closePath();
+    tCtx.fill();
+  }
+  const turboTex = new THREE.CanvasTexture(turboCanvas);
+  turboTex.colorSpace = THREE.SRGBColorSpace;
+  turboTex.wrapS = THREE.ClampToEdgeWrapping;
+  turboTex.wrapT = THREE.RepeatWrapping;
+  turboTex.anisotropy = anisotropy;
+  textures.push(turboTex);
+
+  const turboPad = reg(
+    new THREE.MeshStandardMaterial({
+      map: turboTex,
+      emissive: 0x39e600,
+      emissiveMap: turboTex,
+      emissiveIntensity: 1.15,
+      roughness: 0.25,
+      metalness: 0.55,
+    })
+  );
+
   const benFace = reg(
     new THREE.MeshStandardMaterial({
       map: faceTex,
@@ -476,6 +517,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     droneEye,
     laserBeam,
     rampDeck,
+    turboPad,
     benFace,
     benJacket,
     omnitrixDial,
@@ -492,6 +534,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         orbMat.emissive.setHex(0x0284c7);
         rampDeck.color.setHex(0x0284c7);
         rampDeck.emissive.setHex(0x0c4a6e);
+        turboPad.emissive.setHex(0x38bdf8);
         coreMat.emissive.setHex(0x38bdf8);
       } else {
         laserBeam.color.setHex(0xff3b3b);
@@ -502,6 +545,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         orbMat.emissive.setHex(0x4ade80);
         rampDeck.color.setHex(0x16a34a);
         rampDeck.emissive.setHex(0x14532d);
+        turboPad.emissive.setHex(0x39e600);
         coreMat.emissive.setHex(0x65ff2e);
       }
     },

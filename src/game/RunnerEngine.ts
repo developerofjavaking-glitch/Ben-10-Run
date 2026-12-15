@@ -19,12 +19,14 @@ import {
   createLobbySlidingDoors,
   createParticleBurstPool,
   createSentryBossRig,
+  createSpeedLinePool,
   createSubwayStationLobby,
   createTrackChunks,
   LANE_X,
   NUM_CHUNKS,
   ParticleBurstPool,
   SentryBossRig,
+  SpeedLinePool,
   TrackChunk,
   WorldEntityBuilder,
 } from './worldBuilder';
@@ -119,6 +121,12 @@ export interface HudSnapshot {
   bossActive: boolean;
   bossWarningLanes: [boolean, boolean, boolean];
   bossFiring: boolean;
+  surgeCharge: number;
+  surgeActive: boolean;
+  surgeTimer: number;
+  surgeDuration: number;
+  zoneIndex: number;
+  zoneLabel: string;
 }
 
 export const TUNING = {
@@ -176,6 +184,7 @@ export const TUNING = {
   XLR8_DODGE_SLOWMO: true, // Passive: XLR8 triggers brief slow-mo on close-call dodges
   XLR8_SLOWMO_DURATION: 0.3, // Slow-mo duration (seconds) after XLR8 near-miss
   XLR8_SLOWMO_TIME_SCALE: 0.55, // Simulation time scale during XLR8 dodge slow-mo
+  SURGE_DURATION: 4.5, // Omnitrix Surge Overdrive active duration
 } as const;
 
 interface ZonePalette {
@@ -251,6 +260,7 @@ export class RunnerEngine {
   private keyLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private rimLight!: THREE.DirectionalLight;
+  private heroLight!: THREE.PointLight;
   private envTexture: THREE.Texture | null = null;
   private fog!: THREE.FogExp2;
   private currentZoneIndex = 0;
@@ -277,12 +287,14 @@ export class RunnerEngine {
   private lobbyShuttleDoors: ReturnType<typeof createLobbySlidingDoors> | null = null;
   private entityBuilder!: WorldEntityBuilder;
   private particles!: ParticleBurstPool;
+  private speedLines!: SpeedLinePool;
   private bossRig!: SentryBossRig;
 
   private obstacles: ActiveObstacle[] = [];
   private collectibles: ActiveCollectible[] = [];
 
   private phase: GamePhase = 'title';
+  private uiBlocked = false;
   private rafId = 0;
   private clock = new THREE.Clock();
   private disposed = false;
@@ -296,6 +308,7 @@ export class RunnerEngine {
   private groundY = 0;
   private isGrounded = true;
   private coyoteTimer = 0;
+  private airJumpsRemaining = 1;
   private slideTimer = 0;
   private squashY = 1;
   private leanX = 0;
@@ -368,6 +381,9 @@ export class RunnerEngine {
   private magnetTimer = 0;
   private multiplierTimer = 0;
   private shieldTimer = 0;
+  private turboTimer = 0;
+  private surgeCharge = 0;
+  private surgeTimer = 0;
   private jetpackDuration: number = DEFAULT_JETPACK_DURATION;
   private magnetDuration: number = DEFAULT_MAGNET_DURATION;
   private multiplierDuration: number = DEFAULT_MULTIPLIER_DURATION;
@@ -515,13 +531,13 @@ export class RunnerEngine {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = initialHigh ? this.envTexture : null;
+    this.scene.environment = this.envTexture;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(62, w / h, 0.2, 220);
     this.camera.position.set(0, 4.4, 7.6);
 
-    // 3-point balanced rig: warm key + cool hemisphere + green sci-fi rim
+    // 3-point balanced rig: warm key + cool hemisphere + green sci-fi rim + hero accent point light
     const hemi = new THREE.HemisphereLight(
       ZONE_PALETTES[0].hemiSky.getHex(),
       ZONE_PALETTES[0].hemiGround.getHex(),
@@ -551,6 +567,11 @@ export class RunnerEngine {
     this.scene.add(rimLight);
     this.rimLight = rimLight;
 
+    const heroLight = new THREE.PointLight(0x4ade80, 1.8, 12, 2);
+    heroLight.position.set(0, 1.5, 0.8);
+    this.scene.add(heroLight);
+    this.heroLight = heroLight;
+
     this.mats = createMaterialLibrary(this.renderer);
     this.mats.setColorblindMode(this.colorblindMode);
     this.hero = createHeroSuite(this.mats);
@@ -567,6 +588,7 @@ export class RunnerEngine {
     this.entityBuilder = new WorldEntityBuilder(this.mats);
     this.particles = createParticleBurstPool(this.scene);
     this.particles.setQualityScale(initialHigh ? 1 : 0.35);
+    this.speedLines = createSpeedLinePool(this.scene);
     this.bossRig = createSentryBossRig(this.scene, this.mats);
 
     // Populate parked Subway Express trains in the Waiting Lobby & distant horizon waves
@@ -735,8 +757,8 @@ export class RunnerEngine {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = high ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = high ? 1.12 : 1.0;
-    if (this.scene) {
-      this.scene.environment = high ? this.envTexture : null;
+    if (this.scene && this.envTexture) {
+      this.scene.environment = this.envTexture;
     }
     if (this.keyLight) {
       this.keyLight.castShadow = high;
@@ -767,6 +789,10 @@ export class RunnerEngine {
       this.swipePointerId = null;
       this.swipeConsumed = false;
     }
+  }
+
+  public setUiBlocked(blocked: boolean): void {
+    this.uiBlocked = blocked;
   }
 
   public setColorblindMode(enabled: boolean): void {
@@ -920,6 +946,7 @@ export class RunnerEngine {
     this.groundY = 0;
     this.isGrounded = true;
     this.coyoteTimer = 0;
+    this.airJumpsRemaining = 1;
     this.slideTimer = 0;
     this.squashY = 1;
     this.leanX = 0;
@@ -949,19 +976,6 @@ export class RunnerEngine {
     this.distanceAsXlr8 = 0;
     this.orbsAsHeatblast = 0;
     this.sentryBossesDefeated = 0;
-    this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
-    this.bossActive = false;
-    this.bossPhase = 'idle';
-    this.bossPhaseTimer = 0;
-    this.bossSalvosRemaining = 0;
-    this.bossWarningLanes[0] = false;
-    this.bossWarningLanes[1] = false;
-    this.bossWarningLanes[2] = false;
-    this.trainWarningLane = null;
-    this.fourArmsTrainSmashUsed = false;
-    this.slowMoTimer = 0;
-    this.bossRig.update(false, 0, this.bossWarningLanes, false);
-    this.sentryBossesDefeated = 0;
 
     this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
@@ -976,6 +990,9 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.turboTimer = 0;
+    this.surgeCharge = 0;
+    this.surgeTimer = 0;
     this.postJetpackGrace = 0;
     this.jetpackOrbAccum = 0;
     this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -993,6 +1010,7 @@ export class RunnerEngine {
     this.fourArmsTrainSmashUsed = false;
     this.slowMoTimer = 0;
     this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.speedLines?.update(0, 0, 0x84ff4d);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
     this.hudNotice = null;
@@ -1003,7 +1021,7 @@ export class RunnerEngine {
     this.orbComboTimer = 0;
     this.hero.setForm(this.activeForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
       0
     );
     this.hitstopTimer = 0;
@@ -1087,6 +1105,10 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.turboTimer = 0;
+    this.surgeCharge = 0;
+    this.surgeTimer = 0;
+    this.airJumpsRemaining = 1;
     this.postJetpackGrace = 0;
     this.orbRushTimer = 0;
     this.recentPickup = null;
@@ -1104,9 +1126,10 @@ export class RunnerEngine {
     this.orbsAsHeatblast = 0;
     this.hero.setForm(this.previewForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
       0
     );
+    this.speedLines?.update(0, 0, 0x84ff4d);
     this.lane = 1;
     this.prevLane = 1;
     this.playerX = 0;
@@ -1214,8 +1237,46 @@ export class RunnerEngine {
     this.emitHud();
   }
 
+  private addSurgeCharge(amount: number): void {
+    if (this.surgeTimer > 0) return;
+    const prev = this.surgeCharge;
+    this.surgeCharge = Math.min(100, this.surgeCharge + amount);
+    if (prev < 100 && this.surgeCharge >= 100) {
+      soundManager.play('transform');
+      this.showNotice('OMNITRIX SURGE READY! [E]', '#84ff4d', 1.6);
+    }
+  }
+
+  public triggerOverdrive(): void {
+    if (this.phase !== 'playing' || this.surgeTimer > 0 || this.surgeCharge < 100) return;
+    soundManager.unlock();
+    this.surgeCharge = 0;
+    this.surgeTimer = TUNING.SURGE_DURATION;
+    this.invulnTimer = Math.max(this.invulnTimer, TUNING.SURGE_DURATION);
+    this.squashY = 1.28;
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+    soundManager.play('transform');
+    this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 30, 12);
+    this.showNotice('OMNITRIX SURGE!', '#facc15', 2.0);
+
+    // Shockwave clears nearby barriers/drones ahead of hero
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
+      if (o.smashed || o.kind === 'ramp' || o.kind === 'rail_gap') continue;
+      if (o.kind !== 'hover_train' && o.kind !== 'moving_train' && o.z >= -24 && o.z <= 4) {
+        o.smashed = true;
+        this.scene.remove(o.mesh);
+        this.smashedCount += 1;
+        this.score += 150 * (this.multiplierTimer > 0 ? 2 : 1) * 2;
+        this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0x84ff4d, 12, 8);
+      }
+    }
+    this.emitHud();
+  }
+
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat) return;
+    if (this.uiBlocked) return;
     const code = e.code;
 
     if (code === 'Escape' || code === 'KeyP') {
@@ -1226,6 +1287,10 @@ export class RunnerEngine {
     }
 
     if (code === 'Enter' || code === 'Space') {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, input, select, textarea, [role="dialog"]')) {
+        return;
+      }
       if (this.phase === 'title' || this.phase === 'gameover') {
         e.preventDefault();
         this.startRun();
@@ -1247,6 +1312,9 @@ export class RunnerEngine {
     } else if (code === 'ArrowDown' || code === 'KeyS') {
       e.preventDefault();
       this.queueSlide();
+    } else if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') {
+      e.preventDefault();
+      this.triggerOverdrive();
     }
   };
 
@@ -1460,7 +1528,7 @@ export class RunnerEngine {
       multiplierDuration: this.multiplierDuration,
       shieldTimer: this.shieldTimer,
       shieldDuration: this.shieldDuration,
-      scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
+      scoreMultiplier: (this.multiplierTimer > 0 ? 2 : 1) * (this.surgeTimer > 0 ? 2 : 1),
       comboCount: this.orbComboCount,
       comboMultiplier: this.getComboMultiplier(),
       closeCall: this.closeCall,
@@ -1479,6 +1547,12 @@ export class RunnerEngine {
         this.bossWarningLanes[2],
       ],
       bossFiring: this.bossActive && this.bossPhase === 'fire',
+      surgeCharge: Math.min(100, Math.round(this.surgeCharge)),
+      surgeActive: this.surgeTimer > 0,
+      surgeTimer: this.surgeTimer,
+      surgeDuration: TUNING.SURGE_DURATION,
+      zoneIndex: this.currentZoneIndex,
+      zoneLabel: ZONE_PALETTES[this.currentZoneIndex].label,
     });
   }
 
@@ -1490,6 +1564,9 @@ export class RunnerEngine {
     this.reviveSlowTimer = TUNING.REVIVE_SLOW_DURATION;
     this.currentSpeed = Math.max(TUNING.BASE_START_SPEED * 0.85, this.currentSpeed * TUNING.REVIVE_SPEED_MULT);
     this.slideTimer = 0;
+    this.turboTimer = 0;
+    this.surgeTimer = 0;
+    this.airJumpsRemaining = 1;
     this.velY = 0;
     this.playerY = this.groundY;
     this.deathElapsed = 0;
@@ -1565,6 +1642,13 @@ export class RunnerEngine {
     if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
     if (this.multiplierTimer > 0) this.multiplierTimer = Math.max(0, this.multiplierTimer - dt);
     if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
+    if (this.surgeTimer > 0) {
+      this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+      if (this.surgeTimer > 0) {
+        this.invulnTimer = Math.max(this.invulnTimer, 0.25);
+      }
+    }
     if (this.postJetpackGrace > 0) this.postJetpackGrace = Math.max(0, this.postJetpackGrace - dt);
     if (this.recentPickupTimer > 0) {
       this.recentPickupTimer -= dt;
@@ -1596,7 +1680,9 @@ export class RunnerEngine {
     }
 
     const isFlying = this.jetpackTimer > 0;
-    const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
+    const isSurging = this.surgeTimer > 0;
+    const isTurbo = this.turboTimer > 0;
+    const scoreMult = (this.multiplierTimer > 0 ? 2 : 1) * (isSurging ? 2 : 1);
 
     // Smooth difficulty speed ramp (temporarily -15% after revive)
     const rampSpeed = Math.min(TUNING.MAX_RAMP_SPEED, TUNING.BASE_START_SPEED + this.distance * TUNING.SPEED_RAMP_PER_METER);
@@ -1612,8 +1698,15 @@ export class RunnerEngine {
               ? 1.10
               : 1.0;
     const jetBoost = isFlying ? 1.35 : 1.0;
+    const surgeBoost = isSurging ? 1.32 : 1.0;
+    const turboBoost = isTurbo ? 1.28 : 1.0;
     this.baseSpeed = rampSpeed;
-    this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost * jetBoost * reviveMult, 5, dt);
+    this.currentSpeed = THREE.MathUtils.damp(
+      this.currentSpeed,
+      rampSpeed * formBoost * jetBoost * surgeBoost * turboBoost * reviveMult,
+      5,
+      dt
+    );
 
     const stepZ = this.currentSpeed * dt;
     this.distance += stepZ;
@@ -1930,18 +2023,20 @@ export class RunnerEngine {
     }
     this.groundY = supportY;
 
-    // Coyote time & jump/slide buffers (suppressed while flying with jetpack)
+    // Coyote time, double-hop air jump & jump/slide buffers (suppressed while flying with jetpack)
     if (isFlying) {
       this.jumpBuffer = 0;
       this.slideBuffer = 0;
       this.slideTimer = 0;
       this.coyoteTimer = 0;
+      this.airJumpsRemaining = 1;
       this.velY = 0;
       this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, 8, dt);
       this.isGrounded = false;
     } else {
       if (this.isGrounded) {
         this.coyoteTimer = 0.095;
+        this.airJumpsRemaining = 1;
       } else {
         this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
       }
@@ -1957,6 +2052,14 @@ export class RunnerEngine {
           this.squashY = 1.26;
           soundManager.play('jump');
           this.particles.spawn(this.playerX, this.playerY + 0.15, 0, 0x86efac, 8, 5);
+        } else if (this.airJumpsRemaining > 0) {
+          this.velY = 12.8;
+          this.airJumpsRemaining = 0;
+          this.jumpBuffer = 0;
+          this.slideTimer = 0;
+          this.squashY = 1.24;
+          soundManager.play('jump');
+          this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
         }
       }
 
@@ -1998,6 +2101,7 @@ export class RunnerEngine {
         this.playerY = this.groundY;
         this.velY = 0;
         this.isGrounded = true;
+        this.airJumpsRemaining = 1;
       } else {
         this.isGrounded = false;
       }
@@ -2073,7 +2177,12 @@ export class RunnerEngine {
           } else {
             o.smashed = true;
             this.scene.remove(o.mesh);
-            this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, 0x65ff2e, 14, 8);
+            if (isSurging) {
+              this.smashedCount += 1;
+              this.score += 150 * scoreMult;
+              soundManager.play('smash');
+            }
+            this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, isSurging ? 0xfacc15 : 0x65ff2e, 14, 8);
           }
           continue;
         }
@@ -2110,6 +2219,7 @@ export class RunnerEngine {
           this.smashedCount += 1;
           const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
           this.score += smashBonus * scoreMult;
+          this.addSurgeCharge(10);
           this.hitstopTimer = 0.04;
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
@@ -2217,6 +2327,7 @@ export class RunnerEngine {
           o.nearMissAwarded = true;
           this.nearMissesCount += 1;
           this.score += TUNING.NEAR_MISS_POINTS * scoreMult;
+          this.addSurgeCharge(14);
           this.closeCall = { id: this.closeSeq++ };
           this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
           if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
@@ -2228,7 +2339,7 @@ export class RunnerEngine {
     }
 
     // Update collectibles & magnet pull with swept Z check
-    const magnetRange =
+    const baseMagnetRange =
       this.magnetTimer > 0
         ? 9.5
         : this.activeForm === 'xlr8'
@@ -2236,7 +2347,8 @@ export class RunnerEngine {
           : this.activeForm === 'fourarms'
             ? 3.2
             : 1.45;
-    const magnetZRange = this.magnetTimer > 0 ? 12.0 : 4.5;
+    const magnetRange = isSurging ? Math.max(baseMagnetRange, 10.0) : baseMagnetRange;
+    const magnetZRange = this.magnetTimer > 0 || isSurging ? 12.5 : 4.5;
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
       const prevZ = c.z;
@@ -2253,8 +2365,12 @@ export class RunnerEngine {
         c.z = THREE.MathUtils.damp(c.z, 0, 15, dt);
       }
 
-      c.mesh.position.set(c.x, c.y + Math.sin(elapsed * 4 + c.id) * 0.1, c.z);
-      c.mesh.rotation.y += dt * (c.kind === 'orb' ? 3.4 : 2.6);
+      if (c.kind === 'speed_pad') {
+        c.mesh.position.set(c.x, c.y, c.z);
+      } else {
+        c.mesh.position.set(c.x, c.y + Math.sin(elapsed * 4 + c.id) * 0.1, c.z);
+        c.mesh.rotation.y += dt * (c.kind === 'orb' ? 3.4 : 2.6);
+      }
 
       if (c.z > 16) {
         this.scene.remove(c.mesh);
@@ -2263,10 +2379,14 @@ export class RunnerEngine {
       }
 
       const dx = Math.abs(this.playerX - c.x);
-      const inVerticalBody = c.y >= playerMinY - 0.4 && c.y <= playerMaxY + 0.5;
+      const inVerticalBody =
+        c.kind === 'speed_pad'
+          ? Math.abs(this.playerY - 0) < 0.85
+          : c.y >= playerMinY - 0.4 && c.y <= playerMaxY + 0.5;
       const minZ = Math.min(prevZ, c.z);
       const maxZ = Math.max(prevZ, c.z);
-      const sweptZ = maxZ + 0.65 >= -playerHalfZ && minZ - 0.65 <= playerHalfZ;
+      const zPad = c.kind === 'speed_pad' ? 1.55 : 0.65;
+      const sweptZ = maxZ + zPad >= -playerHalfZ && minZ - zPad <= playerHalfZ;
       if (dx < 1.0 && inVerticalBody && sweptZ) {
         this.scene.remove(c.mesh);
         this.collectibles.splice(i, 1);
@@ -2284,6 +2404,7 @@ export class RunnerEngine {
           const comboMult = this.getComboMultiplier();
           this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
           this.score += TUNING.ORB_BASE_SCORE * scoreMult * comboMult;
+          this.addSurgeCharge(5);
           soundManager.play('orb');
           this.particles.spawn(
             c.x,
@@ -2293,27 +2414,59 @@ export class RunnerEngine {
             8,
             5.5
           );
+        } else if (c.kind === 'speed_pad') {
+          this.turboTimer = 2.2;
+          this.score += 100 * scoreMult;
+          this.addSurgeCharge(18);
+          soundManager.play('transform');
+          this.showNotice('TURBO BOOST!', '#39e600', 1.15);
+          this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
         } else if (c.kind === 'core') {
           this.pickupsCount += 1;
           this.score += 150 * scoreMult;
+          this.addSurgeCharge(12);
           this.triggerTransform();
         } else {
           this.pickupsCount += 1;
+          this.addSurgeCharge(12);
           this.activatePowerUp(c.kind);
         }
       }
     }
 
-    // Hero animation, active 3D power-up rigs & particle trails
+    // Hero animation, active 3D power-up rigs, hero accent light, speed lines & particle trails
     this.hero.setPowerVisuals(
       {
         jetpack: isFlying,
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
-        multiplier: this.multiplierTimer > 0,
+        multiplier: this.multiplierTimer > 0 || isSurging,
+        overdrive: isSurging,
       },
       elapsed
     );
+
+    const accentHex = isSurging
+      ? 0xfacc15
+      : this.activeForm === 'xlr8'
+        ? 0x38bdf8
+        : this.activeForm === 'diamondhead'
+          ? 0x2dd4bf
+          : this.activeForm === 'heatblast'
+            ? 0xf97316
+            : this.activeForm === 'fourarms'
+              ? 0xef4444
+              : 0x4ade80;
+    this.heroLight.color.setHex(accentHex);
+    this.heroLight.position.set(this.playerX, this.playerY + 1.5, 0.8);
+    this.heroLight.intensity = isSurging ? 2.6 : 1.7;
+
+    const lineIntensity = isSurging
+      ? 1.0
+      : isTurbo || isFlying || this.activeForm === 'xlr8'
+        ? 0.72
+        : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));
+    this.speedLines.update(dt, lineIntensity, accentHex);
 
     this.hero.updateAnimation(
       dt,
@@ -2328,7 +2481,9 @@ export class RunnerEngine {
     );
 
     if (this.effectiveQuality === 'high') {
-      if (isFlying && Math.random() < dt * 36) {
+      if (isSurging && Math.random() < dt * 32) {
+        this.particles.spawn(this.playerX, this.playerY + 0.9, 0.45, 0xfacc15, 2, 4.5);
+      } else if (isFlying && Math.random() < dt * 36) {
         this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
       } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
         this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
@@ -2340,13 +2495,15 @@ export class RunnerEngine {
     }
 
     // Dynamic chase camera + speed FOV widening + decaying shake
-    const targetFov = isFlying
-      ? 74
-      : this.activeForm === 'xlr8'
-        ? 72
-        : this.activeForm === 'heatblast'
-          ? 66
-          : 60 + (this.currentSpeed - 19) * 0.42;
+    const targetFov = isSurging
+      ? 75
+      : isFlying || isTurbo
+        ? 73
+        : this.activeForm === 'xlr8'
+          ? 72
+          : this.activeForm === 'heatblast'
+            ? 66
+            : 60 + (this.currentSpeed - 19) * 0.42;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -2376,10 +2533,13 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.turboTimer = 0;
+    this.surgeTimer = 0;
     this.slideTimer = 0;
     this.invulnTimer = 0;
+    this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
       this.clock.elapsedTime
     );
     this.hero.wrapper.visible = true;
@@ -2606,6 +2766,20 @@ export class RunnerEngine {
       this.lobbyPoseTimer = Math.max(0, this.lobbyPoseTimer - dt);
     }
 
+    const previewHex =
+      this.previewForm === 'xlr8'
+        ? 0x38bdf8
+        : this.previewForm === 'diamondhead'
+          ? 0x2dd4bf
+          : this.previewForm === 'heatblast'
+            ? 0xf97316
+            : this.previewForm === 'fourarms'
+              ? 0xef4444
+              : 0x4ade80;
+    this.heroLight.color.setHex(previewHex);
+    this.heroLight.position.set(0, 1.65, 1.2);
+    this.heroLight.intensity = 2.0;
+
     // Showcase the Bellwood Central Subway Waiting Lobby, parked SVG Subway Express trains & hero
     this.hero.updateAnimation(dt, elapsed, 10, true, false, true, 1, 0, false, this.lobbyPoseTimer);
     const panRate = this.reducedMotion ? TUNING.REDUCED_MOTION_PAN_SPEED : 0.42;
@@ -2760,6 +2934,7 @@ export class RunnerEngine {
     this.bossRig.dispose();
     this.hero.dispose();
     this.particles.dispose();
+    this.speedLines?.dispose();
     this.mats.dispose();
     this.envTexture?.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

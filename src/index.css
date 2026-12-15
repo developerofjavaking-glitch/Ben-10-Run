@@ -123,6 +123,55 @@
   animation: letterBounce 2.8s ease-in-out infinite;
 }
 
+.omni-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #162433;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+.omni-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #39e600;
+  border: 2px solid #07110a;
+  box-shadow: 0 0 10px rgba(57, 230, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.omni-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.omni-slider.omni-slider-sky::-webkit-slider-thumb {
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+}
+
+.omni-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #39e600;
+  border: 2px solid #07110a;
+  box-shadow: 0 0 10px rgba(57, 230, 0, 0.45);
+  cursor: pointer;
+}
+
+.omni-slider.omni-slider-sky::-moz-range-thumb {
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-text-shimmer,
   .animate-gold-shimmer,

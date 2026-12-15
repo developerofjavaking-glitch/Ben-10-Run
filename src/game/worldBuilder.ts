@@ -37,7 +37,14 @@ export interface ActiveObstacle {
   warningFired?: boolean;
 }
 
-export type CollectibleKind = 'orb' | 'core' | 'jetpack' | 'magnet' | 'multiplier' | 'shield';
+export type CollectibleKind =
+  | 'orb'
+  | 'core'
+  | 'jetpack'
+  | 'magnet'
+  | 'multiplier'
+  | 'shield'
+  | 'speed_pad';
 
 export interface ActiveCollectible {
   id: number;
@@ -329,6 +336,8 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
   const pylonArmGeo = regGeo(new THREE.BoxGeometry(1.1, 0.14, 0.18));
   const pylonLampGeo = regGeo(new THREE.BoxGeometry(0.65, 0.1, 0.24));
   const railGeo = regGeo(new THREE.BoxGeometry(0.14, 0.16, CHUNK_LEN));
+  const trackSteelRailGeo = regGeo(new THREE.BoxGeometry(0.09, 0.09, CHUNK_LEN));
+  const conduitStripGeo = regGeo(new THREE.BoxGeometry(0.08, 0.06, CHUNK_LEN));
   const safetyEdgeGeo = regGeo(new THREE.BoxGeometry(0.22, 0.04, CHUNK_LEN));
   const archPostGeo = regGeo(new THREE.BoxGeometry(0.45, 7.2, 0.6));
   const archBeamGeo = regGeo(new THREE.BoxGeometry(11.4, 0.55, 0.7));
@@ -337,6 +346,9 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
   const bldgGeoA = regGeo(new THREE.BoxGeometry(7.5, 22, 10));
   const bldgGeoB = regGeo(new THREE.BoxGeometry(6.5, 32, 9));
   const bldgGeoC = regGeo(new THREE.BoxGeometry(8.5, 16, 11));
+  const roofCapGeo = regGeo(new THREE.BoxGeometry(6.8, 0.6, 9.4));
+  const spireGeo = regGeo(new THREE.CylinderGeometry(0.08, 0.22, 4.8, 6));
+  const beaconTipGeo = regGeo(new THREE.SphereGeometry(0.24, 8, 8));
   const roofCapMat = regMat(
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
   );
@@ -360,6 +372,23 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
     road.position.y = 0;
     road.receiveShadow = true;
     group.add(road);
+
+    // Physical 3D raised steel rails on all 3 lanes (6 rails per chunk)
+    for (let l = 0; l < LANE_X.length; l++) {
+      const lx = LANE_X[l];
+      [-0.68, 0.68].forEach((offset) => {
+        const steelRail = new THREE.Mesh(trackSteelRailGeo, mats.trackRail);
+        steelRail.position.set(lx + offset, 0.045, 0);
+        group.add(steelRail);
+      });
+    }
+
+    // Glowing Omnitrix lane divider conduit strips
+    [-1.275, 1.275].forEach((cx) => {
+      const conduit = new THREE.Mesh(conduitStripGeo, mats.omniGlow);
+      conduit.position.set(cx, 0.03, 0);
+      group.add(conduit);
+    });
 
     // Left & right raised tiled subway platforms with tactile safety edge
     [-7.45, 7.45].forEach((sx) => {
@@ -416,29 +445,35 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
       group.add(trim);
     }
 
-    // Parallax Bellwood Skyline Towers on both flanks
-    const leftPositions: [number, number, THREE.BufferGeometry, number][] = [
-      [-15.5, -8, bldgGeoA, 22],
-      [-16.5, 6, bldgGeoB, 32],
-      [-26, -1, bldgGeoB, 32],
+    // Parallax Bellwood Skyline Towers on both flanks + rooftop spires
+    const leftPositions: [number, number, THREE.BufferGeometry, number, boolean][] = [
+      [-15.5, -8, bldgGeoA, 22, false],
+      [-16.5, 6, bldgGeoB, 32, true],
+      [-26, -1, bldgGeoB, 32, false],
     ];
-    const rightPositions: [number, number, THREE.BufferGeometry, number][] = [
-      [15.5, -6, bldgGeoC, 16],
-      [16.2, 8, bldgGeoB, 32],
-      [25.5, 1, bldgGeoA, 22],
+    const rightPositions: [number, number, THREE.BufferGeometry, number, boolean][] = [
+      [15.5, -6, bldgGeoC, 16, false],
+      [16.2, 8, bldgGeoB, 32, true],
+      [25.5, 1, bldgGeoA, 22, false],
     ];
 
-    [...leftPositions, ...rightPositions].forEach(([bx, bz, geo, h]) => {
+    [...leftPositions, ...rightPositions].forEach(([bx, bz, geo, h, hasSpire]) => {
       const bldg = new THREE.Mesh(geo, mats.buildingMat);
       bldg.position.set(bx, h / 2 - 0.2, bz);
       group.add(bldg);
 
-      const cap = new THREE.Mesh(
-        regGeo(new THREE.BoxGeometry(6.8, 0.6, 9.4)),
-        roofCapMat
-      );
+      const cap = new THREE.Mesh(roofCapGeo, roofCapMat);
       cap.position.set(bx, h + 0.1, bz);
       group.add(cap);
+
+      if (hasSpire) {
+        const spire = new THREE.Mesh(spireGeo, mats.pylonBody);
+        spire.position.set(bx, h + 2.7, bz);
+        group.add(spire);
+        const tip = new THREE.Mesh(beaconTipGeo, mats.omniGlow);
+        tip.position.set(bx, h + 5.15, bz);
+        group.add(tip);
+      }
     });
 
     chunks.push({ group, z });
@@ -504,6 +539,11 @@ export class WorldEntityBuilder {
   private puMultCoinGeo: THREE.CylinderGeometry;
   private puMultGemGeo: THREE.OctahedronGeometry;
   private puShieldShellGeo: THREE.IcosahedronGeometry;
+  private turboPadPlateGeo: THREE.BoxGeometry;
+  private turboPadRailGeo: THREE.BoxGeometry;
+  private dronePodGeo: THREE.CylinderGeometry;
+  private droneScanGeo: THREE.ConeGeometry;
+  private trainLedStripGeo: THREE.BoxGeometry;
 
   private puFlameMat: THREE.MeshStandardMaterial;
   private puMagnetRedMat: THREE.MeshStandardMaterial;
@@ -512,6 +552,7 @@ export class WorldEntityBuilder {
   private puShieldMat: THREE.MeshStandardMaterial;
   private puSteelMat: THREE.MeshStandardMaterial;
   private headBeamMat: THREE.MeshBasicMaterial;
+  private droneScanMat: THREE.MeshBasicMaterial;
   private voidPitMat: THREE.MeshBasicMaterial;
 
   constructor(mats: GameMaterialLibrary) {
@@ -572,6 +613,11 @@ export class WorldEntityBuilder {
     this.puMultCoinGeo = regGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 18));
     this.puMultGemGeo = regGeo(new THREE.OctahedronGeometry(0.24, 0));
     this.puShieldShellGeo = regGeo(new THREE.IcosahedronGeometry(0.42, 1));
+    this.turboPadPlateGeo = regGeo(new THREE.BoxGeometry(1.74, 0.08, 3.2));
+    this.turboPadRailGeo = regGeo(new THREE.BoxGeometry(0.12, 0.14, 3.28));
+    this.dronePodGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 8));
+    this.droneScanGeo = regGeo(new THREE.ConeGeometry(0.62, 1.35, 12, 1, true));
+    this.trainLedStripGeo = regGeo(new THREE.BoxGeometry(1.42, 0.14, 0.12));
 
     this.puFlameMat = regMat(
       new THREE.MeshStandardMaterial({
@@ -630,6 +676,15 @@ export class WorldEntityBuilder {
         color: 0xfef08a,
         transparent: true,
         opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.droneScanMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.16,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -772,7 +827,14 @@ export class WorldEntityBuilder {
       roofStrip.position.set(0, 3.03, 0);
       group.add(roofStrip);
 
-      // Twin warm-yellow Headlights (+Z front) & red Taillights (-Z rear)
+      // Twin warm-yellow Headlights (+Z front), LED cab header strip & red Taillights (-Z rear)
+      const cabHeader = new THREE.Mesh(
+        this.trainLedStripGeo,
+        kind === 'moving_train' ? this.mats.laserBeam : this.mats.omniGlow
+      );
+      cabHeader.position.set(0, 2.74, 5.21);
+      group.add(cabHeader);
+
       [-0.58, 0.58].forEach((lx) => {
         const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
         head.rotation.x = Math.PI / 2;
@@ -902,7 +964,7 @@ export class WorldEntityBuilder {
       };
     }
 
-    // 'drone' - hovering oscillating DNAlien sentry drone (easy to slide under, jump over, or dodge)
+    // 'drone' - hovering oscillating DNAlien sentry drone with side thrusters & scanner beam
     const body = new THREE.Mesh(this.droneBodyGeo, this.mats.pylonBody);
     body.position.set(0, 1.56, 0);
     body.castShadow = true;
@@ -912,6 +974,16 @@ export class WorldEntityBuilder {
     crest.rotation.x = Math.PI / 2;
     crest.position.set(0, 1.56, 0.31);
     group.add(crest);
+
+    [-0.38, 0.38].forEach((px) => {
+      const pod = new THREE.Mesh(this.dronePodGeo, this.mats.pylonBody);
+      pod.position.set(px, 1.62, 0);
+      group.add(pod);
+    });
+
+    const scanCone = new THREE.Mesh(this.droneScanGeo, this.droneScanMat);
+    scanCone.position.set(0, 0.85, 0);
+    group.add(scanCone);
 
     const rotorA = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
     rotorA.position.set(-0.38, 1.88, 0);
@@ -1006,6 +1078,15 @@ export class WorldEntityBuilder {
 
       const halo = new THREE.Mesh(this.puHaloGeo, this.puGoldMat);
       group.add(halo);
+    } else if (kind === 'speed_pad') {
+      const plate = new THREE.Mesh(this.turboPadPlateGeo, this.mats.turboPad);
+      group.add(plate);
+
+      [-0.90, 0.90].forEach((rx) => {
+        const guide = new THREE.Mesh(this.turboPadRailGeo, this.mats.omniGlow);
+        guide.position.set(rx, 0.03, 0);
+        group.add(guide);
+      });
     } else {
       // 'shield'
       const shell = new THREE.Mesh(this.puShieldShellGeo, this.puShieldMat);
@@ -1299,3 +1380,74 @@ export function createSentryBossRig(
     },
   };
 }
+
+export interface SpeedLinePool {
+  update: (dt: number, intensity: number, colorHex: number) => void;
+  dispose: () => void;
+}
+
+export function createSpeedLinePool(scene: THREE.Scene): SpeedLinePool {
+  const COUNT = 26;
+  const geo = new THREE.BoxGeometry(0.035, 0.035, 3.8);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x84ff4d,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.visible = false;
+  scene.add(mesh);
+
+  const px = new Float32Array(COUNT);
+  const py = new Float32Array(COUNT);
+  const pz = new Float32Array(COUNT);
+  const spd = new Float32Array(COUNT);
+  const dummy = new THREE.Object3D();
+
+  const resetLine = (i: number, randomZ: boolean) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    px[i] = side * (2.6 + Math.random() * 4.5);
+    py[i] = 0.7 + Math.random() * 4.4;
+    pz[i] = randomZ ? -40 + Math.random() * 48 : -38 - Math.random() * 14;
+    spd[i] = 44 + Math.random() * 28;
+  };
+
+  for (let i = 0; i < COUNT; i++) {
+    resetLine(i, true);
+  }
+
+  const update = (dt: number, intensity: number, colorHex: number) => {
+    if (intensity <= 0.04) {
+      mesh.visible = false;
+      return;
+    }
+    mesh.visible = true;
+    mat.color.setHex(colorHex);
+    mat.opacity = Math.min(0.55, intensity * 0.52);
+
+    for (let i = 0; i < COUNT; i++) {
+      pz[i] += spd[i] * (0.75 + intensity * 0.85) * dt;
+      if (pz[i] > 10) {
+        resetLine(i, false);
+      }
+      dummy.position.set(px[i], py[i], pz[i]);
+      dummy.scale.set(1, 1, 0.6 + intensity * 0.9);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  return {
+    update,
+    dispose: () => {
+      scene.remove(mesh);
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+

@@ -17,6 +17,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { AnimatedIcon, AnimatedIconName } from './components/AnimatedIcon';
@@ -111,6 +112,12 @@ const INITIAL_HUD: HudSnapshot = {
   bossActive: false,
   bossWarningLanes: [false, false, false],
   bossFiring: false,
+  surgeCharge: 0,
+  surgeActive: false,
+  surgeTimer: 0,
+  surgeDuration: 4.5,
+  zoneIndex: 0,
+  zoneLabel: 'BELLWOOD CENTRAL',
 };
 
 const FORM_LABELS: Record<
@@ -392,6 +399,20 @@ export default function App() {
       armedBoosters: progression.armedBoosters,
     });
   }, [progression.equippedHero, progression.upgrades, progression.armedBoosters]);
+
+  useEffect(() => {
+    engineRef.current?.setUiBlocked(
+      shopOpen || missionsOpen || loadoutOpen || settingsOpen || achievementsOpen || bestRunsOpen
+    );
+  }, [
+    shopOpen,
+    missionsOpen,
+    loadoutOpen,
+    settingsOpen,
+    achievementsOpen,
+    bestRunsOpen,
+    engineReady,
+  ]);
 
   const handleUpdateSettings = useCallback((next: GameSettings) => {
     setSettings(next);
@@ -818,15 +839,15 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-6 md:p-7 pointer-events-none bg-gradient-to-b from-[#060c12]/72 via-transparent to-[#060c12]/82"
+            transition={{ duration: 0.24 }}
+            className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-6 md:p-7 pointer-events-none bg-gradient-to-b from-[#060c12]/78 via-transparent to-[#060c12]/88"
           >
-            {/* Top Header: Title + Level/XP + Coin Wallet + Settings/Mute */}
+            {/* Top Header: Title + Unboxed Stat Strip + Coin Wallet + Settings/Mute */}
             <div className="flex items-start justify-between gap-2 sm:gap-4">
               <motion.div
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
                 className="max-w-md pointer-events-auto min-w-0"
               >
                 <div className="flex items-center gap-2 sm:gap-3 animate-title-float">
@@ -836,49 +857,52 @@ export default function App() {
                     lazy={false}
                     className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
                   />
-                  <div className="max-w-[165px] sm:max-w-[270px]">
+                  <div className="max-w-[155px] sm:max-w-[260px]">
                     <Ben10TitleLockup />
                   </div>
                 </div>
 
-                {/* Level & XP Bar + Best Runs + Achievements */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono-num">
-                  <div className="inline-flex items-center gap-2 rounded-lg bg-[#09121b]/90 border border-white/12 px-2.5 py-1.5 min-h-[36px]">
+                {/* Unboxed Station Telemetry Strip */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono-num">
+                  <div className="inline-flex items-center gap-2 py-1 pr-1">
                     <span className="font-display font-bold text-[#84ff4d]">
                       Lv.{levelInfo.level}
                     </span>
-                    <div className="w-14 sm:w-20 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="w-14 sm:w-20 h-1.5 rounded-full bg-slate-800/90 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[#39e600] transition-[width] duration-300"
                         style={{ width: `${levelInfo.progressPct}%` }}
                       />
                     </div>
                   </div>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
                   <button
                     type="button"
                     data-no-swipe
                     onClick={openBestRuns}
                     aria-label="Open Top 5 Best Runs"
-                    className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-[#09121b]/90 hover:bg-[#132230] border border-white/14 px-2.5 py-1 text-amber-300 font-semibold cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-amber-300 font-semibold cursor-pointer transition-colors"
                   >
                     <Trophy className="w-3.5 h-3.5 shrink-0" />
                     <span>{hud.bestScore > 0 ? hud.bestScore.toLocaleString() : 'Top 5'}</span>
                   </button>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
                   <button
                     type="button"
                     data-no-swipe
                     onClick={openAchievements}
                     aria-label="Open Achievements"
-                    className="relative inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-[#09121b]/90 hover:bg-[#132230] border border-white/14 px-2.5 py-1 text-slate-200 font-semibold cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-slate-200 font-semibold cursor-pointer transition-colors"
                   >
                     <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span className="font-display text-[11px]">Badges</span>
-                    {claimableAchievementsCount > 0 && (
-                      <span
-                        aria-label={`${claimableAchievementsCount} achievement rewards ready`}
-                        className="w-2.5 h-2.5 rounded-full bg-[#39e600] shadow-[0_0_8px_#39e600]"
-                      />
-                    )}
+                    <span className="font-display text-xs">
+                      Badges
+                      {claimableAchievementsCount > 0 && (
+                        <span className="ml-1 text-[#84ff4d] font-mono-num">
+                          +{claimableAchievementsCount}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 </div>
               </motion.div>
@@ -890,7 +914,7 @@ export default function App() {
                   data-no-swipe
                   onClick={() => openShop('heroes')}
                   aria-label="Open shop with Orb Coin balance"
-                  className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-3.5 rounded-xl bg-[#09121b]/92 hover:bg-[#122431] active:scale-95 border border-[#39e600]/45 text-left transition-transform cursor-pointer"
+                  className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-3.5 rounded-xl bg-[#09121b]/95 hover:bg-[#122431] active:scale-95 border border-[#39e600]/45 text-left transition-transform cursor-pointer"
                 >
                   <AnimatedIcon
                     name="orb"
@@ -902,7 +926,7 @@ export default function App() {
                     <div className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
                       {progression.coins.toLocaleString()}
                     </div>
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                    <div className="hidden sm:block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
                       Orbs
                     </div>
                   </div>
@@ -913,7 +937,7 @@ export default function App() {
                   data-no-swipe
                   onClick={openSettings}
                   aria-label="Open station settings"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/92 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/95 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
                 >
                   <Settings className="w-5 h-5" />
                 </button>
@@ -923,7 +947,7 @@ export default function App() {
                   data-no-swipe
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/92 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/95 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
                 >
                   {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
                 </button>
@@ -932,16 +956,20 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bottom Station Deck (Compact so center hero stays unobstructed) */}
+            {/* Bottom Station Command Dock (Center 3D Hero Remains Unobstructed) */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-2.5 max-w-2xl w-full mx-auto pb-[env(safe-area-inset-bottom,2px)]"
+              transition={{ duration: 0.36, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-2 max-w-2xl w-full mx-auto pb-[env(safe-area-inset-bottom,2px)]"
             >
+              <div className="text-center text-[11px] font-medium tracking-wide text-slate-300/75">
+                Drag hero to inspect · Tap to pose
+              </div>
+
               {/* Conditional Daily Login Streak Reward Card */}
               {streakStatus.canClaim && (
-                <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#11241a]/95 border border-[#39e600]/60 px-3 py-2 shadow-lg">
+                <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#102419]/95 border border-[#39e600]/60 px-3 py-2 shadow-lg">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-[#173624] border border-[#39e600]/45 flex items-center justify-center text-[#84ff4d] shrink-0">
                       <Gift className="w-4 h-4" />
@@ -973,7 +1001,7 @@ export default function App() {
                   type="button"
                   data-no-swipe
                   onClick={openLoadout}
-                  className="flex items-center justify-between gap-2.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#12202e] active:scale-[0.99] border border-white/15 text-left cursor-pointer sm:flex-1"
+                  className="flex items-center justify-between gap-2.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/95 hover:bg-[#12202e] active:scale-[0.99] border border-white/15 text-left cursor-pointer sm:flex-1"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <AnimatedIcon
@@ -996,7 +1024,7 @@ export default function App() {
                       </span>
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#132230] border border-white/12 px-2 py-1 text-[11px] font-display font-bold text-slate-200 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-display font-bold text-slate-300 shrink-0">
                     <span>Loadout</span>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </span>
@@ -1007,7 +1035,7 @@ export default function App() {
                     type="button"
                     data-no-swipe
                     onClick={() => openShop('heroes')}
-                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl bg-[#09121b]/95 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
                   >
                     <AnimatedIcon
                       name="shop"
@@ -1025,7 +1053,7 @@ export default function App() {
                     className={`relative inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl active:scale-95 border text-left transition-transform cursor-pointer ${
                       claimableMissionsCount > 0
                         ? 'bg-[#142b1c]/95 hover:bg-[#193623] border-[#39e600]/80'
-                        : 'bg-[#09121b]/92 hover:bg-[#132436] border-white/16'
+                        : 'bg-[#09121b]/95 hover:bg-[#132436] border-white/16'
                     }`}
                   >
                     <AnimatedIcon
@@ -1157,18 +1185,18 @@ export default function App() {
       {/* ACTIVE GAMEPLAY HUD + TOUCHABLE ON-SCREEN ARROWS */}
       {(hud.phase === 'playing' || hud.phase === 'paused') && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-4 md:p-6">
-          {/* Top Perimeter Row + Top-Center Pickup Toast + Top-Left Power-Up Stack */}
+          {/* Top Perimeter Row + Non-Overlapping Power-Up Stack & Centered Notices */}
           <div className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-2 sm:gap-4">
-              {/* Top-Left Score, Hero GIF & Speed Readout */}
-              <div className="flex items-center gap-2.5 sm:gap-3 bg-[#091118]/90 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5">
+              {/* Top-Left Score, Hero Icon, Distance, Speed & Zone */}
+              <div className="flex items-center gap-2.5 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 min-w-0">
                 <AnimatedIcon
                   name={formMeta.icon}
                   alt={formMeta.name}
                   lazy
                   className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 object-contain"
                 />
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-mono-num text-xl sm:text-2xl md:text-3xl font-bold leading-none text-white">
                       {hud.score.toLocaleString()}
@@ -1181,39 +1209,35 @@ export default function App() {
                       >
                         <AnimatedIcon
                           name="multiplier"
-                          alt="2X Active"
+                          alt="Score Multiplier Active"
                           lazy
                           className="w-4 h-4 object-contain"
                         />
-                        <span>2X</span>
+                        <span>{hud.scoreMultiplier}X</span>
                       </motion.span>
                     )}
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-300 font-mono-num">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 font-mono-num">
                     <span>{hud.distance}m</span>
-                    <span aria-hidden="true" className="text-slate-500">·</span>
-                    <span className="inline-flex items-center gap-1 text-sky-300">
-                      <AnimatedIcon
-                        name="speed"
-                        alt="Speed"
-                        lazy
-                        className="w-3.5 h-3.5 object-contain"
-                      />
-                      <span>{hud.speedKmh} km/h</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-sky-300">{hud.speedKmh} km/h</span>
+                    <span aria-hidden="true" className="hidden sm:inline text-slate-600">·</span>
+                    <span className="hidden sm:inline text-[10px] font-display font-semibold tracking-wider text-slate-400">
+                      {hud.zoneLabel}
                     </span>
                   </div>
                   {hud.comboMultiplier >= 2 && (
-                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-400/18 border border-amber-400/55 px-1.5 py-0.5 text-[10px] font-display font-bold text-amber-300 tracking-wide">
-                      <span>COMBO x{hud.comboMultiplier}</span>
-                      <span className="font-mono-num text-amber-200/90">({hud.comboCount})</span>
+                    <div className="mt-0.5 text-[10px] font-display font-bold text-amber-300 tracking-wide">
+                      COMBO x{hud.comboMultiplier}{' '}
+                      <span className="font-mono-num text-amber-200/85">({hud.comboCount})</span>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Top-Right Orbs & Coins GIF Counter + Utility Controls */}
-              <div className="flex items-center gap-1.5 sm:gap-2.5">
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-[#091118]/90 border border-white/14 rounded-xl px-2.5 sm:px-3.5 min-h-[46px]">
+              {/* Top-Right Orbs & Coins Counter + Utility Controls */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 sm:px-3.5 min-h-[44px]">
                   <AnimatedIcon
                     name="orb"
                     alt="Orb Coins"
@@ -1226,7 +1250,7 @@ export default function App() {
                 </div>
 
                 {hud.smashedCount > 0 && (
-                  <div className="hidden sm:flex items-center gap-1.5 bg-[#091118]/90 border border-white/14 rounded-xl px-3 min-h-[46px]">
+                  <div className="hidden sm:flex items-center gap-1.5 bg-[#081018]/94 border border-white/14 rounded-xl px-3 min-h-[44px]">
                     <AnimatedIcon
                       name="smash"
                       alt="Smashed Obstacles"
@@ -1244,7 +1268,7 @@ export default function App() {
                   data-no-swipe
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                  className="pointer-events-auto inline-flex items-center justify-center min-w-[46px] min-h-[46px] rounded-xl bg-[#091118]/90 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
+                  className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
                 >
                   {muted ? (
                     <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1258,17 +1282,17 @@ export default function App() {
                   data-no-swipe
                   onClick={handlePauseToggle}
                   aria-label="Pause game"
-                  className="pointer-events-auto inline-flex items-center justify-center min-w-[46px] min-h-[46px] rounded-xl bg-[#091118]/90 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
+                  className="pointer-events-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#081018]/94 hover:bg-[#132230] active:scale-95 border border-white/14 text-slate-200 transition-transform cursor-pointer"
                 >
                   <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Active Animated GIF Power-Up Timers (Top-Left) + Recent Pickup Toast (Top-Center) */}
-            <div className="flex items-start justify-between gap-2">
+            {/* Active Power-Ups (Left) & Near-Miss Callout (Right) */}
+            <div className="flex items-start justify-between gap-2 min-h-[2px]">
               {activePowerUps.length > 0 ? (
-                <div className="flex flex-col gap-1.5 max-w-[175px] sm:max-w-[215px]">
+                <div className="flex flex-col gap-1.5 w-[165px] sm:w-[205px]">
                   <AnimatePresence>
                     {activePowerUps.map(({ kind, timer, duration }) => {
                       const meta = POWERUP_META[kind];
@@ -1280,7 +1304,7 @@ export default function App() {
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: -12 }}
                           transition={{ duration: 0.18 }}
-                          className="flex items-center gap-2 bg-[#091118]/90 border border-white/14 rounded-xl px-2.5 py-1.5"
+                          className="flex items-center gap-2 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 py-1.5"
                         >
                           <AnimatedIcon
                             name={meta.icon}
@@ -1313,18 +1337,40 @@ export default function App() {
                 <div />
               )}
 
+              <div className="flex justify-end shrink-0">
+                <AnimatePresence>
+                  {hud.closeCall && (
+                    <motion.div
+                      key={`close-${hud.closeCall.id}`}
+                      initial={{ opacity: 0, y: 8, scale: 0.85 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.9 }}
+                      transition={{ duration: 0.18 }}
+                      className="rounded-lg bg-[#081018]/95 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
+                    >
+                      <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
+                        CLOSE! +50
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Dedicated Centered Event Toast + Lane Warning Stack (Never overlaps Left/Right HUD) */}
+            <div className="flex flex-col items-center gap-2">
               <AnimatePresence>
                 {hud.hudNotice ? (
                   <motion.div
                     key={`notice-${hud.hudNotice.id}`}
-                    initial={{ opacity: 0, y: -12, scale: 0.9 }}
+                    initial={{ opacity: 0, y: -10, scale: 0.92 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -10, scale: 0.92 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="mx-auto inline-flex items-center gap-2 bg-[#091118]/94 border border-white/20 rounded-xl px-4 py-2 shadow-xl"
+                    exit={{ opacity: 0, y: -8, scale: 0.94 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex items-center gap-2 bg-[#081018]/96 border border-white/20 rounded-xl px-4 py-2 shadow-xl max-w-[90vw] text-center"
                   >
                     <span
-                      className="font-display text-sm sm:text-base font-bold tracking-wider uppercase animate-letter-bounce"
+                      className="font-display text-xs sm:text-base font-bold tracking-wider uppercase animate-letter-bounce"
                       style={{ color: hud.hudNotice.accent }}
                     >
                       {hud.hudNotice.text}
@@ -1334,11 +1380,11 @@ export default function App() {
                   hud.recentPickup && (
                     <motion.div
                       key={hud.recentPickup.id}
-                      initial={{ opacity: 0, y: -12, scale: 0.9 }}
+                      initial={{ opacity: 0, y: -10, scale: 0.92 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -10, scale: 0.92 }}
-                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                      className="mx-auto inline-flex items-center gap-2.5 bg-[#091118]/94 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
+                      exit={{ opacity: 0, y: -8, scale: 0.94 }}
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="inline-flex items-center gap-2.5 bg-[#081018]/96 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
                     >
                       <AnimatedIcon
                         name={POWERUP_META[hud.recentPickup.kind].icon}
@@ -1362,89 +1408,71 @@ export default function App() {
                 )}
               </AnimatePresence>
 
-              <div className="w-0 sm:w-12 flex justify-end">
-                <AnimatePresence>
-                  {hud.closeCall && (
-                    <motion.div
-                      key={`close-${hud.closeCall.id}`}
-                      initial={{ opacity: 0, y: 8, scale: 0.85 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.9 }}
-                      transition={{ duration: 0.18 }}
-                      className="rounded-lg bg-[#091118]/94 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
-                    >
-                      <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
-                        CLOSE! +50
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-
-            {/* Oncoming Moving Train / Sentry Boss Lane Warning Strip */}
-            <AnimatePresence>
-              {(hud.trainWarningLane !== null || hud.bossActive) && (
-                <motion.div
-                  key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.16 }}
-                  role="status"
-                  aria-live="assertive"
-                  className={`mx-auto w-full max-w-xs rounded-xl px-3 py-2 shadow-xl border ${
-                    settings.colorblindMode
-                      ? 'bg-[#1a1106]/95 border-orange-400/85'
-                      : 'bg-[#1a0b0e]/94 border-red-500/75'
-                  }`}
-                >
-                  <div
-                    className={`text-center font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
-                      settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
+              {/* Oncoming Moving Train / Sentry Boss Lane Warning Strip */}
+              <AnimatePresence>
+                {(hud.trainWarningLane !== null || hud.bossActive) && (
+                  <motion.div
+                    key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.16 }}
+                    role="status"
+                    aria-live="assertive"
+                    className={`w-full max-w-xs rounded-xl px-3 py-2 shadow-xl border ${
+                      settings.colorblindMode
+                        ? 'bg-[#1a1106]/96 border-orange-400/85'
+                        : 'bg-[#1a0b0e]/95 border-red-500/75'
                     }`}
                   >
-                    {hud.bossActive
-                      ? hud.bossFiring
-                        ? 'Sentry Laser Firing!'
-                        : 'Sentry Boss Lock — Pick Safe Lane'
-                      : 'Express Train Incoming!'}
-                  </div>
-                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
-                    {([0, 1, 2] as const).map((laneIdx) => {
-                      const danger = hud.bossActive
-                        ? hud.bossWarningLanes[laneIdx]
-                        : hud.trainWarningLane === laneIdx;
-                      const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
-                      return (
-                        <div
-                          key={laneIdx}
-                          className={`rounded-md py-1 border ${
-                            settings.colorblindMode
-                              ? danger
-                                ? 'bg-orange-500/35 border-orange-400 text-orange-100'
-                                : 'bg-sky-500/25 border-sky-400 text-sky-100'
-                              : danger
-                                ? 'bg-red-500/35 border-red-400 text-red-100'
-                                : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                          }`}
-                        >
-                          {danger
-                            ? `▲ ${label}`
-                            : settings.colorblindMode
-                              ? `● SAFE`
-                              : `✓ SAFE`}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                    <div
+                      className={`text-center font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
+                        settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
+                      }`}
+                    >
+                      {hud.bossActive
+                        ? hud.bossFiring
+                          ? 'Sentry Laser Firing!'
+                          : 'Sentry Boss Lock — Pick Safe Lane'
+                        : 'Express Train Incoming!'}
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
+                      {([0, 1, 2] as const).map((laneIdx) => {
+                        const danger = hud.bossActive
+                          ? hud.bossWarningLanes[laneIdx]
+                          : hud.trainWarningLane === laneIdx;
+                        const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
+                        return (
+                          <div
+                            key={laneIdx}
+                            className={`rounded-md py-1 border ${
+                              settings.colorblindMode
+                                ? danger
+                                  ? 'bg-orange-500/35 border-orange-400 text-orange-100'
+                                  : 'bg-sky-500/25 border-sky-400 text-sky-100'
+                                : danger
+                                  ? 'bg-red-500/35 border-red-400 text-red-100'
+                                  : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                            }`}
+                          >
+                            {danger
+                              ? `▲ ${label}`
+                              : settings.colorblindMode
+                                ? `● SAFE`
+                                : `✓ SAFE`}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
 
-          {/* Bottom Perimeter Zone: Alien Form Timer & Touchable On-Screen Arrow Controls */}
+          {/* Bottom Perimeter Zone: Alien Form Timer, Omnitrix Surge Bar & Arrow Controls */}
           <div className="flex flex-col gap-2.5 pb-[env(safe-area-inset-bottom,4px)]">
+            {/* Alien Form Meter */}
             <AnimatePresence>
               {hud.form !== 'ben' && (
                 <motion.div
@@ -1453,7 +1481,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.94 }}
                   transition={{ duration: 0.22 }}
-                  className="mx-auto w-full max-w-[270px] sm:max-w-xs bg-[#091118]/92 border border-white/16 rounded-xl px-3.5 py-2"
+                  className="mx-auto w-full max-w-[265px] sm:max-w-xs bg-[#081018]/94 border border-white/16 rounded-xl px-3.5 py-2"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs font-bold">
                     <span className="inline-flex items-center gap-1.5" style={{ color: formMeta.accent }}>
@@ -1483,6 +1511,60 @@ export default function App() {
               )}
             </AnimatePresence>
 
+            {/* Omnitrix Surge Overdrive Gauge / Trigger */}
+            {hud.surgeActive ? (
+              <div className="mx-auto w-full max-w-[235px] rounded-xl bg-[#182811]/95 border border-amber-300/75 px-3 py-1.5 shadow-lg">
+                <div className="flex items-center justify-between text-[11px] font-display font-bold text-amber-300">
+                  <span className="inline-flex items-center gap-1">
+                    <Zap className="w-3.5 h-3.5 fill-current" />
+                    <span>OMNITRIX SURGE 2X</span>
+                  </span>
+                  <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
+                </div>
+                <div className="mt-1 h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-amber-400 transition-[width] duration-75"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.surgeTimer / hud.surgeDuration) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : hud.surgeCharge >= 100 ? (
+              <div className="mx-auto pointer-events-auto">
+                <button
+                  type="button"
+                  data-no-swipe
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    engineRef.current?.triggerOverdrive();
+                  }}
+                  onClick={() => engineRef.current?.triggerOverdrive()}
+                  className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm tracking-wide cursor-pointer animate-cta-glow"
+                >
+                  <Zap className="w-4 h-4 fill-current" />
+                  <span>ACTIVATE SURGE [E]</span>
+                </button>
+              </div>
+            ) : (
+              <div className="mx-auto w-full max-w-[195px] rounded-lg bg-[#081018]/90 border border-white/12 px-2.5 py-1">
+                <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300">
+                  <span className="inline-flex items-center gap-1 text-[#84ff4d]">
+                    <Zap className="w-3 h-3" />
+                    <span>SURGE</span>
+                  </span>
+                  <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
+                </div>
+                <div className="mt-1 h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#39e600] transition-[width] duration-150"
+                    style={{ width: `${hud.surgeCharge}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* First-Run Interactive 3-Step Tutorial Hint */}
             <AnimatePresence>
               {hud.phase === 'playing' && !progression.tutorialCompleted && (
@@ -1492,7 +1574,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.2 }}
-                  className="pointer-events-auto mx-auto mb-1 flex items-center gap-3 rounded-xl bg-[#09121b]/95 border border-[#39e600]/65 px-3.5 py-2 shadow-xl max-w-md"
+                  className="pointer-events-auto mx-auto mb-1 flex items-center gap-3 rounded-xl bg-[#08111a]/95 border border-[#39e600]/65 px-3.5 py-2 shadow-xl max-w-md"
                 >
                   <div className="text-xs sm:text-sm leading-tight">
                     <span className="font-mono-num font-bold text-[#84ff4d] mr-1.5">
@@ -1502,7 +1584,7 @@ export default function App() {
                       {tutorialStep === 0
                         ? 'Swipe Left or Right (or tap arrows) to change lanes'
                         : tutorialStep === 1
-                          ? 'Swipe Up (or tap Jump) to leap over barriers'
+                          ? 'Swipe Up (or tap Jump · tap again mid-air to Double-Hop)'
                           : 'Swipe Down (or tap Slide) under laser gates'}
                     </span>
                   </div>
@@ -1763,11 +1845,12 @@ export default function App() {
         {hud.phase === 'paused' && (
           <motion.div
             key="pause-modal"
+            data-no-swipe
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-4"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 p-4"
           >
             <motion.div
               ref={pauseModalRef}
@@ -1775,11 +1858,12 @@ export default function App() {
               aria-modal="true"
               aria-labelledby="pause-modal-title"
               tabIndex={-1}
-              initial={{ opacity: 0, scale: 0.93, y: 12 }}
+              data-no-swipe
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 8 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-sm max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0c1620] border border-white/15 p-6 shadow-2xl"
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-sm max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-white/15 p-6 shadow-2xl"
             >
               <div className="flex items-center gap-3">
                 <AnimatedIcon
@@ -1855,11 +1939,12 @@ export default function App() {
         {hud.phase === 'revivePrompt' && (
           <motion.div
             key="revive-modal"
+            data-no-swipe
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-25 flex items-center justify-center bg-black/75 p-4"
+            className="absolute inset-0 z-[25] flex items-center justify-center bg-black/78 p-4"
           >
             <motion.div
               ref={reviveModalRef}
@@ -1867,11 +1952,12 @@ export default function App() {
               aria-modal="true"
               aria-labelledby="revive-modal-title"
               tabIndex={-1}
-              initial={{ opacity: 0, scale: 0.92, y: 14 }}
+              data-no-swipe
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 8 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-sm rounded-2xl bg-[#0c1620] border border-[#39e600]/45 p-6 shadow-2xl text-center"
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-sm rounded-2xl bg-[#09121b] border border-[#39e600]/45 p-6 shadow-2xl text-center"
             >
               {/* 5-second Countdown Ring */}
               <div className="mx-auto relative w-24 h-24 flex items-center justify-center">
@@ -1973,11 +2059,12 @@ export default function App() {
         {hud.phase === 'gameover' && (
           <motion.div
             key="gameover-modal"
+            data-no-swipe
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 p-4"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/78 p-4"
           >
             <motion.div
               ref={gameOverModalRef}
@@ -1985,11 +2072,12 @@ export default function App() {
               aria-modal="true"
               aria-labelledby="gameover-modal-title"
               tabIndex={-1}
-              initial={{ opacity: 0, scale: 0.92, y: 16 }}
+              data-no-swipe
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 10 }}
-              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-md max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0c1620] border border-white/15 p-5 sm:p-7 shadow-2xl"
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-white/15 p-5 sm:p-7 shadow-2xl"
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">

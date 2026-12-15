@@ -1,5 +1,5 @@
 import { Award, Check, Eye, Hand, Lock, Settings, Sparkles, Trophy, Volume2, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import { useRef } from 'react';
 import { HeroForm } from '../game/characterModels';
 import {
@@ -114,11 +114,12 @@ export function ShopModal({
       {open && (
         <motion.div
           key="shop-modal-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
           onClick={onClose}
         >
           <motion.div
@@ -127,15 +128,16 @@ export function ShopModal({
             aria-modal="true"
             aria-labelledby="shop-modal-title"
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+            data-no-swipe
+            className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            {/* Shop Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
               <div className="flex items-center gap-3 min-w-0">
                 <AnimatedIcon
                   name="shop"
@@ -148,22 +150,17 @@ export function ShopModal({
                     id="shop-modal-title"
                     className="font-display text-lg sm:text-xl font-bold text-white truncate"
                   >
-                    Bellwood Station Shop
+                    Bellwood Station Armory
                   </h2>
                   <p className="text-xs text-slate-400 truncate">
-                    Unlock alien runners, upgrade gear &amp; arm boosters
+                    Unlock alien runners · Upgrade core gear · Arm boosters
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/40 px-3 py-1.5 min-h-[40px]">
-                  <AnimatedIcon
-                    name="orb"
-                    alt="Orb Coins"
-                    lazy
-                    className="w-5 h-5 object-contain"
-                  />
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-3 py-1.5 min-h-[42px]">
+                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-5 h-5 object-contain" />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
                     {progression.coins.toLocaleString()}
                   </span>
@@ -173,7 +170,7 @@ export function ShopModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close shop"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -181,7 +178,7 @@ export function ShopModal({
             </div>
 
             {/* Category Tabs */}
-            <div className="grid grid-cols-3 gap-2 px-4 sm:px-6 py-3 bg-[#081018]/70 border-b border-white/10">
+            <div className="grid grid-cols-3 gap-2 px-4 sm:px-6 py-3 bg-[#070e16]/80 border-b border-white/10">
               {(
                 [
                   { id: 'heroes', label: 'Heroes', icon: 'omnitrix' as AnimatedIconName },
@@ -197,8 +194,8 @@ export function ShopModal({
                     onClick={() => onTabChange(tab.id)}
                     className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[#132d1c] border-[#39e600]/80 text-[#84ff4d]'
-                        : 'bg-[#0d1824] hover:bg-[#152536] border-white/10 text-slate-300'
+                        ? 'bg-[#122b1b] border-[#39e600]/80 text-[#84ff4d]'
+                        : 'bg-[#0b1622] hover:bg-[#132232] border-white/10 text-slate-300'
                     }`}
                   >
                     <AnimatedIcon
@@ -213,7 +210,7 @@ export function ShopModal({
               })}
             </div>
 
-            {/* Scrollable Shop Body */}
+            {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-3">
               {activeTab === 'heroes' &&
                 HERO_CATALOG.map((hero) => {
@@ -225,18 +222,21 @@ export function ShopModal({
                   return (
                     <div
                       key={hero.id}
-                      onClick={() => onPreviewHero(hero.id)}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 transition-colors cursor-pointer ${
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 sm:p-4 transition-colors ${
                         equipped
-                          ? 'bg-[#102519] border-[#39e600]/70'
+                          ? 'bg-[#0f2317] border-[#39e600]/70'
                           : previewing
-                            ? 'bg-[#111f2d] border-sky-400/55'
-                            : 'bg-[#081018] hover:bg-[#0e1925] border-white/10'
+                            ? 'bg-[#101e2c] border-sky-400/60'
+                            : 'bg-[#070e16] border-white/10'
                       }`}
                     >
-                      <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewHero(hero.id)}
+                        className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer rounded-lg focus-visible:outline-2"
+                      >
                         <div
-                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-1.5"
+                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-1.5"
                           style={{ borderColor: `${hero.accent}66` }}
                         >
                           <AnimatedIcon
@@ -246,24 +246,25 @@ export function ShopModal({
                             className="w-full h-full object-contain"
                           />
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                             <h3
                               className="font-display text-base sm:text-lg font-bold"
                               style={{ color: hero.accent }}
                             >
                               {hero.name}
                             </h3>
-                            {equipped && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-[#39e600]/20 border border-[#39e600]/50 px-2 py-0.5 text-[11px] font-bold text-[#84ff4d]">
-                                <Check className="w-3 h-3" /> Equipped
-                              </span>
-                            )}
-                            {!unlocked && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 border border-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
-                                <Lock className="w-3 h-3" /> Locked
-                              </span>
-                            )}
+                            <span className="text-[11px] font-display font-bold uppercase tracking-wider text-slate-400">
+                              {equipped ? (
+                                <span className="text-[#84ff4d]">· Active</span>
+                              ) : unlocked ? (
+                                <span>· Unlocked</span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                  · <Lock className="w-3 h-3 inline" /> {hero.price} Orbs
+                                </span>
+                              )}
+                            </span>
                           </div>
                           <div className="text-xs font-semibold text-slate-200 mt-0.5">
                             {hero.perk}
@@ -272,28 +273,25 @@ export function ShopModal({
                             {hero.abilityDetail}
                           </p>
                         </div>
-                      </div>
+                      </button>
 
-                      <div
-                        className="flex items-center justify-end gap-2 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {!unlocked && (
+                      <div className="flex items-center justify-end gap-2 shrink-0">
+                        {!previewing && (
                           <button
                             type="button"
                             onClick={() => onPreviewHero(hero.id)}
-                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#132230] hover:bg-[#1a2e42] border border-white/12 text-xs font-semibold text-slate-200 cursor-pointer"
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-xs font-semibold text-slate-200 cursor-pointer"
                           >
                             Preview 3D
                           </button>
                         )}
                         <button
                           type="button"
-                          disabled={!unlocked && !canAfford}
+                          disabled={equipped || (!unlocked && !canAfford)}
                           onClick={() => onBuyOrEquipHero(hero.id)}
                           className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[116px] px-4 py-2 rounded-xl font-display font-bold text-sm transition-transform active:scale-95 ${
                             equipped
-                              ? 'bg-[#193824] border border-[#39e600]/60 text-[#84ff4d] cursor-default'
+                              ? 'bg-[#173623] border border-[#39e600]/60 text-[#84ff4d] cursor-default'
                               : unlocked
                                 ? 'bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] cursor-pointer'
                                 : canAfford
@@ -304,18 +302,13 @@ export function ShopModal({
                           {equipped ? (
                             <>
                               <Check className="w-4 h-4" />
-                              <span>Active</span>
+                              <span>Equipped</span>
                             </>
                           ) : unlocked ? (
                             <span>Equip</span>
                           ) : (
                             <>
-                              <AnimatedIcon
-                                name="orb"
-                                alt=""
-                                lazy
-                                className="w-4 h-4 object-contain"
-                              />
+                              <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                               <span className="font-mono-num">Unlock {hero.price}</span>
                             </>
                           )}
@@ -338,11 +331,11 @@ export function ShopModal({
                   return (
                     <div
                       key={kind}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-[#081018] border border-white/10 p-3.5 sm:p-4"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#070e16] border border-white/10 p-3.5 sm:p-4"
                     >
                       <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                         <div
-                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-2"
+                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-2"
                           style={{ borderColor: `${meta.accent}55` }}
                         >
                           <AnimatedIcon
@@ -372,15 +365,15 @@ export function ShopModal({
                                 className="h-2 flex-1 rounded-full transition-colors"
                                 style={{
                                   backgroundColor:
-                                    idx < level ? meta.accent : 'rgba(148, 163, 184, 0.2)',
+                                    idx < level ? meta.accent : 'rgba(148, 163, 184, 0.18)',
                                 }}
                               />
                             ))}
                           </div>
                           <div className="mt-1.5 text-[11px] font-mono-num text-slate-300">
                             {maxed
-                              ? `Max Duration: ${currentSec.toFixed(1)}s`
-                              : `Duration: ${currentSec.toFixed(1)}s -> ${nextSec.toFixed(1)}s`}
+                              ? `Max Duration · ${currentSec.toFixed(1)}s`
+                              : `Duration · ${currentSec.toFixed(1)}s → ${nextSec.toFixed(1)}s`}
                           </div>
                         </div>
                       </div>
@@ -404,12 +397,7 @@ export function ShopModal({
                           </>
                         ) : (
                           <>
-                            <AnimatedIcon
-                              name="orb"
-                              alt=""
-                              lazy
-                              className="w-4 h-4 object-contain"
-                            />
+                            <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                             <span className="font-mono-num">Upgrade {cost}</span>
                           </>
                         )}
@@ -428,15 +416,13 @@ export function ShopModal({
                   return (
                     <div
                       key={kind}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 ${
-                        armed
-                          ? 'bg-[#12261c] border-[#39e600]/65'
-                          : 'bg-[#081018] border-white/10'
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 sm:p-4 ${
+                        armed ? 'bg-[#102419] border-[#39e600]/65' : 'bg-[#070e16] border-white/10'
                       }`}
                     >
                       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                         <div
-                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-2"
+                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-2"
                           style={{ borderColor: `${meta.accent}55` }}
                         >
                           <AnimatedIcon
@@ -447,15 +433,15 @@ export function ShopModal({
                           />
                         </div>
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-baseline gap-2">
                             <h3
                               className="font-display text-base font-bold"
                               style={{ color: meta.accent }}
                             >
                               {meta.name}
                             </h3>
-                            <span className="font-mono-num text-xs font-bold text-slate-200 rounded-md bg-slate-800 px-2 py-0.5">
-                              Owned: {owned}
+                            <span className="font-mono-num text-xs font-semibold text-slate-300">
+                              · Owned {owned}
                             </span>
                           </div>
                           <p className="text-xs text-slate-400 mt-1">{meta.desc}</p>
@@ -470,7 +456,7 @@ export function ShopModal({
                             className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-display font-bold cursor-pointer transition-colors ${
                               armed
                                 ? 'bg-[#39e600] border-[#84ff4d] text-[#07110a]'
-                                : 'bg-[#132230] hover:bg-[#1a2f43] border-white/15 text-slate-200'
+                                : 'bg-[#111e2b] hover:bg-[#192b3d] border-white/15 text-slate-200'
                             }`}
                           >
                             {armed ? 'Armed ✓' : 'Arm Run'}
@@ -486,12 +472,7 @@ export function ShopModal({
                               : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed opacity-70'
                           }`}
                         >
-                          <AnimatedIcon
-                            name="orb"
-                            alt=""
-                            lazy
-                            className="w-4 h-4 object-contain"
-                          />
+                          <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                           <span className="font-mono-num">Buy {meta.price}</span>
                         </button>
                       </div>
@@ -528,11 +509,12 @@ export function MissionsModal({
       {open && (
         <motion.div
           key="missions-modal-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
           onClick={onClose}
         >
           <motion.div
@@ -541,15 +523,15 @@ export function MissionsModal({
             aria-modal="true"
             aria-labelledby="missions-modal-title"
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+            data-no-swipe
+            className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
               <div className="flex items-center gap-3 min-w-0">
                 <AnimatedIcon
                   name="mission"
@@ -571,13 +553,8 @@ export function MissionsModal({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/40 px-3 py-1.5 min-h-[40px]">
-                  <AnimatedIcon
-                    name="orb"
-                    alt="Orb Coins"
-                    lazy
-                    className="w-5 h-5 object-contain"
-                  />
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-3 py-1.5 min-h-[42px]">
+                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-5 h-5 object-contain" />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
                     {progression.coins.toLocaleString()}
                   </span>
@@ -587,14 +564,13 @@ export function MissionsModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close daily missions"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Missions List */}
             <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-3">
               {progression.missions.map((mission) => {
                 const done = mission.progress >= mission.target;
@@ -603,16 +579,16 @@ export function MissionsModal({
                 return (
                   <div
                     key={mission.id}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-4 ${
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-4 ${
                       mission.claimed
-                        ? 'bg-[#0b1914] border-[#39e600]/30 opacity-80'
+                        ? 'bg-[#0a1712] border-[#39e600]/25 opacity-75'
                         : done
-                          ? 'bg-[#12261c] border-[#39e600]/75'
-                          : 'bg-[#081018] border-white/10'
+                          ? 'bg-[#102419] border-[#39e600]/75'
+                          : 'bg-[#070e16] border-white/10'
                     }`}
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <div className="w-12 h-12 shrink-0 rounded-xl bg-[#0d1824] border border-white/10 flex items-center justify-center p-2">
+                      <div className="w-12 h-12 shrink-0 rounded-xl bg-[#0c1621] border border-white/10 flex items-center justify-center p-2">
                         <AnimatedIcon
                           name={MISSION_ICONS[mission.id]}
                           alt=""
@@ -645,7 +621,7 @@ export function MissionsModal({
 
                     <div className="flex justify-end shrink-0">
                       {mission.claimed ? (
-                        <span className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#132d1e] border border-[#39e600]/40 text-xs font-display font-bold text-[#84ff4d]">
+                        <span className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 text-xs font-display font-bold text-[#84ff4d]">
                           <Check className="w-4 h-4" />
                           <span>Claimed</span>
                         </span>
@@ -659,13 +635,8 @@ export function MissionsModal({
                           <span>Claim +{mission.reward}</span>
                         </button>
                       ) : (
-                        <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0d1824] border border-white/10 text-xs font-mono-num font-bold text-amber-300">
-                          <AnimatedIcon
-                            name="orb"
-                            alt=""
-                            lazy
-                            className="w-4 h-4 object-contain"
-                          />
+                        <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-mono-num font-bold text-amber-300">
+                          <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                           <span>+{mission.reward}</span>
                         </div>
                       )}
@@ -703,6 +674,7 @@ export function LoadoutDrawer({
   onOpenShop,
 }: LoadoutDrawerProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const dragControls = useDragControls();
   useAccessibleModal(open, panelRef, onClose);
   const previewCatalog = HERO_CATALOG.find((h) => h.id === previewForm) ?? HERO_CATALOG[0];
   const isUnlocked = progression.unlockedHeroes.includes(previewForm);
@@ -713,12 +685,13 @@ export function LoadoutDrawer({
       {open && (
         <motion.div
           key="loadout-drawer-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={onClose}
-          className="absolute inset-0 z-30 flex items-end justify-center bg-black/55"
+          className="absolute inset-0 z-30 flex items-end justify-center bg-black/60"
         >
           <motion.div
             ref={panelRef}
@@ -729,9 +702,11 @@ export function LoadoutDrawer({
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             drag="y"
-            dragConstraints={{ top: 0, bottom: 260 }}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 280 }}
             dragElastic={{ top: 0, bottom: 0.3 }}
             onDragEnd={(_, info) => {
               if (info.offset.y > 70 || info.velocity.y > 300) {
@@ -740,199 +715,201 @@ export function LoadoutDrawer({
             }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-2xl rounded-t-3xl bg-[#0a131c] border-t border-x border-white/15 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom,1rem))] shadow-2xl touch-pan-y"
+            className="w-full max-w-2xl max-h-[85dvh] flex flex-col rounded-t-3xl bg-[#09121b] border-t border-x border-white/15 shadow-2xl overflow-hidden"
           >
-            {/* Drag Handle & Header */}
-            <div className="mx-auto w-12 h-1.5 rounded-full bg-slate-600/80 mb-3" />
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
-                <h2
-                  id="loadout-drawer-title"
-                  className="font-display text-base sm:text-lg font-bold text-white"
-                >
-                  Hero &amp; Pre-Run Loadout
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Swap alien runner or arm single-run boosters
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close loadout drawer"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Active Hero Preview Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#081018] border border-white/12 px-3.5 py-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AnimatedIcon
-                  name={HERO_ICONS[previewCatalog.id]}
-                  alt={previewCatalog.name}
-                  lazy
-                  className="w-9 h-9 shrink-0 object-contain"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="font-display text-sm sm:text-base font-bold truncate"
-                      style={{ color: previewCatalog.accent }}
-                    >
-                      {previewCatalog.name}
-                    </span>
-                    {isEquipped ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-[#39e600]/20 border border-[#39e600]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#84ff4d]">
-                        <Check className="w-2.5 h-2.5" /> Equipped
-                      </span>
-                    ) : !isUnlocked ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-slate-800 border border-white/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                        <Lock className="w-2.5 h-2.5" /> {previewCatalog.price} Orbs
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="text-[11px] text-slate-300 truncate">{previewCatalog.perk}</div>
+            {/* Dedicated Drag Handle + Header */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="px-4 pt-3 pb-2 border-b border-white/10 bg-[#070e16] cursor-grab active:cursor-grabbing shrink-0"
+            >
+              <div className="mx-auto w-12 h-1.5 rounded-full bg-slate-600/80 mb-2.5" />
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2
+                    id="loadout-drawer-title"
+                    className="font-display text-base sm:text-lg font-bold text-white"
+                  >
+                    Hero &amp; Pre-Run Loadout
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Swap alien runner · Arm single-run boosters
+                  </p>
                 </div>
-              </div>
-
-              {!isUnlocked && (
                 <button
                   type="button"
-                  disabled={progression.coins < previewCatalog.price}
-                  onClick={() => onBuyOrEquipHero(previewCatalog.id)}
-                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl font-display font-bold text-xs transition-transform active:scale-95 ${
-                    progression.coins >= previewCatalog.price
-                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                      : 'bg-slate-800 text-slate-400 border border-white/10 cursor-not-allowed'
-                  }`}
+                  onClick={onClose}
+                  aria-label="Close loadout drawer"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer"
                 >
-                  <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
-                  <span>
-                    {progression.coins >= previewCatalog.price
-                      ? `Unlock ${previewCatalog.price}`
-                      : `Need ${previewCatalog.price - progression.coins} More`}
-                  </span>
+                  <X className="w-5 h-5" />
                 </button>
-              )}
+              </div>
             </div>
 
-            {/* Compact Hero Stats Mini-Bars */}
-            <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-[#081018]/90 border border-white/10 px-3 py-2">
-              {(
-                [
-                  { label: 'Speed', val: previewCatalog.stats.speed },
-                  { label: 'Magnet', val: previewCatalog.stats.magnet },
-                  { label: 'Shield', val: previewCatalog.stats.shield },
-                  { label: 'Special', val: previewCatalog.stats.special },
-                ] as const
-              ).map((stat) => (
-                <div key={stat.label} className="min-w-0">
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-300 mb-1">
-                    <span className="truncate">{stat.label}</span>
-                    <span className="font-mono-num text-slate-400">{stat.val}/5</span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-0.5">
-                    {[1, 2, 3, 4, 5].map((seg) => (
-                      <div
-                        key={seg}
-                        className="h-1.5 rounded-full"
-                        style={{
-                          backgroundColor:
-                            seg <= stat.val ? previewCatalog.accent : 'rgba(148,163,184,0.2)',
-                        }}
-                      />
-                    ))}
+            {/* Scrollable Body (Safe on short/landscape screens) */}
+            <div className="flex-1 overflow-y-auto touch-pan-y px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom,1rem))] space-y-3">
+              {/* Active Hero Preview Info */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AnimatedIcon
+                    name={HERO_ICONS[previewCatalog.id]}
+                    alt={previewCatalog.name}
+                    lazy
+                    className="w-9 h-9 shrink-0 object-contain"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className="font-display text-sm sm:text-base font-bold truncate"
+                        style={{ color: previewCatalog.accent }}
+                      >
+                        {previewCatalog.name}
+                      </span>
+                      <span className="text-[11px] font-display font-bold uppercase tracking-wider">
+                        {isEquipped ? (
+                          <span className="text-[#84ff4d]">· Equipped</span>
+                        ) : !isUnlocked ? (
+                          <span className="text-amber-300">· {previewCatalog.price} Orbs</span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-300 truncate">{previewCatalog.perk}</div>
                   </div>
                 </div>
-              ))}
-            </div>
 
-            {/* 5-Hero Selector Strip */}
-            <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1">
-              {HERO_CATALOG.map((hero) => {
-                const unlocked = progression.unlockedHeroes.includes(hero.id);
-                const equipped = progression.equippedHero === hero.id;
-                const active = previewForm === hero.id;
-                return (
+                {!isUnlocked && (
                   <button
-                    key={hero.id}
                     type="button"
-                    onClick={() => onPreviewOrSelectHero(hero.id)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 min-h-[48px] rounded-xl border text-xs font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
-                      equipped
-                        ? 'bg-[#102619] text-white border-[#39e600]/80'
-                        : active
-                          ? 'bg-[#102030] text-white border-sky-400/75'
-                          : unlocked
-                            ? 'bg-[#081018] hover:bg-[#132230] text-slate-200 border-white/14'
-                            : 'bg-[#081018] hover:bg-[#111c28] text-slate-400 border-white/10'
+                    disabled={progression.coins < previewCatalog.price}
+                    onClick={() => onBuyOrEquipHero(previewCatalog.id)}
+                    className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl font-display font-bold text-xs transition-transform active:scale-95 ${
+                      progression.coins >= previewCatalog.price
+                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
+                        : 'bg-slate-800 text-slate-400 border border-white/10 cursor-not-allowed'
                     }`}
                   >
-                    <AnimatedIcon
-                      name={HERO_ICONS[hero.id]}
-                      alt={hero.name}
-                      lazy
-                      className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
-                    />
-                    <div className="text-left leading-tight">
-                      <div className="text-xs font-bold">{hero.shortName}</div>
-                      <div
-                        className={`text-[10px] font-mono-num ${
-                          equipped ? 'text-[#84ff4d]' : unlocked ? 'text-slate-400' : 'text-amber-300'
-                        }`}
-                      >
-                        {equipped ? 'Equipped' : unlocked ? 'Ready' : `${hero.price} Orbs`}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Pre-Run Booster Gear Toggles */}
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {(['headstart', 'startShield'] as const).map((kind) => {
-                const meta = BOOSTER_CATALOG[kind];
-                const owned = progression.boosters[kind];
-                const armed = progression.armedBoosters[kind];
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() =>
-                      owned > 0 ? onToggleArmBooster(kind) : onOpenShop('boosters')
-                    }
-                    className={`flex items-center justify-between gap-2 min-h-[46px] px-3 py-2 rounded-xl border text-xs transition-all active:scale-[0.99] cursor-pointer ${
-                      armed
-                        ? 'bg-[#132b1d] border-[#39e600]/80 text-white'
-                        : 'bg-[#081018] hover:bg-[#12202e] border-white/12 text-slate-300'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 min-w-0">
-                      <AnimatedIcon
-                        name={BOOSTER_ICONS[kind]}
-                        alt={meta.name}
-                        lazy
-                        className="w-5 h-5 object-contain shrink-0"
-                      />
-                      <span className="font-semibold truncate">{meta.name}</span>
+                    <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
+                    <span>
+                      {progression.coins >= previewCatalog.price
+                        ? `Unlock ${previewCatalog.price}`
+                        : `Need ${previewCatalog.price - progression.coins} More`}
                     </span>
-                    <span
-                      className={`font-mono-num text-[11px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                        armed
-                          ? 'bg-[#39e600] text-[#07110a]'
-                          : owned > 0
-                            ? 'bg-slate-800 text-slate-200'
-                            : 'bg-amber-400/15 text-amber-300'
+                  </button>
+                )}
+              </div>
+
+              {/* Hero Stats Mini-Bars */}
+              <div className="grid grid-cols-4 gap-2.5 px-1">
+                {(
+                  [
+                    { label: 'Speed', val: previewCatalog.stats.speed },
+                    { label: 'Magnet', val: previewCatalog.stats.magnet },
+                    { label: 'Shield', val: previewCatalog.stats.shield },
+                    { label: 'Special', val: previewCatalog.stats.special },
+                  ] as const
+                ).map((stat) => (
+                  <div key={stat.label} className="min-w-0">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-300 mb-1">
+                      <span className="truncate">{stat.label}</span>
+                      <span className="font-mono-num text-slate-400">{stat.val}/5</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-0.5">
+                      {[1, 2, 3, 4, 5].map((seg) => (
+                        <div
+                          key={seg}
+                          className="h-1.5 rounded-full"
+                          style={{
+                            backgroundColor:
+                              seg <= stat.val ? previewCatalog.accent : 'rgba(148,163,184,0.2)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 5-Hero Selector Strip */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {HERO_CATALOG.map((hero) => {
+                  const unlocked = progression.unlockedHeroes.includes(hero.id);
+                  const equipped = progression.equippedHero === hero.id;
+                  const active = previewForm === hero.id;
+                  return (
+                    <button
+                      key={hero.id}
+                      type="button"
+                      onClick={() => onPreviewOrSelectHero(hero.id)}
+                      className={`inline-flex items-center gap-2 px-3 py-2 min-h-[48px] rounded-xl border text-xs font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
+                        equipped
+                          ? 'bg-[#102619] text-white border-[#39e600]/80'
+                          : active
+                            ? 'bg-[#102030] text-white border-sky-400/75'
+                            : unlocked
+                              ? 'bg-[#070e16] hover:bg-[#12202e] text-slate-200 border-white/14'
+                              : 'bg-[#070e16] hover:bg-[#111c28] text-slate-400 border-white/10'
                       }`}
                     >
-                      {armed ? 'ARMED' : owned > 0 ? `x${owned}` : `Buy ${meta.price}`}
-                    </span>
-                  </button>
-                );
-              })}
+                      <AnimatedIcon
+                        name={HERO_ICONS[hero.id]}
+                        alt={hero.name}
+                        lazy
+                        className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
+                      />
+                      <div className="text-left leading-tight">
+                        <div className="text-xs font-bold">{hero.shortName}</div>
+                        <div
+                          className={`text-[10px] font-mono-num ${
+                            equipped ? 'text-[#84ff4d]' : unlocked ? 'text-slate-400' : 'text-amber-300'
+                          }`}
+                        >
+                          {equipped ? 'Active' : unlocked ? 'Ready' : `${hero.price} Orbs`}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Pre-Run Booster Gear Toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(['headstart', 'startShield'] as const).map((kind) => {
+                  const meta = BOOSTER_CATALOG[kind];
+                  const owned = progression.boosters[kind];
+                  const armed = progression.armedBoosters[kind];
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() =>
+                        owned > 0 ? onToggleArmBooster(kind) : onOpenShop('boosters')
+                      }
+                      className={`flex items-center justify-between gap-2 min-h-[46px] px-3 py-2 rounded-xl border text-xs transition-all active:scale-[0.99] cursor-pointer ${
+                        armed
+                          ? 'bg-[#122a1c] border-[#39e600]/80 text-white'
+                          : 'bg-[#070e16] hover:bg-[#12202e] border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <AnimatedIcon
+                          name={BOOSTER_ICONS[kind]}
+                          alt={meta.name}
+                          lazy
+                          className="w-5 h-5 object-contain shrink-0"
+                        />
+                        <span className="font-semibold truncate">{meta.name}</span>
+                      </span>
+                      <span
+                        className={`font-mono-num text-[11px] font-bold shrink-0 ${
+                          armed ? 'text-[#84ff4d]' : owned > 0 ? 'text-slate-300' : 'text-amber-300'
+                        }`}
+                      >
+                        {armed ? 'ARMED ✓' : owned > 0 ? `x${owned}` : `Buy ${meta.price}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </motion.div>
         </motion.div>
@@ -966,12 +943,13 @@ export function SettingsModal({
       {open && (
         <motion.div
           key="settings-modal-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={onClose}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
         >
           <motion.div
             ref={panelRef}
@@ -979,31 +957,31 @@ export function SettingsModal({
             aria-modal="true"
             aria-labelledby="settings-modal-title"
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#081018]">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#070e16]">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#132230] border border-white/12 flex items-center justify-center text-[#84ff4d]">
+                <div className="w-9 h-9 rounded-xl bg-[#111e2b] border border-white/12 flex items-center justify-center text-[#84ff4d]">
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
                   <h2 id="settings-modal-title" className="font-display text-lg font-bold text-white">
                     Station Settings
                   </h2>
-                  <p className="text-xs text-slate-400">Audio, graphics, reachability &amp; colors</p>
+                  <p className="text-xs text-slate-400">Audio · Graphics · Reachability</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close settings"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1011,9 +989,9 @@ export function SettingsModal({
 
             <div className="p-5 space-y-5">
               {/* Music & SFX Sliders */}
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <label className="block">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-2">
                     <span className="inline-flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4 text-[#84ff4d]" />
                       <span>Music Volume</span>
@@ -1022,23 +1000,25 @@ export function SettingsModal({
                       {Math.round(settings.musicVolume * 100)}%
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(settings.musicVolume * 100)}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        ...settings,
-                        musicVolume: Number(e.target.value) / 100,
-                      })
-                    }
-                    className="w-full h-10 accent-[#39e600] cursor-pointer"
-                  />
+                  <div className="py-1.5">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(settings.musicVolume * 100)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          musicVolume: Number(e.target.value) / 100,
+                        })
+                      }
+                      className="omni-slider"
+                    />
+                  </div>
                 </label>
 
                 <label className="block">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-2">
                     <span className="inline-flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4 text-sky-400" />
                       <span>SFX Volume</span>
@@ -1047,19 +1027,21 @@ export function SettingsModal({
                       {Math.round(settings.sfxVolume * 100)}%
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(settings.sfxVolume * 100)}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        ...settings,
-                        sfxVolume: Number(e.target.value) / 100,
-                      })
-                    }
-                    className="w-full h-10 accent-[#38bdf8] cursor-pointer"
-                  />
+                  <div className="py-1.5">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(settings.sfxVolume * 100)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          sfxVolume: Number(e.target.value) / 100,
+                        })
+                      }
+                      className="omni-slider omni-slider-sky"
+                    />
+                  </div>
                 </label>
               </div>
 
@@ -1071,7 +1053,7 @@ export function SettingsModal({
                     [
                       { id: 'auto', label: 'Auto', hint: 'Adapts <45 FPS' },
                       { id: 'high', label: 'High', hint: 'Shadows + Sharp DPR' },
-                      { id: 'low', label: 'Low', hint: 'No Shadows · 1x DPR' },
+                      { id: 'low', label: 'Low', hint: 'Fast · 1x DPR' },
                     ] as { id: GraphicsQuality; label: string; hint: string }[]
                   ).map((opt) => {
                     const active = settings.quality === opt.id;
@@ -1083,7 +1065,7 @@ export function SettingsModal({
                         className={`min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#122a1c] border-[#39e600]/80 text-white'
-                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                            : 'bg-[#070e16] hover:bg-[#12202e] border-white/12 text-slate-300'
                         }`}
                       >
                         <div className="font-display text-sm font-bold">{opt.label}</div>
@@ -1093,14 +1075,14 @@ export function SettingsModal({
                   })}
                 </div>
                 {showReloadNote && (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#081018] border border-amber-400/40 px-3 py-2 text-[11px] text-amber-200">
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#070e16] border border-amber-400/40 px-3 py-2 text-[11px] text-amber-200">
                     <span>
                       Shadows, DPR &amp; particles updated live. Reload to toggle antialiasing.
                     </span>
                     <button
                       type="button"
                       onClick={() => window.location.reload()}
-                      className="shrink-0 min-h-[34px] px-2.5 rounded-lg bg-amber-400 text-slate-950 font-display font-bold cursor-pointer"
+                      className="shrink-0 min-h-[36px] px-2.5 rounded-lg bg-amber-400 text-slate-950 font-display font-bold cursor-pointer"
                     >
                       Reload
                     </button>
@@ -1128,7 +1110,7 @@ export function SettingsModal({
                         className={`min-h-[46px] px-2.5 py-2 rounded-xl border text-xs font-display font-bold text-center transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#122a1c] border-[#39e600]/80 text-[#84ff4d]'
-                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                            : 'bg-[#070e16] hover:bg-[#12202e] border-white/12 text-slate-300'
                         }`}
                       >
                         {opt.label}
@@ -1147,7 +1129,7 @@ export function SettingsModal({
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'off', label: 'Split (Default)' },
+                      { id: 'off', label: 'Split' },
                       { id: 'left', label: 'Left Thumb' },
                       { id: 'right', label: 'Right Thumb' },
                     ] as { id: OneHandMode; label: string }[]
@@ -1161,7 +1143,7 @@ export function SettingsModal({
                         className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs font-display font-bold text-center transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#122a1c] border-[#39e600]/80 text-[#84ff4d]'
-                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                            : 'bg-[#070e16] hover:bg-[#12202e] border-white/12 text-slate-300'
                         }`}
                       >
                         {opt.label}
@@ -1172,7 +1154,7 @@ export function SettingsModal({
               </div>
 
               {/* Colorblind-Friendly Palette */}
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#081018] border border-white/12 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Eye className="w-4 h-4 text-sky-400 shrink-0" />
                   <div className="min-w-0">
@@ -1195,7 +1177,7 @@ export function SettingsModal({
                   className={`min-w-[60px] min-h-[44px] px-3 rounded-xl border font-display text-xs font-bold transition-colors cursor-pointer shrink-0 ${
                     settings.colorblindMode
                       ? 'bg-sky-500 border-sky-300 text-slate-950'
-                      : 'bg-[#132230] border-white/15 text-slate-300'
+                      : 'bg-[#111e2b] border-white/15 text-slate-300'
                   }`}
                 >
                   {settings.colorblindMode ? 'ON' : 'OFF'}
@@ -1234,11 +1216,12 @@ export function AchievementsModal({
       {open && (
         <motion.div
           key="achievements-modal-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
           onClick={onClose}
         >
           <motion.div
@@ -1247,17 +1230,17 @@ export function AchievementsModal({
             aria-modal="true"
             aria-labelledby="achievements-modal-title"
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#132230] border border-amber-400/40 flex items-center justify-center text-amber-300">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
                   <Award className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -1265,7 +1248,7 @@ export function AchievementsModal({
                     id="achievements-modal-title"
                     className="font-display text-lg sm:text-xl font-bold text-white truncate"
                   >
-                    Station Achievements
+                    Station Badges
                   </h2>
                   <p className="text-xs text-slate-400 truncate">
                     {completedCount}/{items.length} unlocked · Permanent career rewards
@@ -1277,7 +1260,7 @@ export function AchievementsModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close achievements"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1289,12 +1272,12 @@ export function AchievementsModal({
                 return (
                   <div
                     key={ach.id}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 ${
                       ach.claimed
-                        ? 'bg-[#0b1914] border-[#39e600]/30 opacity-80'
+                        ? 'bg-[#0a1712] border-[#39e600]/25 opacity-75'
                         : ach.completed
-                          ? 'bg-[#12261c] border-[#39e600]/75'
-                          : 'bg-[#081018] border-white/10'
+                          ? 'bg-[#102419] border-[#39e600]/75'
+                          : 'bg-[#070e16] border-white/10'
                     }`}
                   >
                     <div className="flex-1 min-w-0">
@@ -1320,7 +1303,7 @@ export function AchievementsModal({
 
                     <div className="flex justify-end shrink-0">
                       {ach.claimed ? (
-                        <span className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#132d1e] border border-[#39e600]/40 text-xs font-display font-bold text-[#84ff4d]">
+                        <span className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-display font-bold text-[#84ff4d]">
                           <Check className="w-4 h-4" />
                           <span>Claimed</span>
                         </span>
@@ -1334,7 +1317,7 @@ export function AchievementsModal({
                           <span>Claim +{ach.reward}</span>
                         </button>
                       ) : (
-                        <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-[#0d1824] border border-white/10 text-xs font-mono-num font-bold text-amber-300">
+                        <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-mono-num font-bold text-amber-300">
                           <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                           <span>+{ach.reward}</span>
                         </div>
@@ -1367,11 +1350,12 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
       {open && (
         <motion.div
           key="bestruns-modal-backdrop"
+          data-no-swipe
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
           onClick={onClose}
         >
           <motion.div
@@ -1380,17 +1364,17 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
             aria-modal="true"
             aria-labelledby="bestruns-modal-title"
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#132230] border border-amber-400/40 flex items-center justify-center text-amber-300">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -1410,7 +1394,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                 type="button"
                 onClick={onClose}
                 aria-label="Close best runs"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1418,7 +1402,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
 
             <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-2.5">
               {progression.bestRuns.length === 0 ? (
-                <div className="rounded-2xl bg-[#081018] border border-white/10 p-6 text-center text-sm text-slate-400">
+                <div className="rounded-xl bg-[#070e16] border border-white/10 p-6 text-center text-sm text-slate-400">
                   Board the Express and complete a run to set your first record!
                 </div>
               ) : (
@@ -1427,10 +1411,10 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                   return (
                     <div
                       key={run.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
                         index === 0
-                          ? 'bg-[#172318] border-amber-400/60'
-                          : 'bg-[#081018] border-white/10'
+                          ? 'bg-[#142217] border-amber-400/60'
+                          : 'bg-[#070e16] border-white/10'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1438,7 +1422,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                           className={`w-8 h-8 rounded-lg flex items-center justify-center font-display text-sm font-bold shrink-0 ${
                             index === 0
                               ? 'bg-amber-400 text-slate-950'
-                              : 'bg-[#132230] text-slate-200'
+                              : 'bg-[#111e2b] text-slate-200'
                           }`}
                         >
                           #{index + 1}
@@ -1464,7 +1448,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                         </div>
                       </div>
 
-                      <div className="inline-flex items-center gap-1 rounded-lg bg-[#0e1c24] border border-white/10 px-2.5 py-1 text-xs font-mono-num font-bold text-[#84ff4d] shrink-0">
+                      <div className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#84ff4d] shrink-0">
                         <AnimatedIcon name="orb" alt="" lazy className="w-3.5 h-3.5 object-contain" />
                         <span>+{run.coins}</span>
                       </div>
