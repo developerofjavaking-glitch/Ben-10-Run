@@ -97,6 +97,8 @@ const INITIAL_HUD: HudSnapshot = {
   multiplierDuration: 9,
   shieldTimer: 0,
   shieldDuration: 14,
+  turboTimer: 0,
+  turboDuration: 2.2,
   scoreMultiplier: 1,
   comboCount: 0,
   comboMultiplier: 1,
@@ -162,32 +164,43 @@ const FORM_LABELS: Record<
 };
 
 const POWERUP_META: Record<
-  PowerUpKind,
-  { label: string; desc: string; icon: AnimatedIconName; accent: string }
+  PowerUpKind | 'turbo',
+  { label: string; shortLabel: string; desc: string; icon: AnimatedIconName; accent: string }
 > = {
   jetpack: {
     label: 'Jetpack',
-    desc: 'Sky Flight + Orbs',
+    shortLabel: 'Jetpack',
+    desc: 'Sky Flight',
     icon: 'jetpack',
     accent: '#4ade80',
   },
   magnet: {
     label: 'Orb Magnet',
-    desc: 'Pulls All Lanes',
+    shortLabel: 'Magnet',
+    desc: 'Pulls Orbs',
     icon: 'magnet',
     accent: '#38bdf8',
   },
   multiplier: {
     label: '2X Boost',
+    shortLabel: '2X Score',
     desc: 'Double Score',
     icon: 'multiplier',
     accent: '#facc15',
   },
   shield: {
     label: 'Omni-Shield',
-    desc: 'Blocks 1 Crash',
+    shortLabel: 'Shield',
+    desc: 'Crash Guard',
     icon: 'shield',
     accent: '#2dd4bf',
+  },
+  turbo: {
+    label: 'Turbo Boost',
+    shortLabel: 'Turbo',
+    desc: 'High Speed',
+    icon: 'speed',
+    accent: '#39e600',
   },
 };
 
@@ -757,7 +770,7 @@ export default function App() {
   const completedMissionsCount = progression.missions.filter((m) => m.progress >= m.target).length;
 
   const activePowerUps: {
-    kind: PowerUpKind;
+    kind: PowerUpKind | 'turbo';
     timer: number;
     duration: number;
   }[] = [];
@@ -777,6 +790,74 @@ export default function App() {
   if (hud.shieldTimer > 0) {
     activePowerUps.push({ kind: 'shield', timer: hud.shieldTimer, duration: hud.shieldDuration });
   }
+  if (hud.turboTimer > 0) {
+    activePowerUps.push({ kind: 'turbo', timer: hud.turboTimer, duration: hud.turboDuration });
+  }
+
+  const renderHudNotifications = (compactId: string) => {
+    if (!hud.recentPickup && !hud.hudNotice) return null;
+    return (
+      <div className="pointer-events-none flex flex-wrap items-center justify-center gap-1.5 max-w-full">
+        <AnimatePresence mode="wait">
+          {hud.recentPickup && (
+            <motion.div
+              key={`${compactId}-pickup-${hud.recentPickup.id}`}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none inline-flex items-center gap-2 bg-[#081018]/94 border rounded-xl px-3 py-1.5 shadow-lg max-w-full"
+              style={{ borderColor: `${POWERUP_META[hud.recentPickup.kind].accent}70` }}
+            >
+              <AnimatedIcon
+                name={POWERUP_META[hud.recentPickup.kind].icon}
+                alt={POWERUP_META[hud.recentPickup.kind].label}
+                lazy
+                className="w-5 h-5 shrink-0 object-contain"
+              />
+              <div className="flex items-center gap-1.5 text-xs leading-none whitespace-nowrap min-w-0">
+                <span
+                  className="font-display font-bold truncate"
+                  style={{ color: POWERUP_META[hud.recentPickup.kind].accent }}
+                >
+                  {POWERUP_META[hud.recentPickup.kind].label}
+                </span>
+                <span aria-hidden="true" className="text-slate-500">
+                  ·
+                </span>
+                <span className="text-[11px] font-medium text-slate-200 truncate">
+                  {hud.recentPickup.extended
+                    ? 'Timer Refreshed'
+                    : POWERUP_META[hud.recentPickup.kind].desc}
+                </span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence mode="wait">
+          {hud.hudNotice && (
+            <motion.div
+              key={`${compactId}-notice-${hud.hudNotice.id}`}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none inline-flex items-center bg-[#081018]/94 border rounded-xl px-3 py-1.5 shadow-lg max-w-full"
+              style={{ borderColor: `${hud.hudNotice.accent}70` }}
+            >
+              <span
+                className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase whitespace-nowrap truncate"
+                style={{ color: hud.hudNotice.accent }}
+              >
+                {hud.hudNotice.text}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1185,11 +1266,11 @@ export default function App() {
       {/* ACTIVE GAMEPLAY HUD + TOUCHABLE ON-SCREEN ARROWS */}
       {(hud.phase === 'playing' || hud.phase === 'paused') && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-4 md:p-6">
-          {/* Top Perimeter Row + Non-Overlapping Power-Up Stack & Centered Notices */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-2 sm:gap-4">
+          {/* Top Perimeter Row + Compact Horizontal Power-Up Bar & Non-Blocking Notices */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-start justify-between gap-2 sm:gap-3">
               {/* Top-Left Score, Hero Icon, Distance, Speed & Zone */}
-              <div className="flex items-center gap-2.5 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 min-w-0 shrink-0">
                 <AnimatedIcon
                   name={formMeta.icon}
                   alt={formMeta.name}
@@ -1233,6 +1314,11 @@ export default function App() {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Desktop/Tablet Top-Center Power-Up & Event Toast (0px Extra Vertical Height) */}
+              <div className="hidden md:flex flex-1 justify-center items-start min-w-0 px-2 pt-0.5">
+                {renderHudNotifications('desk')}
               </div>
 
               {/* Top-Right Orbs & Coins Counter + Utility Controls */}
@@ -1289,281 +1375,238 @@ export default function App() {
               </div>
             </div>
 
-            {/* Active Power-Ups (Left) & Near-Miss Callout (Right) */}
-            <div className="flex items-start justify-between gap-2 min-h-[2px]">
-              {activePowerUps.length > 0 ? (
-                <div className="flex flex-col gap-1.5 w-[165px] sm:w-[205px]">
-                  <AnimatePresence>
-                    {activePowerUps.map(({ kind, timer, duration }) => {
-                      const meta = POWERUP_META[kind];
-                      const pct = Math.max(0, Math.min(100, (timer / duration) * 100));
-                      return (
-                        <motion.div
-                          key={kind}
-                          initial={{ opacity: 0, x: -12 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -12 }}
-                          transition={{ duration: 0.18 }}
-                          className="flex items-center gap-2 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 py-1.5"
-                        >
-                          <AnimatedIcon
-                            name={meta.icon}
-                            alt={meta.label}
-                            lazy
-                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 object-contain"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between text-[11px] font-bold">
-                              <span className="truncate" style={{ color: meta.accent }}>
-                                {meta.label}
+            {/* Compact Horizontal Active Power-Ups Row (Left) + Near-Miss Callout (Right) */}
+            {(activePowerUps.length > 0 || hud.closeCall) && (
+              <div className="flex items-start justify-between gap-2">
+                {activePowerUps.length > 0 ? (
+                  <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
+                    <AnimatePresence>
+                      {activePowerUps.map(({ kind, timer, duration }) => {
+                        const meta = POWERUP_META[kind];
+                        const pct = Math.max(0, Math.min(100, (timer / duration) * 100));
+                        return (
+                          <motion.div
+                            key={kind}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            transition={{ duration: 0.14 }}
+                            className="flex flex-col bg-[#081018]/92 border rounded-lg px-2 py-1 min-w-[60px] sm:min-w-[84px]"
+                            style={{ borderColor: `${meta.accent}45` }}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <AnimatedIcon
+                                name={meta.icon}
+                                alt={meta.label}
+                                lazy
+                                className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 object-contain"
+                              />
+                              <span
+                                className="hidden sm:inline text-[10px] font-display font-bold truncate"
+                                style={{ color: meta.accent }}
+                              >
+                                {meta.shortLabel}
                               </span>
-                              <span className="text-slate-200 font-mono-num ml-1.5">
+                              <span className="text-[11px] font-bold text-slate-100 font-mono-num">
                                 {timer.toFixed(1)}s
                               </span>
                             </div>
-                            <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                            <div className="mt-1 h-[3px] w-full rounded-full bg-slate-800 overflow-hidden">
                               <div
                                 className="h-full rounded-full transition-[width] duration-75"
                                 style={{ width: `${pct}%`, backgroundColor: meta.accent }}
                               />
                             </div>
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </AnimatePresence>
-                </div>
-              ) : (
-                <div />
-              )}
-
-              <div className="flex justify-end shrink-0">
-                <AnimatePresence>
-                  {hud.closeCall && (
-                    <motion.div
-                      key={`close-${hud.closeCall.id}`}
-                      initial={{ opacity: 0, y: 8, scale: 0.85 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.9 }}
-                      transition={{ duration: 0.18 }}
-                      className="rounded-lg bg-[#081018]/95 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
-                    >
-                      <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
-                        CLOSE! +50
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-
-            {/* Dedicated Centered Event Toast + Lane Warning Stack (Never overlaps Left/Right HUD) */}
-            <div className="flex flex-col items-center gap-2">
-              <AnimatePresence>
-                {hud.hudNotice ? (
-                  <motion.div
-                    key={`notice-${hud.hudNotice.id}`}
-                    initial={{ opacity: 0, y: -10, scale: 0.92 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.94 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="inline-flex items-center gap-2 bg-[#081018]/96 border border-white/20 rounded-xl px-4 py-2 shadow-xl max-w-[90vw] text-center"
-                  >
-                    <span
-                      className="font-display text-xs sm:text-base font-bold tracking-wider uppercase animate-letter-bounce"
-                      style={{ color: hud.hudNotice.accent }}
-                    >
-                      {hud.hudNotice.text}
-                    </span>
-                  </motion.div>
-                ) : (
-                  hud.recentPickup && (
-                    <motion.div
-                      key={hud.recentPickup.id}
-                      initial={{ opacity: 0, y: -10, scale: 0.92 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.94 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      className="inline-flex items-center gap-2.5 bg-[#081018]/96 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
-                    >
-                      <AnimatedIcon
-                        name={POWERUP_META[hud.recentPickup.kind].icon}
-                        alt={POWERUP_META[hud.recentPickup.kind].label}
-                        lazy
-                        className="w-8 h-8 shrink-0 object-contain"
-                      />
-                      <div className="leading-tight">
-                        <div
-                          className="font-display text-xs sm:text-sm font-bold animate-letter-bounce"
-                          style={{ color: POWERUP_META[hud.recentPickup.kind].accent }}
-                        >
-                          {POWERUP_META[hud.recentPickup.kind].label} Activated!
-                        </div>
-                        <div className="text-[10px] sm:text-[11px] text-slate-300">
-                          {POWERUP_META[hud.recentPickup.kind].desc}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )
-                )}
-              </AnimatePresence>
-
-              {/* Oncoming Moving Train / Sentry Boss Lane Warning Strip */}
-              <AnimatePresence>
-                {(hud.trainWarningLane !== null || hud.bossActive) && (
-                  <motion.div
-                    key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.16 }}
-                    role="status"
-                    aria-live="assertive"
-                    className={`w-full max-w-xs rounded-xl px-3 py-2 shadow-xl border ${
-                      settings.colorblindMode
-                        ? 'bg-[#1a1106]/96 border-orange-400/85'
-                        : 'bg-[#1a0b0e]/95 border-red-500/75'
-                    }`}
-                  >
-                    <div
-                      className={`text-center font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
-                        settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
-                      }`}
-                    >
-                      {hud.bossActive
-                        ? hud.bossFiring
-                          ? 'Sentry Laser Firing!'
-                          : 'Sentry Boss Lock — Pick Safe Lane'
-                        : 'Express Train Incoming!'}
-                    </div>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
-                      {([0, 1, 2] as const).map((laneIdx) => {
-                        const danger = hud.bossActive
-                          ? hud.bossWarningLanes[laneIdx]
-                          : hud.trainWarningLane === laneIdx;
-                        const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
-                        return (
-                          <div
-                            key={laneIdx}
-                            className={`rounded-md py-1 border ${
-                              settings.colorblindMode
-                                ? danger
-                                  ? 'bg-orange-500/35 border-orange-400 text-orange-100'
-                                  : 'bg-sky-500/25 border-sky-400 text-sky-100'
-                                : danger
-                                  ? 'bg-red-500/35 border-red-400 text-red-100'
-                                  : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                            }`}
-                          >
-                            {danger
-                              ? `▲ ${label}`
-                              : settings.colorblindMode
-                                ? `● SAFE`
-                                : `✓ SAFE`}
-                          </div>
+                          </motion.div>
                         );
                       })}
-                    </div>
-                  </motion.div>
+                    </AnimatePresence>
+                  </div>
+                ) : (
+                  <div />
                 )}
-              </AnimatePresence>
-            </div>
-          </div>
 
-          {/* Bottom Perimeter Zone: Alien Form Timer, Omnitrix Surge Bar & Arrow Controls */}
-          <div className="flex flex-col gap-2.5 pb-[env(safe-area-inset-bottom,4px)]">
-            {/* Alien Form Meter */}
+                <div className="flex justify-end shrink-0">
+                  <AnimatePresence>
+                    {hud.closeCall && (
+                      <motion.div
+                        key={`close-${hud.closeCall.id}`}
+                        initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.92 }}
+                        transition={{ duration: 0.15 }}
+                        className="rounded-lg bg-[#081018]/95 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
+                      >
+                        <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
+                          CLOSE! +50
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            )}
+
+            {/* Critical Express Train / Sentry Boss Warning (Placed BEFORE mobile toast so pickups never make hazard warnings jump) */}
             <AnimatePresence>
-              {hud.form !== 'ben' && (
+              {(hud.trainWarningLane !== null || hud.bossActive) && (
                 <motion.div
-                  key={`form-${hud.form}-${hud.formPermanent ? 'perm' : 'core'}`}
-                  initial={{ opacity: 0, y: 12, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.94 }}
-                  transition={{ duration: 0.22 }}
-                  className="mx-auto w-full max-w-[265px] sm:max-w-xs bg-[#081018]/94 border border-white/16 rounded-xl px-3.5 py-2"
+                  key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.15 }}
+                  role="status"
+                  aria-live="assertive"
+                  className={`mx-auto w-full max-w-[290px] sm:max-w-xs rounded-xl px-2.5 py-1.5 shadow-xl border ${
+                    settings.colorblindMode
+                      ? 'bg-[#1a1106]/95 border-orange-400/85'
+                      : 'bg-[#1a0b0e]/95 border-red-500/75'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5" style={{ color: formMeta.accent }}>
-                      <AnimatedIcon
-                        name="omnitrix"
-                        alt="Omnitrix Active"
-                        lazy
-                        className="w-4 h-4 object-contain"
-                      />
-                      <span className="font-display tracking-wide">{formMeta.name}</span>
-                    </span>
-                    <span className="text-slate-200 font-mono-num">
-                      {hud.formPermanent ? 'Equipped' : `${hud.formTimer.toFixed(1)}s`}
-                    </span>
+                  <div
+                    className={`text-center font-display text-[10px] sm:text-xs font-bold uppercase tracking-wider ${
+                      settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
+                    }`}
+                  >
+                    {hud.bossActive
+                      ? hud.bossFiring
+                        ? 'Sentry Laser Firing!'
+                        : 'Sentry Boss Lock — Pick Safe Lane'
+                      : 'Express Train Incoming!'}
                   </div>
-                  <div className="mt-1.5 h-2 w-full rounded-full bg-slate-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-[width] duration-75"
-                      style={{
-                        width: `${formProgressPct}%`,
-                        backgroundColor: formMeta.accent,
-                      }}
-                    />
+                  <div className="mt-1 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
+                    {([0, 1, 2] as const).map((laneIdx) => {
+                      const danger = hud.bossActive
+                        ? hud.bossWarningLanes[laneIdx]
+                        : hud.trainWarningLane === laneIdx;
+                      const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
+                      return (
+                        <div
+                          key={laneIdx}
+                          className={`rounded-md py-0.5 border ${
+                            settings.colorblindMode
+                              ? danger
+                                ? 'bg-orange-500/35 border-orange-400 text-orange-100'
+                                : 'bg-sky-500/25 border-sky-400 text-sky-100'
+                              : danger
+                                ? 'bg-red-500/35 border-red-400 text-red-100'
+                                : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                          }`}
+                        >
+                          {danger
+                            ? `▲ ${label}`
+                            : settings.colorblindMode
+                              ? `● SAFE`
+                              : `✓ SAFE`}
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="mt-1 text-[10px] sm:text-[11px] text-slate-300">{formMeta.perk}</div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Omnitrix Surge Overdrive Gauge / Trigger */}
-            {hud.surgeActive ? (
-              <div className="mx-auto w-full max-w-[235px] rounded-xl bg-[#182811]/95 border border-amber-300/75 px-3 py-1.5 shadow-lg">
-                <div className="flex items-center justify-between text-[11px] font-display font-bold text-amber-300">
-                  <span className="inline-flex items-center gap-1">
-                    <Zap className="w-3.5 h-3.5 fill-current" />
-                    <span>OMNITRIX SURGE 2X</span>
-                  </span>
-                  <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
+            {/* Mobile Top-Perimeter Power-Up & Event Toast (Stays cleanly in upper tunnel ceiling above track horizon) */}
+            <div className="flex md:hidden justify-center">
+              {renderHudNotifications('mob')}
+            </div>
+          </div>
+
+          {/* Bottom Perimeter Zone: Alien Form + Omnitrix Surge Side-by-Side & Arrow Controls */}
+          <div className="flex flex-col gap-2 pb-[env(safe-area-inset-bottom,4px)]">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <AnimatePresence>
+                {hud.form !== 'ben' && (
+                  <motion.div
+                    key={`form-${hud.form}-${hud.formPermanent ? 'perm' : 'core'}`}
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                    transition={{ duration: 0.18 }}
+                    className="w-[185px] sm:w-[225px] bg-[#081018]/92 border border-white/16 rounded-xl px-2.5 py-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: formMeta.accent }}>
+                        <AnimatedIcon
+                          name="omnitrix"
+                          alt="Omnitrix Active"
+                          lazy
+                          className="w-3.5 h-3.5 shrink-0 object-contain"
+                        />
+                        <span className="font-display tracking-wide truncate">{formMeta.shortName}</span>
+                      </span>
+                      <span className="text-slate-200 font-mono-num shrink-0">
+                        {hud.formPermanent ? 'Equipped' : `${hud.formTimer.toFixed(1)}s`}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-75"
+                        style={{
+                          width: `${formProgressPct}%`,
+                          backgroundColor: formMeta.accent,
+                        }}
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Omnitrix Surge Overdrive Gauge / Trigger */}
+              {hud.surgeActive ? (
+                <div className="w-[180px] sm:w-[215px] rounded-xl bg-[#182811]/94 border border-amber-300/75 px-2.5 py-1.5 shadow-lg">
+                  <div className="flex items-center justify-between text-[11px] font-display font-bold text-amber-300">
+                    <span className="inline-flex items-center gap-1">
+                      <Zap className="w-3.5 h-3.5 fill-current" />
+                      <span>SURGE 2X</span>
+                    </span>
+                    <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-amber-400 transition-[width] duration-75"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (hud.surgeTimer / hud.surgeDuration) * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-amber-400 transition-[width] duration-75"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, (hud.surgeTimer / hud.surgeDuration) * 100))}%`,
+              ) : hud.surgeCharge >= 100 ? (
+                <div className="pointer-events-auto">
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      engineRef.current?.triggerOverdrive();
                     }}
-                  />
+                    onClick={() => engineRef.current?.triggerOverdrive()}
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-1.5 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm tracking-wide cursor-pointer animate-cta-glow whitespace-nowrap"
+                  >
+                    <Zap className="w-4 h-4 fill-current" />
+                    <span>ACTIVATE SURGE [E]</span>
+                  </button>
                 </div>
-              </div>
-            ) : hud.surgeCharge >= 100 ? (
-              <div className="mx-auto pointer-events-auto">
-                <button
-                  type="button"
-                  data-no-swipe
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    engineRef.current?.triggerOverdrive();
-                  }}
-                  onClick={() => engineRef.current?.triggerOverdrive()}
-                  className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm tracking-wide cursor-pointer animate-cta-glow"
-                >
-                  <Zap className="w-4 h-4 fill-current" />
-                  <span>ACTIVATE SURGE [E]</span>
-                </button>
-              </div>
-            ) : (
-              <div className="mx-auto w-full max-w-[195px] rounded-lg bg-[#081018]/90 border border-white/12 px-2.5 py-1">
-                <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300">
-                  <span className="inline-flex items-center gap-1 text-[#84ff4d]">
-                    <Zap className="w-3 h-3" />
-                    <span>SURGE</span>
-                  </span>
-                  <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
+              ) : (
+                <div className="w-[165px] sm:w-[190px] rounded-xl bg-[#081018]/90 border border-white/12 px-2.5 py-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300">
+                    <span className="inline-flex items-center gap-1 text-[#84ff4d]">
+                      <Zap className="w-3 h-3" />
+                      <span>SURGE</span>
+                    </span>
+                    <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#39e600] transition-[width] duration-150"
+                      style={{ width: `${hud.surgeCharge}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 h-1 w-full rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#39e600] transition-[width] duration-150"
-                    style={{ width: `${hud.surgeCharge}%` }}
-                  />
-                </div>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* First-Run Interactive 3-Step Tutorial Hint */}
             <AnimatePresence>

@@ -40,6 +40,7 @@ export interface GameMaterialLibrary {
   omnitrixDial: THREE.MeshStandardMaterial;
   contactShadow: THREE.MeshBasicMaterial;
   orbMat: THREE.MeshStandardMaterial;
+  orbFaceMat: THREE.MeshStandardMaterial;
   coreMat: THREE.MeshStandardMaterial;
   setColorblindMode: (enabled: boolean) => void;
   dispose: () => void;
@@ -194,6 +195,59 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createOrbCoinFaceTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const cx = 128;
+  const cy = 128;
+
+  // Deep obsidian plate background
+  ctx.fillStyle = '#071411';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle radial energy glow behind emblem
+  const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 118);
+  glow.addColorStop(0, 'rgba(210, 255, 190, 0.35)');
+  glow.addColorStop(0.65, 'rgba(130, 255, 100, 0.14)');
+  glow.addColorStop(1, 'rgba(7, 20, 17, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp glowing outer ring inside coin bezel
+  ctx.strokeStyle = '#eaffdf';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Iconic Omnitrix hourglass clipped cleanly inside ring
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(cx - 78, cy - 102);
+  ctx.lineTo(cx + 78, cy - 102);
+  ctx.lineTo(cx + 16, cy);
+  ctx.lineTo(cx + 78, cy + 102);
+  ctx.lineTo(cx - 78, cy + 102);
+  ctx.lineTo(cx - 16, cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
 export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMaterialLibrary {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const textures: THREE.Texture[] = [];
@@ -213,6 +267,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
   const trainFrontTex = urlToCanvasTexture(trainFrontSvgUrl, 512, 512, anisotropy, '#0f172a');
   const stationSignTex = urlToCanvasTexture(stationSignSvgUrl, 1024, 256, anisotropy, '#090d16');
   const droneTex = svgToCanvasTexture(DRONE_CREST_SVG, 256, 256, anisotropy, '#18181b');
+  const orbFaceTex = createOrbCoinFaceTexture(anisotropy);
 
   textures.push(
     trackTex,
@@ -226,7 +281,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     trainSideTex,
     trainFrontTex,
     stationSignTex,
-    droneTex
+    droneTex,
+    orbFaceTex
   );
 
   const reg = <T extends THREE.Material>(m: T): T => {
@@ -477,11 +533,23 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
 
   const orbMat = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x84cc16,
-      emissive: 0x4ade80,
-      emissiveIntensity: 1.1,
-      roughness: 0.15,
-      metalness: 0.75,
+      color: 0xfbbf24,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.38,
+      roughness: 0.22,
+      metalness: 0.88,
+    })
+  );
+
+  const orbFaceMat = reg(
+    new THREE.MeshStandardMaterial({
+      map: orbFaceTex,
+      color: 0x65ff2e,
+      emissive: 0x39e600,
+      emissiveMap: orbFaceTex,
+      emissiveIntensity: 1.25,
+      roughness: 0.22,
+      metalness: 0.35,
     })
   );
 
@@ -523,6 +591,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     omnitrixDial,
     contactShadow,
     orbMat,
+    orbFaceMat,
     coreMat,
     setColorblindMode: (enabled: boolean) => {
       if (enabled) {
@@ -530,8 +599,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         laserBeam.emissive.setHex(0xea580c);
         taillightGlow.color.setHex(0xfb923c);
         taillightGlow.emissive.setHex(0xea580c);
-        orbMat.color.setHex(0x38bdf8);
-        orbMat.emissive.setHex(0x0284c7);
+        orbFaceMat.color.setHex(0x38bdf8);
+        orbFaceMat.emissive.setHex(0x0284c7);
         rampDeck.color.setHex(0x0284c7);
         rampDeck.emissive.setHex(0x0c4a6e);
         turboPad.emissive.setHex(0x38bdf8);
@@ -541,8 +610,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         laserBeam.emissive.setHex(0xef4444);
         taillightGlow.color.setHex(0xf87171);
         taillightGlow.emissive.setHex(0xef4444);
-        orbMat.color.setHex(0x84cc16);
-        orbMat.emissive.setHex(0x4ade80);
+        orbFaceMat.color.setHex(0x65ff2e);
+        orbFaceMat.emissive.setHex(0x39e600);
         rampDeck.color.setHex(0x16a34a);
         rampDeck.emissive.setHex(0x14532d);
         turboPad.emissive.setHex(0x39e600);

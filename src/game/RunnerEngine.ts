@@ -106,11 +106,13 @@ export interface HudSnapshot {
   multiplierDuration: number;
   shieldTimer: number;
   shieldDuration: number;
+  turboTimer: number;
+  turboDuration: number;
   scoreMultiplier: number;
   comboCount: number;
   comboMultiplier: number;
   closeCall: { id: number } | null;
-  recentPickup: { kind: PowerUpKind; id: number } | null;
+  recentPickup: { kind: PowerUpKind; id: number; extended?: boolean } | null;
   hudNotice: HudNotice | null;
   revivesUsed: number;
   reviveCost: number;
@@ -393,8 +395,9 @@ export class RunnerEngine {
   private nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
   private orbRushTimer = 0;
   private orbRushSpawnAccum = 0;
-  private recentPickup: { kind: PowerUpKind; id: number } | null = null;
+  private recentPickup: { kind: PowerUpKind; id: number; extended?: boolean } | null = null;
   private recentPickupTimer = 0;
+  private pendingStartBoosterNotice: string | null = null;
   private hudNotice: HudNotice | null = null;
   private hudNoticeTimer = 0;
   private closeCall: { id: number } | null = null;
@@ -1013,6 +1016,7 @@ export class RunnerEngine {
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
+    this.pendingStartBoosterNotice = null;
     this.hudNotice = null;
     this.hudNoticeTimer = 0;
     this.closeCall = null;
@@ -1045,6 +1049,13 @@ export class RunnerEngine {
       this.activatePowerUp('shield', true);
     }
     if (usedBoosters.length > 0) {
+      if (usedBoosters.includes('headstart') && usedBoosters.includes('startShield')) {
+        this.pendingStartBoosterNotice = 'HEADSTART + SHIELD ACTIVE!';
+      } else if (usedBoosters.includes('headstart')) {
+        this.pendingStartBoosterNotice = 'HEADSTART BOOST ACTIVE!';
+      } else {
+        this.pendingStartBoosterNotice = 'OMNI-SHIELD ARMED!';
+      }
       this.onBoostersConsumed?.(usedBoosters);
     }
 
@@ -1113,6 +1124,7 @@ export class RunnerEngine {
     this.orbRushTimer = 0;
     this.recentPickup = null;
     this.recentPickupTimer = 0;
+    this.pendingStartBoosterNotice = null;
     this.hudNotice = null;
     this.hudNoticeTimer = 0;
     this.closeCall = null;
@@ -1209,6 +1221,15 @@ export class RunnerEngine {
           : nextForm === 'heatblast'
             ? 0xf97316
             : 0xef4444;
+    const formNotice =
+      nextForm === 'xlr8'
+        ? { text: 'XLR8! 1.42x SPEED', accent: '#38bdf8' }
+        : nextForm === 'diamondhead'
+          ? { text: 'DIAMONDHEAD! SMASH', accent: '#2dd4bf' }
+          : nextForm === 'heatblast'
+            ? { text: 'HEATBLAST! 2X ORBS', accent: '#f97316' }
+            : { text: 'FOUR ARMS! TITAN SMASH', accent: '#ef4444' };
+    this.showNotice(formNotice.text, formNotice.accent, 1.4);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, burstColor, 24, 10);
     this.emitHud();
   }
@@ -1233,6 +1254,7 @@ export class RunnerEngine {
       this.hitstopTimer = 0.045;
       this.shakeIntensity = 0.35;
       soundManager.play('smash');
+      this.showNotice('ALIEN ARMOR SAVED YOU!', '#84ff4d', 1.4);
     }
     this.emitHud();
   }
@@ -1319,12 +1341,21 @@ export class RunnerEngine {
   };
 
   private activatePowerUp(kind: PowerUpKind, fromBooster = false): void {
+    const wasAlreadyActive =
+      kind === 'jetpack'
+        ? this.jetpackTimer > 0
+        : kind === 'magnet'
+          ? this.magnetTimer > 0
+          : kind === 'multiplier'
+            ? this.multiplierTimer > 0
+            : this.shieldTimer > 0;
+
     if (!fromBooster) {
       soundManager.play('transform');
       this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
+      this.recentPickup = { kind, id: this.pickupSeq++, extended: wasAlreadyActive };
+      this.recentPickupTimer = 1.65;
     }
-    this.recentPickup = { kind, id: this.pickupSeq++ };
-    this.recentPickupTimer = 1.9;
 
     if (kind === 'jetpack') {
       const wasFlying = this.jetpackTimer > 0;
@@ -1528,6 +1559,8 @@ export class RunnerEngine {
       multiplierDuration: this.multiplierDuration,
       shieldTimer: this.shieldTimer,
       shieldDuration: this.shieldDuration,
+      turboTimer: this.turboTimer,
+      turboDuration: 2.2,
       scoreMultiplier: (this.multiplierTimer > 0 ? 2 : 1) * (this.surgeTimer > 0 ? 2 : 1),
       comboCount: this.orbComboCount,
       comboMultiplier: this.getComboMultiplier(),
@@ -1848,6 +1881,7 @@ export class RunnerEngine {
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.36;
             soundManager.play('smash');
+            this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 24, 11);
           } else if (this.activeForm !== 'ben') {
             this.invulnTimer = 0.9;
@@ -2271,6 +2305,7 @@ export class RunnerEngine {
           this.hitstopTimer = 0.045;
           this.shakeIntensity = 0.36;
           soundManager.play('smash');
+          this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
           this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
           this.emitHud();
           continue;
@@ -2698,6 +2733,10 @@ export class RunnerEngine {
     if (this.countdownTimer <= 0) {
       this.phase = 'playing';
       soundManager.play('start');
+      if (this.pendingStartBoosterNotice) {
+        this.showNotice(this.pendingStartBoosterNotice, '#39e600', 1.8);
+        this.pendingStartBoosterNotice = null;
+      }
       this.clock.getDelta();
       this.emitHud();
     }

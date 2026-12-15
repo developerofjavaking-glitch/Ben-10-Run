@@ -525,8 +525,9 @@ export class WorldEntityBuilder {
   private droneCrestGeo: THREE.CylinderGeometry;
   private droneRotorGeo: THREE.BoxGeometry;
   private droneShadowGeo: THREE.PlaneGeometry;
-  private orbSphereGeo: THREE.OctahedronGeometry;
-  private orbRingGeo: THREE.TorusGeometry;
+  private orbCoinGeo: THREE.CylinderGeometry;
+  private orbRimGeo: THREE.TorusGeometry;
+  private orbFaceGeo: THREE.CylinderGeometry;
   private coreDiscGeo: THREE.CylinderGeometry;
   private coreRingGeo: THREE.TorusGeometry;
 
@@ -599,8 +600,9 @@ export class WorldEntityBuilder {
     this.droneRotorGeo = regGeo(new THREE.BoxGeometry(0.54, 0.04, 0.09));
     this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.0, 1.0));
 
-    this.orbSphereGeo = regGeo(new THREE.OctahedronGeometry(0.32, 1));
-    this.orbRingGeo = regGeo(new THREE.TorusGeometry(0.42, 0.045, 8, 22));
+    this.orbCoinGeo = regGeo(new THREE.CylinderGeometry(0.41, 0.41, 0.11, 20));
+    this.orbRimGeo = regGeo(new THREE.TorusGeometry(0.41, 0.052, 8, 22));
+    this.orbFaceGeo = regGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.125, 20));
 
     this.coreDiscGeo = regGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 22));
     this.coreRingGeo = regGeo(new THREE.TorusGeometry(0.58, 0.06, 10, 26));
@@ -1029,11 +1031,16 @@ export class WorldEntityBuilder {
     group.position.set(x, y, z);
 
     if (kind === 'orb') {
-      const crystal = new THREE.Mesh(this.orbSphereGeo, this.mats.orbMat);
-      group.add(crystal);
+      const coinBody = new THREE.Mesh(this.orbCoinGeo, this.mats.orbMat);
+      coinBody.rotation.x = Math.PI / 2;
+      group.add(coinBody);
 
-      const ring = new THREE.Mesh(this.orbRingGeo, this.mats.omniGlow);
-      group.add(ring);
+      const coinRim = new THREE.Mesh(this.orbRimGeo, this.mats.orbMat);
+      group.add(coinRim);
+
+      const coinFace = new THREE.Mesh(this.orbFaceGeo, this.mats.orbFaceMat);
+      coinFace.rotation.x = Math.PI / 2;
+      group.add(coinFace);
     } else if (kind === 'core') {
       const disc = new THREE.Mesh(this.coreDiscGeo, this.mats.coreMat);
       disc.rotation.x = Math.PI / 2;
