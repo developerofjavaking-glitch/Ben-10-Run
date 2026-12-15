@@ -436,6 +436,7 @@ export class RunnerEngine {
   private deathStartX = 0;
   private deathDriftX = 0;
   private deathCause: DeathCause = 'hover_train';
+  private deathVariant: 0 | 1 = 0;
   private deathSparkAccum = 0;
   private pickupSeq = 1;
   private noticeSeq = 1;
@@ -1164,6 +1165,7 @@ export class RunnerEngine {
     this.deathStartX = 0;
     this.deathDriftX = 0;
     this.deathCause = 'hover_train';
+    this.deathVariant = 0;
     this.deathSparkAccum = 0;
 
     this.runRecorded = false;
@@ -1346,7 +1348,10 @@ export class RunnerEngine {
     this.deathStartX = 0;
     this.deathDriftX = 0;
     this.deathCause = 'hover_train';
+    this.deathVariant = 0;
     this.deathSparkAccum = 0;
+    this.hitstopTimer = 0;
+    this.shakeIntensity = 0;
     this.revivesUsedInRun = 0;
     this.reviveCountdown = 0;
     this.reviveSlowTimer = 0;
@@ -1408,9 +1413,16 @@ export class RunnerEngine {
     this.velY = 0;
     this.groundY = 0;
     this.isGrounded = true;
+    this.coyoteTimer = 0;
+    this.slideTimer = 0;
+    this.jumpBuffer = 0;
+    this.slideBuffer = 0;
+    this.sideBounceCooldown = 0;
     this.invulnTimer = 0;
     this.laneQueue = [];
     this.laneBufferTimer = 0;
+    this.swipePointerId = null;
+    this.swipeConsumed = false;
     this.hero.wrapper.visible = true;
     this.hero.wrapper.position.set(0, 0, 0);
 
@@ -1897,6 +1909,17 @@ export class RunnerEngine {
     this.slowMoTimer = 0;
     this.currentSpeed = Math.max(TUNING.BASE_START_SPEED * 0.85, this.currentSpeed * TUNING.REVIVE_SPEED_MULT);
     this.slideTimer = 0;
+    this.jumpBuffer = 0;
+    this.slideBuffer = 0;
+    this.laneQueue = [];
+    this.laneBufferTimer = 0;
+    this.coyoteTimer = 0;
+    this.sideBounceCooldown = 0;
+    this.postJetpackGrace = 0;
+    this.hitstopTimer = 0;
+    this.hudSyncAccum = 0;
+    this.swipePointerId = null;
+    this.swipeConsumed = false;
     this.turboTimer = 0;
     this.surgeTimer = 0;
     this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
@@ -1912,6 +1935,7 @@ export class RunnerEngine {
     this.deathStartX = this.playerX;
     this.deathDriftX = 0;
     this.deathCause = 'hover_train';
+    this.deathVariant = 0;
     this.deathSparkAccum = 0;
     this.hero.resetDeathPose();
     this.mats.omniGlow.emissiveIntensity = 1.35;
@@ -1919,10 +1943,10 @@ export class RunnerEngine {
     this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
     this.hero.wrapper.visible = true;
 
-    // Clear all obstacles within the next 40m
+    // Clear all obstacles intersecting the next 40m safe corridor (footprint-aware for long trains)
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
-      if (o.z >= -TUNING.REVIVE_CLEAR_METERS && o.z <= 12) {
+      if (o.z + o.halfZ >= -TUNING.REVIVE_CLEAR_METERS && o.z - o.halfZ <= 12) {
         this.removeObstacleAt(i);
       }
     }
@@ -2667,6 +2691,7 @@ export class RunnerEngine {
         if (this.shieldTimer > 0) {
           this.shieldTimer = 0;
           this.invulnTimer = 0.9;
+          this.slideTimer = 0;
           if (isTrain) {
             this.playerY = o.maxY + 0.1;
             this.groundY = o.maxY;
@@ -2693,6 +2718,7 @@ export class RunnerEngine {
         // Alien form absorbs impact as a shield!
         if (this.activeForm !== 'ben') {
           this.invulnTimer = 0.9;
+          this.slideTimer = 0;
           if (isTrain) {
             this.playerY = o.maxY + 0.1;
             this.groundY = o.maxY;
@@ -2716,7 +2742,7 @@ export class RunnerEngine {
         return;
       }
 
-      // Near-miss check (award +50 once per obstacle when passing tightly horizontally or vertically)
+      // Near-miss check (award +50 once per obstacle when dodging tightly beside or jumping narrowly over non-rooftop hazards)
       if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
         const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
         const closeHoriz =
@@ -2725,6 +2751,7 @@ export class RunnerEngine {
           horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN &&
           overlapY;
         const closeAbove =
+          !isTrain &&
           overlapX &&
           !overlapY &&
           playerMinY >= o.maxY - roofClearance &&
@@ -2977,6 +3004,7 @@ export class RunnerEngine {
     this.phase = 'dying';
     this.deathElapsed = 0;
     this.deathCause = cause;
+    this.deathVariant = Math.random() < 0.5 ? 0 : 1;
     this.deathFallDir = this.lane === 0 ? 1 : this.lane === 2 ? -1 : Math.random() < 0.5 ? -1 : 1;
     this.deathSlamDone = false;
     this.deathKnockZ = 0;
@@ -2986,14 +3014,14 @@ export class RunnerEngine {
       cause === 'rail_gap'
         ? 0
         : cause === 'low_barrier'
-          ? this.deathFallDir * 0.48
+          ? this.deathFallDir * (this.deathVariant === 1 ? 0.68 : 0.48)
           : cause === 'drone'
-            ? this.deathFallDir * 0.42
+            ? this.deathFallDir * 0.46
             : cause === 'moving_train' || cause === 'boss_laser'
-              ? this.deathFallDir * 0.35
+              ? this.deathFallDir * (this.deathVariant === 1 ? 0.54 : 0.36)
               : cause === 'laser_gate'
-                ? this.deathFallDir * 0.18
-                : this.deathFallDir * 0.25;
+                ? this.deathFallDir * (this.deathVariant === 1 ? 0.42 : 0.2)
+                : this.deathFallDir * (this.deathVariant === 1 ? 0.56 : 0.25);
     this.deathSparkAccum = 0;
     soundManager.play('crash');
     soundManager.setMusicContext('none');
@@ -3004,7 +3032,12 @@ export class RunnerEngine {
       this.heroLight.intensity = 3.2;
       this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x38bdf8, 28, 12);
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 14, 9);
-    } else if (cause === 'moving_train' || cause === 'boss_laser') {
+    } else if (cause === 'boss_laser') {
+      this.heroLight.color.setHex(0xf97316);
+      this.heroLight.intensity = 3.6;
+      this.particles.spawn(this.playerX, this.playerY + 1.2, 0, 0xef4444, 34, 14);
+      this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0xfb923c, 22, 11);
+    } else if (cause === 'moving_train') {
       this.heroLight.color.setHex(0xef4444);
       this.heroLight.intensity = 3.4;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 34, 14);
@@ -3045,24 +3078,30 @@ export class RunnerEngine {
     this.deathElapsed += dt;
     const p = Math.min(1, this.deathElapsed / TUNING.DEATH_ANIM_DURATION);
     const cause = this.deathCause;
+    const alt = this.deathVariant === 1;
 
     // Cause-tailored knockback slide along +Z, lateral drift & vertical drop/pit fall
     const knockTargetZ =
       cause === 'moving_train'
-        ? 3.15
+        ? 3.25
         : cause === 'boss_laser'
-          ? 3.05
+          ? 2.85
           : cause === 'hover_train'
-            ? 2.5
+            ? alt
+              ? 2.75
+              : 2.5
             : cause === 'drone'
-              ? 2.45
+              ? 2.5
               : cause === 'low_barrier'
-                ? 1.85
+                ? 1.95
                 : cause === 'laser_gate'
-                  ? 1.15
+                  ? alt
+                    ? 1.95
+                    : 1.15
                   : 0;
-    // Pause knockback briefly during hover_train cab-face splat before peeling back
-    const knockP = cause === 'hover_train' ? (p < 0.12 ? 0 : (p - 0.12) / 0.88) : p;
+    // Pause knockback briefly during hover_train Variant 0 cab-face splat before peeling back
+    const knockP =
+      cause === 'hover_train' && !alt ? (p < 0.13 ? 0 : (p - 0.13) / 0.87) : p;
     const knockEase = 1 - Math.pow(1 - knockP, 2.5);
     this.deathKnockZ = knockTargetZ * knockEase;
     const currentX = THREE.MathUtils.clamp(
@@ -3078,11 +3117,20 @@ export class RunnerEngine {
       const dropP = p < 0.12 ? 0 : Math.min(1, (p - 0.12) / 0.44);
       currentY = THREE.MathUtils.lerp(this.deathStartY, -1.55, dropP * dropP);
     } else if (cause === 'laser_gate') {
-      // Suspended shock jitter before limp collapse onto the rails
-      if (p < 0.44) {
+      if (alt) {
+        const dropT = p < 0.24 ? 0 : Math.min(1, (p - 0.24) / 0.40);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (p < 0.42) {
         currentY = this.deathStartY;
       } else {
-        const dropT = Math.min(1, (p - 0.44) / 0.28);
+        const dropT = Math.min(1, (p - 0.42) / 0.30);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      }
+    } else if (cause === 'boss_laser') {
+      if (p < 0.28) {
+        currentY = this.deathStartY;
+      } else {
+        const dropT = Math.min(1, (p - 0.28) / 0.28);
         currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
       }
     } else {
@@ -3098,18 +3146,23 @@ export class RunnerEngine {
       TUNING.DEATH_ANIM_DURATION,
       this.deathFallDir,
       elapsed,
-      cause
+      cause,
+      this.deathVariant
     );
 
     // Ground slam / pit void dust & spark burst at impact moment
     const slamP =
       cause === 'laser_gate'
-        ? 0.70
-        : cause === 'rail_gap'
+        ? alt
+          ? 0.64
+          : 0.72
+        : cause === 'boss_laser'
           ? 0.56
-          : cause === 'moving_train' || cause === 'boss_laser'
-            ? 0.54
-            : 0.48;
+          : cause === 'rail_gap'
+            ? 0.56
+            : cause === 'moving_train'
+              ? 0.54
+              : 0.48;
     if (!this.deathSlamDone && p >= slamP) {
       this.deathSlamDone = true;
       if (cause === 'rail_gap') {
@@ -3117,15 +3170,21 @@ export class RunnerEngine {
         this.particles.spawn(currentX, 0.18, 0, 0x94a3b8, 14, 5.5);
       } else {
         const heavy = cause === 'moving_train' || cause === 'boss_laser';
-        this.shakeIntensity = Math.max(this.shakeIntensity, heavy ? 0.46 : 0.36);
-        this.particles.spawn(currentX, 0.22, this.deathKnockZ, 0x94a3b8, heavy ? 26 : 18, heavy ? 9.0 : 7.5);
+        this.shakeIntensity = Math.max(this.shakeIntensity, heavy ? 0.48 : 0.38);
+        this.particles.spawn(currentX, 0.22, this.deathKnockZ, 0x94a3b8, heavy ? 28 : 20, heavy ? 9.5 : 7.5);
         this.particles.spawn(
           currentX,
           0.35,
           this.deathKnockZ,
-          cause === 'laser_gate' ? 0x38bdf8 : cause === 'low_barrier' ? 0xfacc15 : 0xef4444,
-          heavy ? 20 : 14,
-          heavy ? 10.5 : 9.0
+          cause === 'laser_gate'
+            ? 0x38bdf8
+            : cause === 'boss_laser'
+              ? 0xfb923c
+              : cause === 'low_barrier'
+                ? 0xfacc15
+                : 0xef4444,
+          heavy ? 22 : 16,
+          heavy ? 11.0 : 9.0
         );
       }
     }
@@ -3458,7 +3517,8 @@ export class RunnerEngine {
         TUNING.DEATH_ANIM_DURATION,
         this.deathFallDir,
         elapsed,
-        this.deathCause
+        this.deathCause,
+        this.deathVariant
       );
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.6);
       this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
@@ -3476,7 +3536,8 @@ export class RunnerEngine {
         TUNING.DEATH_ANIM_DURATION,
         this.deathFallDir,
         elapsed,
-        this.deathCause
+        this.deathCause,
+        this.deathVariant
       );
       this.deathSparkAccum += dt;
       if (this.deathSparkAccum >= 0.55) {

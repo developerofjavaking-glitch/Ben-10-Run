@@ -245,6 +245,7 @@ export default function App() {
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [bestRunsOpen, setBestRunsOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const shareTimeoutRef = useRef<number | null>(null);
   const [autoQualityToast, setAutoQualityToast] = useState(false);
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
   const [bootAntialias, setBootAntialias] = useState<boolean | undefined>(undefined);
@@ -299,6 +300,10 @@ export default function App() {
           arrowResetTimersRef.current[k] = null;
         }
       });
+      if (shareTimeoutRef.current !== null) {
+        window.clearTimeout(shareTimeoutRef.current);
+        shareTimeoutRef.current = null;
+      }
     };
   }, []);
 
@@ -707,7 +712,13 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareText);
         setShareCopied(true);
-        window.setTimeout(() => setShareCopied(false), 2200);
+        if (shareTimeoutRef.current !== null) {
+          window.clearTimeout(shareTimeoutRef.current);
+        }
+        shareTimeoutRef.current = window.setTimeout(() => {
+          shareTimeoutRef.current = null;
+          setShareCopied(false);
+        }, 2200);
       }
     } catch {
       // User dismissed share sheet or clipboard unavailable
