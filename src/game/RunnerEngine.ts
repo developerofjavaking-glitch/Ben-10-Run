@@ -350,8 +350,8 @@ export class RunnerEngine {
   private swipeConsumed = false;
 
   // Run progression & power-up
-  private baseSpeed = 19;
-  private currentSpeed = 19;
+  private baseSpeed: number = TUNING.BASE_START_SPEED;
+  private currentSpeed: number = TUNING.BASE_START_SPEED;
   private distance = 0;
   private score = 0;
   private orbs = 0;
@@ -421,7 +421,7 @@ export class RunnerEngine {
   private orbRushSpawnAccum = 0;
   private recentPickup: { kind: PowerUpKind; id: number; extended?: boolean } | null = null;
   private recentPickupTimer = 0;
-  private pendingStartBoosterNotice: string | null = null;
+  private pendingStartBoosters: BoosterKind[] = [];
   private hudNotice: HudNotice | null = null;
   private hudNoticeTimer = 0;
   private closeCall: { id: number } | null = null;
@@ -1051,8 +1051,24 @@ export class RunnerEngine {
     equippedHero: HeroForm;
     upgrades: Record<PowerUpUpgradeKind, number>;
     armedBoosters: Record<BoosterKind, boolean>;
+    bestScore?: number;
+    bestDistance?: number;
   }): void {
     const heroChanged = this.equippedHero !== config.equippedHero;
+    let recordsChanged = false;
+    if (typeof config.bestScore === 'number' && config.bestScore > this.bestScore) {
+      this.bestScore = config.bestScore;
+      recordsChanged = true;
+    }
+    if (typeof config.bestDistance === 'number' && config.bestDistance > this.bestDistance) {
+      this.bestDistance = config.bestDistance;
+      recordsChanged = true;
+    }
+    if (recordsChanged && this.phase === 'title') {
+      this.bestScoreAtRunStart = this.bestScore;
+      this.saveRecords();
+    }
+
     this.equippedHero = config.equippedHero;
     this.upgradeLevels = { ...config.upgrades };
     this.armedBoosters = { ...config.armedBoosters };
@@ -1062,9 +1078,11 @@ export class RunnerEngine {
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
     this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
 
-    if (this.phase === 'title' && heroChanged) {
-      this.previewForm = config.equippedHero;
-      this.hero.setForm(config.equippedHero);
+    if (this.phase === 'title' && (heroChanged || recordsChanged)) {
+      if (heroChanged) {
+        this.previewForm = config.equippedHero;
+        this.hero.setForm(config.equippedHero);
+      }
       this.emitHud();
     }
   }
@@ -1102,7 +1120,7 @@ export class RunnerEngine {
   }
 
   private finishAndRecordRun(): void {
-    if (this.runRecorded) return;
+    if (this.runRecorded || this.phase === 'countdown') return;
     this.runRecorded = true;
     this.onRunComplete?.({
       coinsEarned: this.coinsEarned,
@@ -1128,8 +1146,7 @@ export class RunnerEngine {
       this.phase === 'playing' ||
       this.phase === 'dying' ||
       this.phase === 'paused' ||
-      this.phase === 'revivePrompt' ||
-      this.phase === 'countdown'
+      this.phase === 'revivePrompt'
     ) {
       this.saveRecords();
       this.finishAndRecordRun();
@@ -1261,7 +1278,7 @@ export class RunnerEngine {
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
-    this.pendingStartBoosterNotice = null;
+    this.pendingStartBoosters = [];
     this.hudNotice = null;
     this.hudNoticeTimer = 0;
     this.closeCall = null;
@@ -1280,28 +1297,12 @@ export class RunnerEngine {
     this.clock.getDelta();
     this.populateInitialWave(-60);
 
-    // Apply & consume armed pre-run boosters
-    const usedBoosters: BoosterKind[] = [];
+    // Queue armed pre-run boosters to activate & deduct only once the countdown completes
     if (this.armedBoosters.headstart) {
-      this.armedBoosters.headstart = false;
-      usedBoosters.push('headstart');
-      this.activatePowerUp('jetpack', true);
-      this.activatePowerUp('multiplier', true);
+      this.pendingStartBoosters.push('headstart');
     }
     if (this.armedBoosters.startShield) {
-      this.armedBoosters.startShield = false;
-      usedBoosters.push('startShield');
-      this.activatePowerUp('shield', true);
-    }
-    if (usedBoosters.length > 0) {
-      if (usedBoosters.includes('headstart') && usedBoosters.includes('startShield')) {
-        this.pendingStartBoosterNotice = 'HEADSTART + SHIELD ACTIVE!';
-      } else if (usedBoosters.includes('headstart')) {
-        this.pendingStartBoosterNotice = 'HEADSTART BOOST ACTIVE!';
-      } else {
-        this.pendingStartBoosterNotice = 'OMNI-SHIELD ARMED!';
-      }
-      this.onBoostersConsumed?.(usedBoosters);
+      this.pendingStartBoosters.push('startShield');
     }
 
     this.emitHud();
@@ -1329,8 +1330,7 @@ export class RunnerEngine {
       this.phase === 'playing' ||
       this.phase === 'dying' ||
       this.phase === 'paused' ||
-      this.phase === 'revivePrompt' ||
-      this.phase === 'countdown'
+      this.phase === 'revivePrompt'
     ) {
       this.finishAndRecordRun();
     }
@@ -1394,7 +1394,7 @@ export class RunnerEngine {
     this.bossRig.update(false, 0, this.bossWarningLanes, false);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
-    this.pendingStartBoosterNotice = null;
+    this.pendingStartBoosters = [];
     this.hudNotice = null;
     this.hudNoticeTimer = 0;
     this.closeCall = null;
@@ -2184,7 +2184,8 @@ export class RunnerEngine {
       // Clear upcoming obstacles ahead so the 5-second Orb Rush corridor is unobstructed
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
-        const cutoffZ = obs.kind === 'hover_train' ? -2.2 : -0.8;
+        const cutoffZ =
+          obs.kind === 'hover_train' || obs.kind === 'moving_train' ? -2.2 : -0.8;
         if (obs.z + obs.halfZ < cutoffZ) {
           this.removeObstacleAt(i);
         }
@@ -2204,7 +2205,8 @@ export class RunnerEngine {
       soundManager.play('smash');
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
-        const cutoffZ = obs.kind === 'hover_train' ? -2.2 : -0.8;
+        const cutoffZ =
+          obs.kind === 'hover_train' || obs.kind === 'moving_train' ? -2.2 : -0.8;
         if (obs.z + obs.halfZ < cutoffZ) {
           this.removeObstacleAt(i);
         }
@@ -2616,12 +2618,14 @@ export class RunnerEngine {
         // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains/gaps
         if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
           if (isTrain) {
+            this.slideTimer = 0;
             this.playerY = o.maxY + 0.08;
             this.groundY = o.maxY;
             this.velY = 5.0;
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else if (o.kind === 'rail_gap') {
+            this.slideTimer = 0;
             this.playerY = 0.35;
             this.velY = 10.5;
             this.isGrounded = false;
@@ -3413,9 +3417,26 @@ export class RunnerEngine {
     if (this.countdownTimer <= 0) {
       this.phase = 'playing';
       soundManager.play('start');
-      if (this.pendingStartBoosterNotice) {
-        this.showNotice(this.pendingStartBoosterNotice, '#39e600', 1.8);
-        this.pendingStartBoosterNotice = null;
+      if (this.pendingStartBoosters.length > 0) {
+        const usedBoosters = [...this.pendingStartBoosters];
+        this.pendingStartBoosters = [];
+        if (usedBoosters.includes('headstart')) {
+          this.armedBoosters.headstart = false;
+          this.activatePowerUp('jetpack', true);
+          this.activatePowerUp('multiplier', true);
+        }
+        if (usedBoosters.includes('startShield')) {
+          this.armedBoosters.startShield = false;
+          this.activatePowerUp('shield', true);
+        }
+        if (usedBoosters.includes('headstart') && usedBoosters.includes('startShield')) {
+          this.showNotice('HEADSTART + SHIELD ACTIVE!', '#39e600', 1.8);
+        } else if (usedBoosters.includes('headstart')) {
+          this.showNotice('HEADSTART BOOST ACTIVE!', '#39e600', 1.8);
+        } else {
+          this.showNotice('OMNI-SHIELD ARMED!', '#39e600', 1.8);
+        }
+        this.onBoostersConsumed?.(usedBoosters);
       }
       this.clock.getDelta();
       this.emitHud();

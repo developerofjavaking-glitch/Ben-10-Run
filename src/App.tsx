@@ -432,6 +432,8 @@ export default function App() {
           equippedHero: currentProg.equippedHero,
           upgrades: currentProg.upgrades,
           armedBoosters: currentProg.armedBoosters,
+          bestScore: currentProg.bestScore,
+          bestDistance: currentProg.bestDistance,
         });
         engine.setLobbyPreviewForm(currentProg.equippedHero, true);
 
@@ -464,8 +466,16 @@ export default function App() {
       equippedHero: progression.equippedHero,
       upgrades: progression.upgrades,
       armedBoosters: progression.armedBoosters,
+      bestScore: progression.bestScore,
+      bestDistance: progression.bestDistance,
     });
-  }, [progression.equippedHero, progression.upgrades, progression.armedBoosters]);
+  }, [
+    progression.equippedHero,
+    progression.upgrades,
+    progression.armedBoosters,
+    progression.bestScore,
+    progression.bestDistance,
+  ]);
 
   useEffect(() => {
     engineRef.current?.setUiBlocked(

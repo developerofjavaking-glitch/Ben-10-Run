@@ -281,4 +281,54 @@ describe('resilient storage & wave passability invariants', () => {
       getPowerUpDuration('jump_shoes', 0)
     );
   });
+
+  it('awards +50 Orb Coins per level-up and maintains sorted LocalLeaderboardProvider entries', async () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const state = { ...defaultProgressionState(now), coins: 100, xp: 90 };
+    // +100m/10 + 10 orbs = +20 XP -> crosses 100 XP threshold (Lv.1 -> Lv.2)
+    const leveled = recordRunCompletion(
+      state,
+      {
+        coinsEarned: 10,
+        distanceBonusCoins: 5,
+        orbs: 10,
+        distance: 100,
+        score: 1850,
+        pickups: 1,
+        smashedCount: 0,
+        nearMissesCount: 0,
+        maxCombo: 5,
+        slidesCount: 1,
+        distanceAsXlr8: 0,
+        orbsAsHeatblast: 0,
+        hero: 'ben',
+      },
+      now
+    );
+    expect(PROGRESSION_VERSION).toBe(6);
+    expect(leveled.xp).toBe(110);
+    expect(leveled.coins).toBe(100 + 10 + 5 + 50);
+
+    const { LocalLeaderboardProvider } = await import('../leaderboard');
+    const provider = new LocalLeaderboardProvider();
+    await provider.submit({
+      playerName: 'Runner A',
+      score: 1200,
+      distance: 400,
+      hero: 'ben',
+      date: '2026-12-15',
+    });
+    await provider.submit({
+      playerName: 'Runner B',
+      score: 4800,
+      distance: 1400,
+      hero: 'xlr8',
+      date: '2026-12-15',
+    });
+    const top = await provider.top(1);
+    expect(top).toHaveLength(1);
+    expect(top[0].playerName).toBe('Runner B');
+    expect(top[0].score).toBe(4800);
+  });
 });
+
