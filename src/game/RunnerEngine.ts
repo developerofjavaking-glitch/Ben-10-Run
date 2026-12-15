@@ -302,6 +302,10 @@ export class RunnerEngine {
   private pendingSync: WebGLSync | null = null;
   private clock = new THREE.Clock();
   private disposed = false;
+  private contextLost = false;
+  private lastViewportW = 0;
+  private lastViewportH = 0;
+  private lastPixelRatio = 0;
 
   // Player kinematics
   private lane = 1; // 0 = left, 1 = center, 2 = right
@@ -493,19 +497,58 @@ export class RunnerEngine {
     safeSetItem(HIGH_DIST_KEY, String(Math.floor(this.bestDistance)));
   }
 
+  private isContextLost(): boolean {
+    if (!this.renderer) return true;
+    try {
+      return this.renderer.getContext().isContextLost();
+    } catch {
+      return true;
+    }
+  }
+
+  private rebuildEnvTexture(): void {
+    if (!this.renderer || !this.scene || this.contextLost || this.isContextLost()) return;
+    const prevEnv = this.envTexture;
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let roomEnv: RoomEnvironment | null = null;
+    try {
+      pmrem = new THREE.PMREMGenerator(this.renderer);
+      roomEnv = new RoomEnvironment();
+      this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
+      this.scene.environment = this.envTexture;
+      prevEnv?.dispose();
+    } catch {
+      this.envTexture = prevEnv ?? null;
+      this.scene.environment = this.envTexture;
+    } finally {
+      roomEnv?.dispose();
+      pmrem?.dispose();
+    }
+  }
+
   private initScene(): void {
     this.isSoftwareGl = (() => {
-      const gl = document.createElement('canvas').getContext('webgl2');
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2');
       if (!gl) return true;
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
+      const gpu = String(gl.getParameter(param) ?? '');
       gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render|WARP/i.test(gpu)) {
+        return true;
+      }
+      if (!ext) {
+        const hwProbe = document.createElement('canvas');
+        const hwGl = hwProbe.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+        if (!hwGl) return true;
+        hwGl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      return false;
     })();
 
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth || 1280);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight || 720);
     const initialHigh = !this.isSoftwareGl && this.quality !== 'low';
     this.bootAntialias = initialHigh;
     this.effectiveQuality = initialHigh ? 'high' : 'low';
@@ -518,10 +561,14 @@ export class RunnerEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = initialHigh ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = initialHigh ? 1.12 : 1.0;
-    this.renderer.setPixelRatio(initialHigh ? Math.min(window.devicePixelRatio, 2) : 1);
+    const initialDpr = initialHigh ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    this.lastPixelRatio = initialDpr;
+    this.lastViewportW = w;
+    this.lastViewportH = h;
+    this.renderer.setPixelRatio(initialDpr);
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = initialHigh;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -534,10 +581,7 @@ export class RunnerEngine {
     this.fog = new THREE.FogExp2(ZONE_PALETTES[0].sky.getHex(), 0.0115);
     this.scene.fog = this.fog;
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.envTexture;
-    pmrem.dispose();
+    this.rebuildEnvTexture();
 
     this.camera = new THREE.PerspectiveCamera(62, w / h, 0.2, 220);
     this.camera.position.set(0, 4.4, 7.6);
@@ -600,7 +644,7 @@ export class RunnerEngine {
     this.spawnLobbyTrains();
     this.populateInitialWave(-60);
 
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isContextLost()) {
       this.renderer.compile(this.scene, this.camera);
     }
   }
@@ -756,10 +800,16 @@ export class RunnerEngine {
   private applyQualityMode(mode: 'high' | 'low'): void {
     const high = mode === 'high' && !this.isSoftwareGl;
     this.effectiveQuality = high ? 'high' : 'low';
-    if (!this.renderer) return;
-    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
-    this.renderer.shadowMap.enabled = high;
-    this.renderer.shadowMap.needsUpdate = true;
+    if (!this.renderer || this.contextLost || this.isContextLost()) return;
+    const targetDpr = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    if (this.lastPixelRatio !== targetDpr) {
+      this.lastPixelRatio = targetDpr;
+      this.renderer.setPixelRatio(targetDpr);
+    }
+    if (this.renderer.shadowMap.enabled !== high) {
+      this.renderer.shadowMap.enabled = high;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.toneMapping = high ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = high ? 1.12 : 1.0;
     if (this.scene && this.envTexture) {
@@ -1487,6 +1537,10 @@ export class RunnerEngine {
 
   private handleContextLost = (e: Event): void => {
     e.preventDefault();
+    this.contextLost = true;
+    cancelAnimationFrame(this.rafId);
+    clearTimeout(this.timerId);
+    this.pendingSync = null;
     if (this.phase === 'playing') {
       this.togglePause();
     }
@@ -1494,16 +1548,26 @@ export class RunnerEngine {
 
   private handleContextRestored = (): void => {
     if (this.disposed) return;
+    this.contextLost = false;
+    this.lastViewportW = 0;
+    this.lastViewportH = 0;
+    this.lastPixelRatio = 0;
+    this.rebuildEnvTexture();
     this.applyQualityMode(this.effectiveQuality);
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isContextLost()) {
       this.renderer.compile(this.scene, this.camera);
     }
+    this.clock.getDelta();
+    this.tick();
   };
 
   private handleResize = (): void => {
-    if (this.disposed) return;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    if (this.disposed || this.contextLost || !this.renderer || this.isContextLost()) return;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth || 1280);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight || 720);
+    if (w === this.lastViewportW && h === this.lastViewportH) return;
+    this.lastViewportW = w;
+    this.lastViewportH = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -2913,6 +2977,7 @@ export class RunnerEngine {
   }
 
   private afterDraw(cb: () => void): void {
+    if (this.disposed || this.contextLost || this.isContextLost()) return;
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (this.pendingSync) {
       gl.deleteSync?.(this.pendingSync);
@@ -2926,7 +2991,10 @@ export class RunnerEngine {
     this.pendingSync = sync;
     gl.flush();
     const poll = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost || gl.isContextLost()) {
+        if (this.pendingSync === sync) this.pendingSync = null;
+        return;
+      }
       const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
       if (state === gl.UNSIGNALED) {
         this.timerId = window.setTimeout(poll, 5);
@@ -2940,7 +3008,11 @@ export class RunnerEngine {
   }
 
   private tick = (): void => {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
+    if (this.isContextLost()) {
+      this.contextLost = true;
+      return;
+    }
     const nowMs = performance.now();
     const frameMs = this.lastTickStamp > 0 ? Math.min(250, nowMs - this.lastTickStamp) : 16.7;
     this.lastTickStamp = nowMs;
@@ -3049,8 +3121,10 @@ export class RunnerEngine {
     cancelAnimationFrame(this.rafId);
     clearTimeout(this.timerId);
     if (this.pendingSync) {
-      const gl = this.renderer.getContext() as WebGL2RenderingContext;
-      gl.deleteSync?.(this.pendingSync);
+      if (!this.contextLost && !this.isContextLost()) {
+        const gl = this.renderer.getContext() as WebGL2RenderingContext;
+        gl.deleteSync?.(this.pendingSync);
+      }
       this.pendingSync = null;
     }
     this.reducedMotionQuery?.removeEventListener('change', this.handleReducedMotionChange);

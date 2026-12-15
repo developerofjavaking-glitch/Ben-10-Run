@@ -135,14 +135,22 @@ export function svgToCanvasTexture(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = anisotropy;
 
+  let active = true;
+  texture.addEventListener('dispose', () => {
+    active = false;
+  });
+
   const img = new Image();
   const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
   img.onload = () => {
-    if (ctx) {
+    if (active && ctx) {
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
       texture.needsUpdate = true;
     }
+  };
+  img.onerror = () => {
+    active = false;
   };
   img.src = encoded;
 
@@ -169,13 +177,21 @@ export function urlToCanvasTexture(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = anisotropy;
 
+  let active = true;
+  texture.addEventListener('dispose', () => {
+    active = false;
+  });
+
   const img = new Image();
   img.onload = () => {
-    if (ctx) {
+    if (active && ctx) {
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
       texture.needsUpdate = true;
     }
+  };
+  img.onerror = () => {
+    active = false;
   };
   img.src = assetUrl;
 

@@ -211,6 +211,7 @@ export default function App() {
   const engineRef = useRef<RunnerEngine | null>(null);
   const pendingStartRef = useRef(false);
   const [engineReady, setEngineReady] = useState(false);
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [debugEnabled] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -318,88 +319,102 @@ export default function App() {
     let active = true;
     let mountedEngine: RunnerEngine | null = null;
 
-    void import('./game/RunnerEngine').then(({ RunnerEngine: EngineCtor }) => {
-      if (!active || !mountRef.current) return;
+    void import('./game/RunnerEngine')
+      .then(({ RunnerEngine: EngineCtor }) => {
+        if (!active || !mountRef.current) return;
 
-      const engine = new EngineCtor(container, (snapshot) => {
-        setHud(snapshot);
-      });
-
-      engine.setRunCallbacks({
-        onRunComplete: (summary) => {
-          const next = recordRunCompletion(progressionRef.current, summary);
-          progressionRef.current = next;
-          setProgression(next);
-          if (summary.score > 0) {
-            void defaultLeaderboardProvider.submit({
-              playerName: 'Bellwood Runner',
-              score: summary.score,
-              distance: summary.distance,
-              hero: summary.hero,
-              date: getTodayDateKey(),
-            });
-          }
-        },
-        onBoostersConsumed: (used) => {
-          const prev = progressionRef.current;
-          const nextBoosters = { ...prev.boosters };
-          const nextArmed = { ...prev.armedBoosters };
-          used.forEach((b) => {
-            nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
-            nextArmed[b] = false;
+        let engine: RunnerEngine;
+        try {
+          engine = new EngineCtor(container, (snapshot) => {
+            setHud(snapshot);
           });
-          const next: ProgressionState = {
-            ...prev,
-            boosters: nextBoosters,
-            armedBoosters: nextArmed,
-          };
-          progressionRef.current = next;
-          saveProgression(next);
-          setProgression(next);
-        },
-        onPlayerAction: (action) => {
-          const cur = tutorialRef.current;
-          if (cur.completed) return;
-          if (cur.step === 0 && action === 'lane') {
-            setTutorialStep(1);
-          } else if (cur.step === 1 && action === 'jump') {
-            setTutorialStep(2);
-          } else if (cur.step === 2 && action === 'slide') {
-            const next = markTutorialCompleted(progressionRef.current);
+        } catch (err) {
+          console.error('3D station initialization failed:', err);
+          setEngineError('WebGL 3D graphics are unavailable in this browser.');
+          return;
+        }
+
+        engine.setRunCallbacks({
+          onRunComplete: (summary) => {
+            const next = recordRunCompletion(progressionRef.current, summary);
             progressionRef.current = next;
             setProgression(next);
-          }
-        },
-        onAutoQualitySwitch: () => {
-          const next: GameSettings = { ...settingsRef.current, quality: 'low' };
-          settingsRef.current = next;
-          saveSettings(next);
-          setSettings(next);
-          setAutoQualityToast(true);
-        },
+            if (summary.score > 0) {
+              void defaultLeaderboardProvider.submit({
+                playerName: 'Bellwood Runner',
+                score: summary.score,
+                distance: summary.distance,
+                hero: summary.hero,
+                date: getTodayDateKey(),
+              });
+            }
+          },
+          onBoostersConsumed: (used) => {
+            const prev = progressionRef.current;
+            const nextBoosters = { ...prev.boosters };
+            const nextArmed = { ...prev.armedBoosters };
+            used.forEach((b) => {
+              nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
+              nextArmed[b] = false;
+            });
+            const next: ProgressionState = {
+              ...prev,
+              boosters: nextBoosters,
+              armedBoosters: nextArmed,
+            };
+            progressionRef.current = next;
+            saveProgression(next);
+            setProgression(next);
+          },
+          onPlayerAction: (action) => {
+            const cur = tutorialRef.current;
+            if (cur.completed) return;
+            if (cur.step === 0 && action === 'lane') {
+              setTutorialStep(1);
+            } else if (cur.step === 1 && action === 'jump') {
+              setTutorialStep(2);
+            } else if (cur.step === 2 && action === 'slide') {
+              const next = markTutorialCompleted(progressionRef.current);
+              progressionRef.current = next;
+              setProgression(next);
+            }
+          },
+          onAutoQualitySwitch: () => {
+            const next: GameSettings = { ...settingsRef.current, quality: 'low' };
+            settingsRef.current = next;
+            saveSettings(next);
+            setSettings(next);
+            setAutoQualityToast(true);
+          },
+        });
+
+        const currentProg = progressionRef.current;
+        const currentSettings = settingsRef.current;
+        engine.setQuality(currentSettings.quality);
+        engine.setSwipeEnabled(currentSettings.controlMode !== 'arrows');
+        engine.setColorblindMode(currentSettings.colorblindMode);
+        engine.syncLoadout({
+          equippedHero: currentProg.equippedHero,
+          upgrades: currentProg.upgrades,
+          armedBoosters: currentProg.armedBoosters,
+        });
+        engine.setLobbyPreviewForm(currentProg.equippedHero, true);
+
+        mountedEngine = engine;
+        engineRef.current = engine;
+        setEngineError(null);
+        setEngineReady(true);
+
+        if (pendingStartRef.current) {
+          pendingStartRef.current = false;
+          engine.startRun();
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Failed to load 3D engine:', err);
+        setEngineError('Failed to load the 3D station. Please reload and try again.');
       });
-
-      const currentProg = progressionRef.current;
-      const currentSettings = settingsRef.current;
-      engine.setQuality(currentSettings.quality);
-      engine.setSwipeEnabled(currentSettings.controlMode !== 'arrows');
-      engine.setColorblindMode(currentSettings.colorblindMode);
-      engine.syncLoadout({
-        equippedHero: currentProg.equippedHero,
-        upgrades: currentProg.upgrades,
-        armedBoosters: currentProg.armedBoosters,
-      });
-      engine.setLobbyPreviewForm(currentProg.equippedHero, true);
-
-      mountedEngine = engine;
-      engineRef.current = engine;
-      setEngineReady(true);
-
-      if (pendingStartRef.current) {
-        pendingStartRef.current = false;
-        engine.startRun();
-      }
-    });
 
     return () => {
       active = false;
@@ -930,11 +945,22 @@ export default function App() {
       {/* Isolated WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
       {!engineReady && (
-        <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#10251c_0%,#070d12_68%)]">
-          <div className="w-16 h-16 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin flex items-center justify-center shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
-          <p className="mt-3 font-display text-xs uppercase tracking-[0.2em] text-[#84ff4d]/85">
-            Charging 3D Station...
-          </p>
+        <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#10251c_0%,#070d12_68%)] px-6 text-center">
+          {engineError ? (
+            <div className="max-w-sm rounded-2xl border border-amber-400/35 bg-[#091218]/90 px-5 py-4 text-sm text-amber-100 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+              <p className="font-display text-xs uppercase tracking-[0.18em] text-amber-300">
+                3D Renderer Unavailable
+              </p>
+              <p className="mt-1.5 text-slate-200">{engineError}</p>
+            </div>
+          ) : (
+            <>
+              <div className="w-16 h-16 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin flex items-center justify-center shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
+              <p className="mt-3 font-display text-xs uppercase tracking-[0.2em] text-[#84ff4d]/85">
+                Charging 3D Station...
+              </p>
+            </>
+          )}
         </div>
       )}
 

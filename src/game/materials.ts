@@ -249,7 +249,7 @@ function createOrbCoinFaceTexture(anisotropy: number): THREE.CanvasTexture {
 }
 
 export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMaterialLibrary {
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const anisotropy = Math.max(1, Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1));
   const textures: THREE.Texture[] = [];
   const materials: THREE.Material[] = [];
 
