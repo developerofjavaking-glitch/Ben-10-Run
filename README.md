@@ -12,6 +12,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 [![Vercel Ready](https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white)](./vercel.json)
 [![Netlify Drop Ready](https://img.shields.io/badge/Netlify%20Drop-Ready-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](./netlify.toml)
 [![PWA Offline](https://img.shields.io/badge/PWA-Offline%20Ready-38bdf8?style=for-the-badge)](./vite.config.ts)
+[![Developer Telegram](https://img.shields.io/badge/Developer-%40King__Boom__69-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/King_Boom_69)
 
 <br />
 
@@ -32,7 +33,8 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 7. [Tuning Guide](#tuning-guide)
 8. [Deploy to Vercel & Netlify Drop](#deploy-to-vercel--netlify-drop)
 9. [Local Development, Tests & Project Structure](#local-development-tests--project-structure)
-10. [License (2027)](#license-2027)
+10. [Developer](#developer)
+11. [License (2027)](#license-2027)
 
 ---
 
@@ -303,6 +305,12 @@ npm run clean                                 # Remove dist/ and dev-dist/
         └── __tests__/
             └── progression.test.ts  # Automated unit test suite (Vitest)
 ```
+
+---
+
+## Developer
+
+- **Telegram:** [@King_Boom_69](https://t.me/King_Boom_69)
 
 ---
 
