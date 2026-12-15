@@ -195,6 +195,8 @@ export const TUNING = {
   XLR8_SLOWMO_DURATION: 0.3, // Slow-mo duration (seconds) after XLR8 near-miss
   XLR8_SLOWMO_TIME_SCALE: 0.55, // Simulation time scale during XLR8 dodge slow-mo
   SURGE_DURATION: 2.8, // Omnitrix Surge Overdrive active duration (brief speed + orb pull burst)
+  SIDE_DIZZY_DURATION: 1.65, // Head-spinning dizzy stumble duration after side-glancing a train or ramp
+  SIDE_DIZZY_SPEED_MULT: 0.84, // Temporary stumble speed multiplier while dizzy
 } as const;
 
 interface ZonePalette {
@@ -331,6 +333,8 @@ export class RunnerEngine {
   private squashY = 1;
   private leanX = 0;
   private sideBounceCooldown = 0;
+  private dizzyTimer = 0;
+  private dizzyDir: -1 | 1 = 1;
   private invulnTimer = 0;
 
   // Input buffer & multi-tap lane queue
@@ -1190,6 +1194,8 @@ export class RunnerEngine {
     this.squashY = 1;
     this.leanX = 0;
     this.sideBounceCooldown = 0;
+    this.dizzyTimer = 0;
+    this.dizzyDir = 1;
     this.invulnTimer = 0;
     this.hero.wrapper.visible = true;
     this.hero.wrapper.position.set(0, 0, 0);
@@ -1418,6 +1424,8 @@ export class RunnerEngine {
     this.jumpBuffer = 0;
     this.slideBuffer = 0;
     this.sideBounceCooldown = 0;
+    this.dizzyTimer = 0;
+    this.dizzyDir = 1;
     this.invulnTimer = 0;
     this.laneQueue = [];
     this.laneBufferTimer = 0;
@@ -1635,6 +1643,7 @@ export class RunnerEngine {
       const wasFlying = this.jetpackTimer > 0;
       this.jetpackTimer = this.jetpackDuration;
       this.slideTimer = 0;
+      this.dizzyTimer = 0;
       this.velY = 0;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xf97316, 22, 10);
       if (!wasFlying) {
@@ -1915,6 +1924,8 @@ export class RunnerEngine {
     this.laneBufferTimer = 0;
     this.coyoteTimer = 0;
     this.sideBounceCooldown = 0;
+    this.dizzyTimer = 0;
+    this.dizzyDir = 1;
     this.postJetpackGrace = 0;
     this.hitstopTimer = 0;
     this.hudSyncAccum = 0;
@@ -2059,9 +2070,16 @@ export class RunnerEngine {
     const isTurbo = this.turboTimer > 0;
     const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
 
-    // Smooth difficulty speed ramp (temporarily -15% after revive)
+    if (isFlying) {
+      this.dizzyTimer = 0;
+    } else if (this.dizzyTimer > 0) {
+      this.dizzyTimer = Math.max(0, this.dizzyTimer - dt);
+    }
+
+    // Smooth difficulty speed ramp (temporarily -15% after revive or mild stumble slowdown while dizzy)
     const rampSpeed = Math.min(TUNING.MAX_RAMP_SPEED, TUNING.BASE_START_SPEED + this.distance * TUNING.SPEED_RAMP_PER_METER);
     const reviveMult = this.reviveSlowTimer > 0 ? TUNING.REVIVE_SPEED_MULT : 1.0;
+    const dizzyMult = this.dizzyTimer > 0 ? TUNING.SIDE_DIZZY_SPEED_MULT : 1.0;
     const formBoost =
       this.activeForm === 'xlr8'
         ? 1.42
@@ -2078,7 +2096,7 @@ export class RunnerEngine {
     this.baseSpeed = rampSpeed;
     this.currentSpeed = THREE.MathUtils.damp(
       this.currentSpeed,
-      rampSpeed * formBoost * jetBoost * surgeBoost * turboBoost * reviveMult,
+      rampSpeed * formBoost * jetBoost * surgeBoost * turboBoost * reviveMult * dizzyMult,
       5,
       dt
     );
@@ -2409,10 +2427,7 @@ export class RunnerEngine {
             this.laneQueue = [];
             this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
             this.hero.wrapper.position.x = this.playerX;
-            this.sideBounceCooldown = 0.28;
-            this.shakeIntensity = 0.22;
-            soundManager.play('smash');
-            this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
+            this.triggerSideDizzy(pushDir, this.playerY + 0.8, true);
           }
         }
       }
@@ -2680,10 +2695,7 @@ export class RunnerEngine {
           this.laneQueue = [];
           this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
           this.hero.wrapper.position.x = this.playerX;
-          this.sideBounceCooldown = 0.28;
-          this.shakeIntensity = 0.26;
-          soundManager.play('smash');
-          this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 10, 6);
+          this.triggerSideDizzy(pushDir, this.playerY + 1.05, false);
           continue;
         }
 
@@ -2911,6 +2923,8 @@ export class RunnerEngine {
         : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));
     this.speedLines.update(dt, lineIntensity, accentHex);
 
+    const dizzyIntensity = this.dizzyTimer > 0 ? Math.min(1, this.dizzyTimer / 0.45) : 0;
+
     this.hero.updateAnimation(
       dt,
       elapsed,
@@ -2920,11 +2934,16 @@ export class RunnerEngine {
       false,
       this.squashY,
       this.leanX,
-      isFlying
+      isFlying,
+      0,
+      dizzyIntensity,
+      this.dizzyDir
     );
 
     if (this.effectiveQuality === 'high') {
-      if (isSurging && Math.random() < dt * 32) {
+      if (dizzyIntensity > 0.2 && Math.random() < dt * 11) {
+        this.particles.spawn(this.playerX, this.playerY + 1.65, 0.2, 0xfacc15, 2, 3.2);
+      } else if (isSurging && Math.random() < dt * 32) {
         this.particles.spawn(this.playerX, this.playerY + 0.9, 0.45, 0xfacc15, 2, 4.5);
       } else if (isFlying && Math.random() < dt * 36) {
         this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
@@ -2956,8 +2975,10 @@ export class RunnerEngine {
 
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.3);
     const shakeScale = this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 1;
-    const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale;
-    const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale;
+    const dizzyCamX = dizzyIntensity > 0 ? Math.sin(elapsed * 14) * 0.14 * dizzyIntensity * shakeScale : 0;
+    const dizzyCamY = dizzyIntensity > 0 ? Math.cos(elapsed * 18) * 0.08 * dizzyIntensity * shakeScale : 0;
+    const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamX;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamY;
 
     _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.2 : 7.1);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
@@ -2969,6 +2990,23 @@ export class RunnerEngine {
       this.hudSyncAccum = 0;
       this.emitHud();
     }
+  }
+
+  private triggerSideDizzy(pushDir: -1 | 1, hitY: number, isRamp = false): void {
+    this.dizzyTimer = TUNING.SIDE_DIZZY_DURATION;
+    this.dizzyDir = pushDir;
+    this.sideBounceCooldown = 0.32;
+    this.shakeIntensity = Math.max(this.shakeIntensity, isRamp ? 0.24 : 0.32);
+    this.squashY = 0.8;
+    this.leanX = pushDir * 0.42;
+    this.currentSpeed = Math.max(
+      TUNING.BASE_START_SPEED * 0.78,
+      this.currentSpeed * TUNING.SIDE_DIZZY_SPEED_MULT
+    );
+    soundManager.play('smash');
+    this.particles.spawn(this.playerX, hitY, 0, 0xfacc15, isRamp ? 10 : 14, 7);
+    this.particles.spawn(this.playerX, hitY + 0.35, 0, 0xfb923c, 6, 5.5);
+    this.showNotice(isRamp ? 'SIDE GRAZE! DIZZY!' : 'TRAIN GRAZE! DIZZY!', '#facc15', 1.15);
   }
 
   private triggerCrash(cause: DeathCause = 'hover_train'): void {
@@ -2985,6 +3023,8 @@ export class RunnerEngine {
     this.turboTimer = 0;
     this.surgeTimer = 0;
     this.slideTimer = 0;
+    this.dizzyTimer = 0;
+    this.dizzyDir = 1;
     this.invulnTimer = 0;
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
