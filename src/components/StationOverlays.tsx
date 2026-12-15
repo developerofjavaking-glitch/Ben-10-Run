@@ -1,27 +1,13 @@
-import { Check, Lock, Settings, Sparkles, Volume2, X } from 'lucide-react';
+import { Award, Check, Eye, Hand, Lock, Settings, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import benGif from '../assets/gif/ben.gif';
-import diamondheadGif from '../assets/gif/diamondhead.gif';
-import fourarmsGif from '../assets/gif/fourarms.gif';
-import headstartGif from '../assets/gif/headstart.gif';
-import heatblastGif from '../assets/gif/heatblast.gif';
-import jetpackGif from '../assets/gif/jetpack.gif';
-import magnetGif from '../assets/gif/magnet.gif';
-import missionGif from '../assets/gif/mission.gif';
-import multiplierGif from '../assets/gif/multiplier.gif';
-import omnitrixGif from '../assets/gif/omnitrix.gif';
-import orbGif from '../assets/gif/orb.gif';
-import shieldGif from '../assets/gif/shield.gif';
-import shopGif from '../assets/gif/shop.gif';
-import smashGif from '../assets/gif/smash.gif';
-import speedGif from '../assets/gif/speed.gif';
-import trophyGif from '../assets/gif/trophy.gif';
-import xlr8Gif from '../assets/gif/xlr8.gif';
+import { useRef } from 'react';
 import { HeroForm } from '../game/characterModels';
 import {
+  AchievementId,
   BOOSTER_CATALOG,
   BoosterKind,
   DailyMission,
+  getAchievementList,
   getPowerUpDuration,
   HERO_CATALOG,
   MAX_UPGRADE_LEVEL,
@@ -29,66 +15,68 @@ import {
   ProgressionState,
   UPGRADE_COSTS,
 } from '../game/progression';
-import { ControlMode, GameSettings, GraphicsQuality } from '../game/settings';
+import { ControlMode, GameSettings, GraphicsQuality, OneHandMode } from '../game/settings';
+import { AnimatedIcon, AnimatedIconName } from './AnimatedIcon';
 import { PWAInstallButton } from './PwaStatus';
+import { useAccessibleModal } from './useAccessibleModal';
 
 export type ShopTab = 'heroes' | 'upgrades' | 'boosters';
 
-const HERO_GIFS: Record<HeroForm, string> = {
-  ben: benGif,
-  xlr8: xlr8Gif,
-  diamondhead: diamondheadGif,
-  heatblast: heatblastGif,
-  fourarms: fourarmsGif,
+const HERO_ICONS: Record<HeroForm, AnimatedIconName> = {
+  ben: 'ben',
+  xlr8: 'xlr8',
+  diamondhead: 'diamondhead',
+  heatblast: 'heatblast',
+  fourarms: 'fourarms',
 };
 
 const UPGRADE_META: Record<
   PowerUpUpgradeKind,
-  { name: string; desc: string; gif: string; accent: string }
+  { name: string; desc: string; icon: AnimatedIconName; accent: string }
 > = {
   jetpack: {
     name: 'Omnitrix Jetpack',
     desc: 'Extends sky flight & skyway orb streaks.',
-    gif: jetpackGif,
+    icon: 'jetpack',
     accent: '#4ade80',
   },
   magnet: {
     name: 'Orb Magnet',
     desc: 'Extends wide-lane automatic orb pull duration.',
-    gif: magnetGif,
+    icon: 'magnet',
     accent: '#38bdf8',
   },
   multiplier: {
     name: '2X Score Core',
     desc: 'Extends double-score multiplier window.',
-    gif: multiplierGif,
+    icon: 'multiplier',
     accent: '#facc15',
   },
   shield: {
     name: 'Omni-Shield',
     desc: 'Extends crash-blocking forcefield timer.',
-    gif: shieldGif,
+    icon: 'shield',
     accent: '#2dd4bf',
   },
 };
 
-const BOOSTER_GIFS: Record<BoosterKind, string> = {
-  headstart: headstartGif,
-  startShield: shieldGif,
+const BOOSTER_ICONS: Record<BoosterKind, AnimatedIconName> = {
+  headstart: 'headstart',
+  startShield: 'shield',
 };
 
-const MISSION_GIFS: Record<DailyMission['id'], string> = {
-  distance: speedGif,
-  orbs: orbGif,
-  powerups: omnitrixGif,
-  highscore: trophyGif,
-  revives: shieldGif,
-  smashes: smashGif,
-  xlr8_run: xlr8Gif,
-  heatblast_orbs: heatblastGif,
-  no_slide_300: headstartGif,
-  near_misses: speedGif,
-  combos: multiplierGif,
+const MISSION_ICONS: Record<DailyMission['id'], AnimatedIconName> = {
+  distance: 'speed',
+  orbs: 'orb',
+  powerups: 'omnitrix',
+  highscore: 'trophy',
+  revives: 'shield',
+  smashes: 'smash',
+  xlr8_run: 'xlr8',
+  heatblast_orbs: 'heatblast',
+  no_slide_300: 'headstart',
+  near_misses: 'speed',
+  combos: 'multiplier',
 };
 
 interface ShopModalProps {
@@ -118,6 +106,9 @@ export function ShopModal({
   onBuyBooster,
   onToggleArmBooster,
 }: ShopModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
+
   return (
     <AnimatePresence>
       {open && (
@@ -131,6 +122,11 @@ export function ShopModal({
           onClick={onClose}
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="shop-modal-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.94, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -141,16 +137,17 @@ export function ShopModal({
             {/* Shop Header */}
             <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={shopGif}
+                <AnimatedIcon
+                  name="shop"
                   alt="Station Shop"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                  lazy
                   className="w-10 h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-white truncate">
+                  <h2
+                    id="shop-modal-title"
+                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                  >
                     Bellwood Station Shop
                   </h2>
                   <p className="text-xs text-slate-400 truncate">
@@ -161,12 +158,10 @@ export function ShopModal({
 
               <div className="flex items-center gap-2 shrink-0">
                 <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/40 px-3 py-1.5 min-h-[40px]">
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Orb Coins"
-                    referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                    lazy
                     className="w-5 h-5 object-contain"
                   />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
@@ -189,9 +184,9 @@ export function ShopModal({
             <div className="grid grid-cols-3 gap-2 px-4 sm:px-6 py-3 bg-[#081018]/70 border-b border-white/10">
               {(
                 [
-                  { id: 'heroes', label: 'Heroes', gif: omnitrixGif },
-                  { id: 'upgrades', label: 'Upgrades', gif: speedGif },
-                  { id: 'boosters', label: 'Boosters', gif: headstartGif },
+                  { id: 'heroes', label: 'Heroes', icon: 'omnitrix' as AnimatedIconName },
+                  { id: 'upgrades', label: 'Upgrades', icon: 'speed' as AnimatedIconName },
+                  { id: 'boosters', label: 'Boosters', icon: 'headstart' as AnimatedIconName },
                 ] as const
               ).map((tab) => {
                 const selected = activeTab === tab.id;
@@ -206,12 +201,10 @@ export function ShopModal({
                         : 'bg-[#0d1824] hover:bg-[#152536] border-white/10 text-slate-300'
                     }`}
                   >
-                    <img
-                      src={tab.gif}
+                    <AnimatedIcon
+                      name={tab.icon}
                       alt=""
-                      referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                      lazy
                       className="w-5 h-5 object-contain shrink-0"
                     />
                     <span>{tab.label}</span>
@@ -246,12 +239,10 @@ export function ShopModal({
                           className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-1.5"
                           style={{ borderColor: `${hero.accent}66` }}
                         >
-                          <img
-                            src={HERO_GIFS[hero.id]}
+                          <AnimatedIcon
+                            name={HERO_ICONS[hero.id]}
                             alt={hero.name}
-                            referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                            lazy
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -319,12 +310,10 @@ export function ShopModal({
                             <span>Equip</span>
                           ) : (
                             <>
-                              <img
-                                src={orbGif}
+                              <AnimatedIcon
+                                name="orb"
                                 alt=""
-                                referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                                lazy
                                 className="w-4 h-4 object-contain"
                               />
                               <span className="font-mono-num">Unlock {hero.price}</span>
@@ -356,12 +345,10 @@ export function ShopModal({
                           className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-2"
                           style={{ borderColor: `${meta.accent}55` }}
                         >
-                          <img
-                            src={meta.gif}
+                          <AnimatedIcon
+                            name={meta.icon}
                             alt={meta.name}
-                            referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                            lazy
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -417,12 +404,10 @@ export function ShopModal({
                           </>
                         ) : (
                           <>
-                            <img
-                              src={orbGif}
+                            <AnimatedIcon
+                              name="orb"
                               alt=""
-                              referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                              lazy
                               className="w-4 h-4 object-contain"
                             />
                             <span className="font-mono-num">Upgrade {cost}</span>
@@ -454,12 +439,10 @@ export function ShopModal({
                           className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1620] border flex items-center justify-center p-2"
                           style={{ borderColor: `${meta.accent}55` }}
                         >
-                          <img
-                            src={BOOSTER_GIFS[kind]}
+                          <AnimatedIcon
+                            name={BOOSTER_ICONS[kind]}
                             alt={meta.name}
-                            referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                            lazy
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -503,12 +486,10 @@ export function ShopModal({
                               : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed opacity-70'
                           }`}
                         >
-                          <img
-                            src={orbGif}
+                          <AnimatedIcon
+                            name="orb"
                             alt=""
-                            referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                            lazy
                             className="w-4 h-4 object-contain"
                           />
                           <span className="font-mono-num">Buy {meta.price}</span>
@@ -538,6 +519,8 @@ export function MissionsModal({
   progression,
   onClaimMission,
 }: MissionsModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
   const completedCount = progression.missions.filter((m) => m.progress >= m.target).length;
 
   return (
@@ -553,6 +536,11 @@ export function MissionsModal({
           onClick={onClose}
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="missions-modal-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.94, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -563,16 +551,17 @@ export function MissionsModal({
             {/* Header */}
             <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={missionGif}
+                <AnimatedIcon
+                  name="mission"
                   alt="Daily Missions"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                  lazy
                   className="w-10 h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-white truncate">
+                  <h2
+                    id="missions-modal-title"
+                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                  >
                     Daily Missions
                   </h2>
                   <p className="text-xs text-slate-400 truncate">
@@ -583,12 +572,10 @@ export function MissionsModal({
 
               <div className="flex items-center gap-2 shrink-0">
                 <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/40 px-3 py-1.5 min-h-[40px]">
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Orb Coins"
-                    referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                    lazy
                     className="w-5 h-5 object-contain"
                   />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
@@ -626,12 +613,10 @@ export function MissionsModal({
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
                       <div className="w-12 h-12 shrink-0 rounded-xl bg-[#0d1824] border border-white/10 flex items-center justify-center p-2">
-                        <img
-                          src={MISSION_GIFS[mission.id]}
+                        <AnimatedIcon
+                          name={MISSION_ICONS[mission.id]}
                           alt=""
-                          referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                          lazy
                           className="w-full h-full object-contain"
                         />
                       </div>
@@ -675,12 +660,10 @@ export function MissionsModal({
                         </button>
                       ) : (
                         <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0d1824] border border-white/10 text-xs font-mono-num font-bold text-amber-300">
-                          <img
-                            src={orbGif}
+                          <AnimatedIcon
+                            name="orb"
                             alt=""
-                            referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                            lazy
                             className="w-4 h-4 object-contain"
                           />
                           <span>+{mission.reward}</span>
@@ -719,6 +702,8 @@ export function LoadoutDrawer({
   onToggleArmBooster,
   onOpenShop,
 }: LoadoutDrawerProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
   const previewCatalog = HERO_CATALOG.find((h) => h.id === previewForm) ?? HERO_CATALOG[0];
   const isUnlocked = progression.unlockedHeroes.includes(previewForm);
   const isEquipped = progression.equippedHero === previewForm;
@@ -736,6 +721,11 @@ export function LoadoutDrawer({
           className="absolute inset-0 z-30 flex items-end justify-center bg-black/55"
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loadout-drawer-title"
+            tabIndex={-1}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -756,7 +746,10 @@ export function LoadoutDrawer({
             <div className="mx-auto w-12 h-1.5 rounded-full bg-slate-600/80 mb-3" />
             <div className="flex items-center justify-between gap-2 mb-3">
               <div>
-                <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                <h2
+                  id="loadout-drawer-title"
+                  className="font-display text-base sm:text-lg font-bold text-white"
+                >
                   Hero &amp; Pre-Run Loadout
                 </h2>
                 <p className="text-[11px] text-slate-400">
@@ -776,12 +769,10 @@ export function LoadoutDrawer({
             {/* Active Hero Preview Banner */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#081018] border border-white/12 px-3.5 py-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src={HERO_GIFS[previewCatalog.id]}
+                <AnimatedIcon
+                  name={HERO_ICONS[previewCatalog.id]}
                   alt={previewCatalog.name}
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                  lazy
                   className="w-9 h-9 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
@@ -817,7 +808,7 @@ export function LoadoutDrawer({
                       : 'bg-slate-800 text-slate-400 border border-white/10 cursor-not-allowed'
                   }`}
                 >
-                  <img src={orbGif} alt="" referrerPolicy="no-referrer" className="w-4 h-4 object-contain" />
+                  <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
                   <span>
                     {progression.coins >= previewCatalog.price
                       ? `Unlock ${previewCatalog.price}`
@@ -825,6 +816,37 @@ export function LoadoutDrawer({
                   </span>
                 </button>
               )}
+            </div>
+
+            {/* Compact Hero Stats Mini-Bars */}
+            <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-[#081018]/90 border border-white/10 px-3 py-2">
+              {(
+                [
+                  { label: 'Speed', val: previewCatalog.stats.speed },
+                  { label: 'Magnet', val: previewCatalog.stats.magnet },
+                  { label: 'Shield', val: previewCatalog.stats.shield },
+                  { label: 'Special', val: previewCatalog.stats.special },
+                ] as const
+              ).map((stat) => (
+                <div key={stat.label} className="min-w-0">
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-300 mb-1">
+                    <span className="truncate">{stat.label}</span>
+                    <span className="font-mono-num text-slate-400">{stat.val}/5</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-0.5">
+                    {[1, 2, 3, 4, 5].map((seg) => (
+                      <div
+                        key={seg}
+                        className="h-1.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            seg <= stat.val ? previewCatalog.accent : 'rgba(148,163,184,0.2)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* 5-Hero Selector Strip */}
@@ -848,12 +870,10 @@ export function LoadoutDrawer({
                             : 'bg-[#081018] hover:bg-[#111c28] text-slate-400 border-white/10'
                     }`}
                   >
-                    <img
-                      src={HERO_GIFS[hero.id]}
+                    <AnimatedIcon
+                      name={HERO_ICONS[hero.id]}
                       alt={hero.name}
-                      referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                      lazy
                       className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
                     />
                     <div className="text-left leading-tight">
@@ -891,12 +911,10 @@ export function LoadoutDrawer({
                     }`}
                   >
                     <span className="inline-flex items-center gap-2 min-w-0">
-                      <img
-                        src={BOOSTER_GIFS[kind]}
+                      <AnimatedIcon
+                        name={BOOSTER_ICONS[kind]}
                         alt={meta.name}
-                        referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
+                        lazy
                         className="w-5 h-5 object-contain shrink-0"
                       />
                       <span className="font-semibold truncate">{meta.name}</span>
@@ -927,6 +945,7 @@ interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   settings: GameSettings;
+  bootAntialias?: boolean;
   onUpdateSettings: (next: GameSettings) => void;
 }
 
@@ -934,8 +953,14 @@ export function SettingsModal({
   open,
   onClose,
   settings,
+  bootAntialias,
   onUpdateSettings,
 }: SettingsModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
+  const desiredAntialias = settings.quality !== 'low';
+  const showReloadNote =
+    bootAntialias !== undefined && desiredAntialias !== bootAntialias;
   return (
     <AnimatePresence>
       {open && (
@@ -949,13 +974,18 @@ export function SettingsModal({
           className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-modal-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.94, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#081018]">
               <div className="flex items-center gap-2.5">
@@ -963,8 +993,10 @@ export function SettingsModal({
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="font-display text-lg font-bold text-white">Station Settings</h2>
-                  <p className="text-xs text-slate-400">Audio, graphics &amp; touch controls</p>
+                  <h2 id="settings-modal-title" className="font-display text-lg font-bold text-white">
+                    Station Settings
+                  </h2>
+                  <p className="text-xs text-slate-400">Audio, graphics, reachability &amp; colors</p>
                 </div>
               </div>
               <button
@@ -1034,11 +1066,12 @@ export function SettingsModal({
               {/* Graphics Quality */}
               <div>
                 <div className="text-xs font-semibold text-slate-200 mb-2">Graphics Quality</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {(
                     [
+                      { id: 'auto', label: 'Auto', hint: 'Adapts <45 FPS' },
                       { id: 'high', label: 'High', hint: 'Shadows + Sharp DPR' },
-                      { id: 'low', label: 'Low', hint: 'Battery Saver · 1x DPR' },
+                      { id: 'low', label: 'Low', hint: 'No Shadows · 1x DPR' },
                     ] as { id: GraphicsQuality; label: string; hint: string }[]
                   ).map((opt) => {
                     const active = settings.quality === opt.id;
@@ -1047,7 +1080,7 @@ export function SettingsModal({
                         key={opt.id}
                         type="button"
                         onClick={() => onUpdateSettings({ ...settings, quality: opt.id })}
-                        className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        className={`min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#122a1c] border-[#39e600]/80 text-white'
                             : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
@@ -1059,6 +1092,20 @@ export function SettingsModal({
                     );
                   })}
                 </div>
+                {showReloadNote && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#081018] border border-amber-400/40 px-3 py-2 text-[11px] text-amber-200">
+                    <span>
+                      Shadows, DPR &amp; particles updated live. Reload to toggle antialiasing.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="shrink-0 min-h-[34px] px-2.5 rounded-lg bg-amber-400 text-slate-950 font-display font-bold cursor-pointer"
+                    >
+                      Reload
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Control Mode */}
@@ -1091,7 +1138,340 @@ export function SettingsModal({
                 </div>
               </div>
 
+              {/* One-Hand Mode */}
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 mb-2">
+                  <Hand className="w-3.5 h-3.5 text-sky-400" />
+                  <span>One-Hand Button Layout</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'off', label: 'Split (Default)' },
+                      { id: 'left', label: 'Left Thumb' },
+                      { id: 'right', label: 'Right Thumb' },
+                    ] as { id: OneHandMode; label: string }[]
+                  ).map((opt) => {
+                    const active = settings.oneHandMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, oneHandMode: opt.id })}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs font-display font-bold text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#122a1c] border-[#39e600]/80 text-[#84ff4d]'
+                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Colorblind-Friendly Palette */}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#081018] border border-white/12 px-3.5 py-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Eye className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-100">
+                      Colorblind-Friendly Mode
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      High-contrast Blue/Orange hazards &amp; shapes
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.colorblindMode}
+                  aria-label="Toggle colorblind-friendly mode"
+                  onClick={() =>
+                    onUpdateSettings({ ...settings, colorblindMode: !settings.colorblindMode })
+                  }
+                  className={`min-w-[60px] min-h-[44px] px-3 rounded-xl border font-display text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                    settings.colorblindMode
+                      ? 'bg-sky-500 border-sky-300 text-slate-950'
+                      : 'bg-[#132230] border-white/15 text-slate-300'
+                  }`}
+                >
+                  {settings.colorblindMode ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
               <PWAInstallButton />
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface AchievementsModalProps {
+  open: boolean;
+  onClose: () => void;
+  progression: ProgressionState;
+  onClaimAchievement: (id: AchievementId) => void;
+}
+
+export function AchievementsModal({
+  open,
+  onClose,
+  progression,
+  onClaimAchievement,
+}: AchievementsModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
+  const items = getAchievementList(progression);
+  const completedCount = items.filter((a) => a.completed).length;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="achievements-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="achievements-modal-title"
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            data-no-swipe
+            className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#132230] border border-amber-400/40 flex items-center justify-center text-amber-300">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="achievements-modal-title"
+                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                  >
+                    Station Achievements
+                  </h2>
+                  <p className="text-xs text-slate-400 truncate">
+                    {completedCount}/{items.length} unlocked · Permanent career rewards
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close achievements"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-2.5">
+              {items.map((ach) => {
+                const pct = Math.max(0, Math.min(100, (ach.progress / ach.target) * 100));
+                return (
+                  <div
+                    key={ach.id}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                      ach.claimed
+                        ? 'bg-[#0b1914] border-[#39e600]/30 opacity-80'
+                        : ach.completed
+                          ? 'bg-[#12261c] border-[#39e600]/75'
+                          : 'bg-[#081018] border-white/10'
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
+                          {ach.title}
+                        </h3>
+                        <span className="font-mono-num text-xs font-bold text-slate-300 shrink-0">
+                          {ach.progress.toLocaleString()} / {ach.target.toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5">{ach.desc}</p>
+                      <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: ach.completed ? '#39e600' : '#facc15',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end shrink-0">
+                      {ach.claimed ? (
+                        <span className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#132d1e] border border-[#39e600]/40 text-xs font-display font-bold text-[#84ff4d]">
+                          <Check className="w-4 h-4" />
+                          <span>Claimed</span>
+                        </span>
+                      ) : ach.completed ? (
+                        <button
+                          type="button"
+                          onClick={() => onClaimAchievement(ach.id)}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm cursor-pointer animate-cta-glow"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>Claim +{ach.reward}</span>
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-[#0d1824] border border-white/10 text-xs font-mono-num font-bold text-amber-300">
+                          <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
+                          <span>+{ach.reward}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface BestRunsModalProps {
+  open: boolean;
+  onClose: () => void;
+  progression: ProgressionState;
+}
+
+export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
+  const heroMap = new Map(HERO_CATALOG.map((h) => [h.id, h]));
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="bestruns-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bestruns-modal-title"
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            data-no-swipe
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#081018]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#132230] border border-amber-400/40 flex items-center justify-center text-amber-300">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="bestruns-modal-title"
+                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                  >
+                    Top 5 Station Runs
+                  </h2>
+                  <p className="text-xs text-slate-400 truncate">
+                    Local Bellwood Express Hall of Fame
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close best runs"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-2.5">
+              {progression.bestRuns.length === 0 ? (
+                <div className="rounded-2xl bg-[#081018] border border-white/10 p-6 text-center text-sm text-slate-400">
+                  Board the Express and complete a run to set your first record!
+                </div>
+              ) : (
+                progression.bestRuns.map((run, index) => {
+                  const heroMeta = heroMap.get(run.hero) ?? HERO_CATALOG[0];
+                  return (
+                    <div
+                      key={run.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                        index === 0
+                          ? 'bg-[#172318] border-amber-400/60'
+                          : 'bg-[#081018] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-display text-sm font-bold shrink-0 ${
+                            index === 0
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-[#132230] text-slate-200'
+                          }`}
+                        >
+                          #{index + 1}
+                        </span>
+                        <AnimatedIcon
+                          name={HERO_ICONS[heroMeta.id]}
+                          alt={heroMeta.name}
+                          lazy
+                          className="w-9 h-9 shrink-0 object-contain"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-mono-num text-base font-bold text-white truncate">
+                            {run.score.toLocaleString()} pts
+                          </div>
+                          <div className="text-xs text-slate-400 truncate">
+                            <span style={{ color: heroMeta.accent }} className="font-semibold">
+                              {heroMeta.shortName}
+                            </span>
+                            {' · '}
+                            <span className="font-mono-num">{run.distance.toLocaleString()}m</span>
+                            {run.date ? ` · ${run.date}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 rounded-lg bg-[#0e1c24] border border-white/10 px-2.5 py-1 text-xs font-mono-num font-bold text-[#84ff4d] shrink-0">
+                        <AnimatedIcon name="orb" alt="" lazy className="w-3.5 h-3.5 object-contain" />
+                        <span>+{run.coins}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </motion.div>
         </motion.div>

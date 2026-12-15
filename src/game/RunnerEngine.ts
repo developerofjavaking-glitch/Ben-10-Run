@@ -11,20 +11,30 @@ import {
   PowerUpUpgradeKind,
 } from './progression';
 import { GraphicsQuality, loadSettings } from './settings';
+import { safeGetItem, safeSetItem } from './storage';
 import {
   ActiveCollectible,
   ActiveObstacle,
   CHUNK_LEN,
   createLobbySlidingDoors,
   createParticleBurstPool,
+  createSentryBossRig,
   createSubwayStationLobby,
   createTrackChunks,
   LANE_X,
   NUM_CHUNKS,
   ParticleBurstPool,
+  SentryBossRig,
   TrackChunk,
   WorldEntityBuilder,
 } from './worldBuilder';
+import {
+  buildWaveSpecs,
+  getCandidatePatterns,
+  pickNonRepeatingPattern,
+  shuffleLanesInto,
+  WAVE_TUNING,
+} from './waveGenerator';
 
 export type GamePhase =
   | 'title'
@@ -49,12 +59,25 @@ export interface RunCompletionSummary {
   slidesCount: number;
   distanceAsXlr8: number;
   orbsAsHeatblast: number;
+  sentryBossesDefeated: number;
+  hero: HeroForm;
 }
 
 export interface HudNotice {
   text: string;
   accent: string;
   id: number;
+}
+
+export interface EngineDebugStats {
+  fps: number;
+  frameTimeMs: number;
+  avgFrameMs: number;
+  effectiveQuality: 'high' | 'low';
+  dpr: number;
+  drawCalls: number;
+  triangles: number;
+  phase: GamePhase;
 }
 
 export interface HudSnapshot {
@@ -92,6 +115,10 @@ export interface HudSnapshot {
   reviveTimer: number;
   reviveDuration: number;
   countdownText: string;
+  trainWarningLane: number | null;
+  bossActive: boolean;
+  bossWarningLanes: [boolean, boolean, boolean];
+  bossFiring: boolean;
 }
 
 export const TUNING = {
@@ -131,6 +158,24 @@ export const TUNING = {
   DEATH_ANIM_DURATION: 0.95,
   ZONE_INTERVAL_METERS: 500,
   ZONE_TRANSITION_SEC: 2.0,
+  AUTO_QUALITY_WINDOW_SEC: 3.0, // Lobby FPS sampling duration before Auto mode evaluates Low quality
+  AUTO_QUALITY_MIN_FPS: 45, // Switch Auto -> Low if average lobby FPS drops below this
+  REDUCED_MOTION_SHAKE_MULT: 0.15, // Camera shake multiplier when prefers-reduced-motion is enabled
+  REDUCED_MOTION_PAN_SPEED: 0.14, // Slower lobby camera pan speed under prefers-reduced-motion
+  REDUCED_MOTION_PAN_AMP: 0.35, // Softer lobby camera pan amplitude under prefers-reduced-motion
+  MOVING_TRAIN_WARN_SEC: 1.2, // Advance visual/horn warning before oncoming express reaches player
+  SENTRY_BOSS_INTERVAL_DIST: 1500, // Distance interval between Sentry Drone Boss salvos
+  SENTRY_BOSS_SALVOS: 3, // Number of laser sweeps per Sentry Boss encounter
+  SENTRY_BOSS_WARN_SEC: 0.8, // Telegraph duration before each boss laser salvo fires
+  SENTRY_BOSS_FIRE_SEC: 0.6, // Active laser firing window per salvo
+  SENTRY_BOSS_COOLDOWN_SEC: 0.45, // Recovery pause between boss salvos
+  SENTRY_BOSS_SCORE: 500, // Score bonus for surviving a Sentry Boss wave
+  SENTRY_BOSS_COINS: 25, // Orb Coin bonus for surviving a Sentry Boss wave
+  HEATBLAST_FIRE_TRAIL: true, // Passive: Heatblast burns nearby drones with flame aura
+  FOURARMS_TRAIN_SMASH: true, // Passive: Four Arms can smash 1 moving train per transformation
+  XLR8_DODGE_SLOWMO: true, // Passive: XLR8 triggers brief slow-mo on close-call dodges
+  XLR8_SLOWMO_DURATION: 0.3, // Slow-mo duration (seconds) after XLR8 near-miss
+  XLR8_SLOWMO_TIME_SCALE: 0.55, // Simulation time scale during XLR8 dodge slow-mo
 } as const;
 
 interface ZonePalette {
@@ -199,17 +244,28 @@ export class RunnerEngine {
   private onRunComplete?: (summary: RunCompletionSummary) => void;
   private onBoostersConsumed?: (used: BoosterKind[]) => void;
   private onPlayerAction?: (action: 'lane' | 'jump' | 'slide') => void;
+  private onAutoQualitySwitch?: () => void;
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private keyLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
+  private rimLight!: THREE.DirectionalLight;
+  private envTexture: THREE.Texture | null = null;
   private fog!: THREE.FogExp2;
   private currentZoneIndex = 0;
   private zoneLerpRemaining = 0;
   private isSoftwareGl = false;
-  private quality: GraphicsQuality = 'high';
+  private quality: GraphicsQuality = 'auto';
+  private effectiveQuality: 'high' | 'low' = 'high';
+  private bootAntialias = true;
+  private autoProbeDone = false;
+  private autoProbeTime = 0;
+  private autoProbeFrames = 0;
+  private reducedMotion = false;
+  private reducedMotionQuery: MediaQueryList | null = null;
   private swipeEnabled = true;
+  private colorblindMode = false;
 
   private mats!: GameMaterialLibrary;
   private hero!: HeroSuite;
@@ -221,6 +277,7 @@ export class RunnerEngine {
   private lobbyShuttleDoors: ReturnType<typeof createLobbySlidingDoors> | null = null;
   private entityBuilder!: WorldEntityBuilder;
   private particles!: ParticleBurstPool;
+  private bossRig!: SentryBossRig;
 
   private obstacles: ActiveObstacle[] = [];
   private collectibles: ActiveCollectible[] = [];
@@ -271,6 +328,7 @@ export class RunnerEngine {
   private slidesCount = 0;
   private distanceAsXlr8 = 0;
   private orbsAsHeatblast = 0;
+  private sentryBossesDefeated = 0;
   private bestScore = 0;
   private bestScoreAtRunStart = 0;
   private bestDistance = 0;
@@ -278,6 +336,15 @@ export class RunnerEngine {
   private lastPatternA = -1;
   private lastPatternB = -1;
   private laneScratch: [number, number, number] = [0, 1, 2];
+  private nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
+  private bossActive = false;
+  private bossPhase: 'idle' | 'warn' | 'fire' | 'cooldown' = 'idle';
+  private bossPhaseTimer = 0;
+  private bossSalvosRemaining = 0;
+  private bossWarningLanes: [boolean, boolean, boolean] = [false, false, false];
+  private trainWarningLane: number | null = null;
+  private fourArmsTrainSmashUsed = false;
+  private slowMoTimer = 0;
 
   private equippedHero: HeroForm = 'ben';
   private activeForm: HeroForm = 'ben';
@@ -349,6 +416,25 @@ export class RunnerEngine {
   private hitstopTimer = 0;
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
+  private lastTickStamp = 0;
+  private avgFrameMs = 16.7;
+  private debugStats: EngineDebugStats = {
+    fps: 60,
+    frameTimeMs: 16.7,
+    avgFrameMs: 16.7,
+    effectiveQuality: 'high',
+    dpr: 1,
+    drawCalls: 0,
+    triangles: 0,
+    phase: 'title',
+  };
+
+  private handleReducedMotionChange = (e: MediaQueryListEvent): void => {
+    this.reducedMotion = e.matches;
+    if (this.reducedMotion) {
+      this.formFlashTimer = 0;
+    }
+  };
 
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
@@ -356,6 +442,12 @@ export class RunnerEngine {
     const settings = loadSettings();
     this.quality = settings.quality;
     this.swipeEnabled = settings.controlMode !== 'arrows';
+    this.colorblindMode = settings.colorblindMode;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = this.reducedMotionQuery.matches;
+      this.reducedMotionQuery.addEventListener('change', this.handleReducedMotionChange);
+    }
     this.loadRecords();
     this.initScene();
     this.bindEvents();
@@ -367,8 +459,8 @@ export class RunnerEngine {
 
   private loadRecords(): void {
     try {
-      this.bestScore = Number(localStorage.getItem(HIGH_SCORE_KEY) || 0) || 0;
-      this.bestDistance = Number(localStorage.getItem(HIGH_DIST_KEY) || 0) || 0;
+      this.bestScore = Number(safeGetItem(HIGH_SCORE_KEY) || 0) || 0;
+      this.bestDistance = Number(safeGetItem(HIGH_DIST_KEY) || 0) || 0;
     } catch {
       this.bestScore = 0;
       this.bestDistance = 0;
@@ -376,12 +468,8 @@ export class RunnerEngine {
   }
 
   private saveRecords(): void {
-    try {
-      localStorage.setItem(HIGH_SCORE_KEY, String(Math.floor(this.bestScore)));
-      localStorage.setItem(HIGH_DIST_KEY, String(Math.floor(this.bestDistance)));
-    } catch {
-      // ignore storage quota errors
-    }
+    safeSetItem(HIGH_SCORE_KEY, String(Math.floor(this.bestScore)));
+    safeSetItem(HIGH_DIST_KEY, String(Math.floor(this.bestDistance)));
   }
 
   private initScene(): void {
@@ -397,19 +485,21 @@ export class RunnerEngine {
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const initialHigh = !this.isSoftwareGl && this.quality !== 'low';
+    this.bootAntialias = initialHigh;
+    this.effectiveQuality = initialHigh ? 'high' : 'low';
+    this.autoProbeDone = this.quality !== 'auto';
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: this.bootAntialias,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl || this.quality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2)
-    );
+    this.renderer.toneMapping = initialHigh ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = initialHigh ? 1.12 : 1.0;
+    this.renderer.setPixelRatio(initialHigh ? Math.min(window.devicePixelRatio, 2) : 1);
     this.renderer.setSize(w, h);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.quality === 'high';
+    this.renderer.shadowMap.enabled = initialHigh;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -424,7 +514,8 @@ export class RunnerEngine {
     this.scene.fog = this.fog;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = initialHigh ? this.envTexture : null;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(62, w / h, 0.2, 220);
@@ -441,7 +532,7 @@ export class RunnerEngine {
 
     const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
     keyLight.position.set(12, 22, 14);
-    keyLight.castShadow = !this.isSoftwareGl && this.quality === 'high';
+    keyLight.castShadow = initialHigh;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 75;
@@ -456,9 +547,12 @@ export class RunnerEngine {
 
     const rimLight = new THREE.DirectionalLight(0x4ade80, 0.75);
     rimLight.position.set(-8, 8, -18);
+    rimLight.visible = initialHigh;
     this.scene.add(rimLight);
+    this.rimLight = rimLight;
 
     this.mats = createMaterialLibrary(this.renderer);
+    this.mats.setColorblindMode(this.colorblindMode);
     this.hero = createHeroSuite(this.mats);
     this.scene.add(this.hero.wrapper);
 
@@ -472,6 +566,8 @@ export class RunnerEngine {
 
     this.entityBuilder = new WorldEntityBuilder(this.mats);
     this.particles = createParticleBurstPool(this.scene);
+    this.particles.setQualityScale(initialHigh ? 1 : 0.35);
+    this.bossRig = createSentryBossRig(this.scene, this.mats);
 
     // Populate parked Subway Express trains in the Waiting Lobby & distant horizon waves
     this.spawnLobbyTrains();
@@ -538,8 +634,13 @@ export class RunnerEngine {
     if (this.mats) {
       this.mats.buildingMat.color.copy(palette.building);
       this.mats.stationRoof.color.copy(palette.roof);
-      this.mats.omniGlow.color.copy(palette.accentColor);
-      this.mats.omniGlow.emissive.copy(palette.accentEmissive);
+      if (this.colorblindMode) {
+        this.mats.omniGlow.color.setHex(0x38bdf8);
+        this.mats.omniGlow.emissive.setHex(0x0284c7);
+      } else {
+        this.mats.omniGlow.color.copy(palette.accentColor);
+        this.mats.omniGlow.emissive.copy(palette.accentEmissive);
+      }
     }
   }
 
@@ -567,200 +668,41 @@ export class RunnerEngine {
     this.hemiLight.groundColor.lerp(palette.hemiGround, alpha);
     this.mats.buildingMat.color.lerp(palette.building, alpha);
     this.mats.stationRoof.color.lerp(palette.roof, alpha);
-    this.mats.omniGlow.color.lerp(palette.accentColor, alpha);
-    this.mats.omniGlow.emissive.lerp(palette.accentEmissive, alpha);
-  }
-
-  private shuffleLanes(): [number, number, number] {
-    const arr = this.laneScratch;
-    arr[0] = 0;
-    arr[1] = 1;
-    arr[2] = 2;
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = arr[i];
-      arr[i] = arr[j];
-      arr[j] = tmp;
+    if (this.colorblindMode) {
+      this.mats.omniGlow.color.setHex(0x38bdf8);
+      this.mats.omniGlow.emissive.setHex(0x0284c7);
+    } else {
+      this.mats.omniGlow.color.lerp(palette.accentColor, alpha);
+      this.mats.omniGlow.emissive.lerp(palette.accentEmissive, alpha);
     }
-    return arr;
-  }
-
-  private pickPattern(candidates: number[]): number {
-    let chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    if (candidates.length > 1 && chosen === this.lastPatternA && chosen === this.lastPatternB) {
-      // Pick any non-repeating candidate without allocating a filtered array if possible
-      const startIdx = Math.floor(Math.random() * candidates.length);
-      for (let k = 0; k < candidates.length; k++) {
-        const candidate = candidates[(startIdx + k) % candidates.length];
-        if (candidate !== chosen) {
-          chosen = candidate;
-          break;
-        }
-      }
-    }
-    this.lastPatternB = this.lastPatternA;
-    this.lastPatternA = chosen;
-    return chosen;
   }
 
   private spawnWave(z: number): void {
-    const shuffleLanes = this.shuffleLanes();
+    const shuffleLanes = shuffleLanesInto(this.laneScratch);
     const dist = this.distance;
+    const candidates = getCandidatePatterns(dist);
+    const pattern = pickNonRepeatingPattern(candidates, this.lastPatternA, this.lastPatternB);
+    this.lastPatternB = this.lastPatternA;
+    this.lastPatternA = pattern;
 
-    // Distance-tiered pattern pool:
-    // 0-200m: easy patterns only (0: single barrier+orbs, 1: 1 train+ramp, 2: power-up/core+orbs)
-    // 200-600m: add laser gate + barrier (4) and slalom (3)
-    // 600m+: unlock two-lane blockade (5) & stair zigzag (6), weighting harder patterns more as distance grows
-    let candidates: number[];
-    if (dist < TUNING.EASY_MAX_DIST) {
-      candidates = [0, 0, 1, 2];
-    } else if (dist < TUNING.MID_MAX_DIST) {
-      candidates = [0, 1, 2, 3, 3, 4, 4];
-    } else if (dist < TUNING.HIGH_WEIGHT_DIST) {
-      candidates = [0, 1, 2, 3, 4, 4, 5, 5, 6, 6];
-    } else {
-      candidates = [1, 2, 3, 4, 4, 5, 5, 5, 6, 6, 6];
+    const wave = buildWaveSpecs(dist, shuffleLanes, pattern);
+    for (let i = 0; i < wave.obstacles.length; i++) {
+      const spec = wave.obstacles[i];
+      const obs = this.entityBuilder.createObstacle(
+        spec.kind,
+        spec.lane,
+        z + spec.zOffset,
+        spec.speedOffset
+      );
+      this.obstacles.push(obs);
+      this.scene.add(obs.mesh);
     }
 
-    const pattern = this.pickPattern(candidates);
-
-    if (pattern === 0) {
-      // Pattern 0 (Easy): Single low barrier + orb lines on open lanes
-      const barrierLane = shuffleLanes[0];
-      const barrier = this.entityBuilder.createObstacle('low_barrier', barrierLane, z);
-      this.obstacles.push(barrier);
-      this.scene.add(barrier.mesh);
-
-      const jumpOrb = this.entityBuilder.createCollectible('orb', barrierLane, 2.1, z);
-      this.collectibles.push(jumpOrb);
-      this.scene.add(jumpOrb.mesh);
-
-      const openLane = shuffleLanes[1];
-      for (let i = 0; i < 4; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', openLane, 0.9, z + 3 - i * 2.2);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
-      }
-    } else if (pattern === 1) {
-      // Pattern 1: Ramp flush with Hover-Train nose leading onto roof + roof orb trail
-      const trainLane = shuffleLanes[0];
-      const ramp = this.entityBuilder.createObstacle('ramp', trainLane, z + 7.28);
-      const train = this.entityBuilder.createObstacle('hover_train', trainLane, z, 0);
-      this.obstacles.push(ramp, train);
-      this.scene.add(ramp.mesh, train.mesh);
-
-      for (let i = 0; i < 4; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', trainLane, 3.65, z + 3.2 - i * 2.2);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
-      }
-
-      if (dist >= TUNING.EASY_MAX_DIST) {
-        const sideLane = shuffleLanes[1];
-        const barrier = this.entityBuilder.createObstacle('low_barrier', sideLane, z);
-        this.obstacles.push(barrier);
-        this.scene.add(barrier.mesh);
-      }
-    } else if (pattern === 2) {
-      // Pattern 2: Omnitrix Core OR Power-Up (Jetpack, Magnet, 2X Multiplier, Shield)
-      const puLane = shuffleLanes[0];
-      const puRoll = Math.random();
-      const pickupKind =
-        puRoll < 0.34
-          ? 'core'
-          : puRoll < 0.52
-            ? 'jetpack'
-            : puRoll < 0.68
-              ? 'magnet'
-              : puRoll < 0.84
-                ? 'multiplier'
-                : 'shield';
-      const pickup = this.entityBuilder.createCollectible(pickupKind, puLane, 1.15, z);
-      this.collectibles.push(pickup);
-      this.scene.add(pickup.mesh);
-
-      if (dist >= TUNING.EASY_MAX_DIST) {
-        const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 0);
-        const gate = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z + 2);
-        this.obstacles.push(train, gate);
-        this.scene.add(train.mesh, gate.mesh);
-      } else {
-        const barrier = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z);
-        this.obstacles.push(barrier);
-        this.scene.add(barrier.mesh);
-      }
-    } else if (pattern === 3) {
-      // Pattern 3: Slalom barriers + laser gate (or drone at 600m+) leaving an open escape lane
-      const b1 = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[0], z + 2);
-      const midKind = dist >= TUNING.MID_MAX_DIST ? 'drone' : 'laser_gate';
-      const midObs = this.entityBuilder.createObstacle(midKind, shuffleLanes[1], z - 4.5);
-      this.obstacles.push(b1, midObs);
-      this.scene.add(b1.mesh, midObs.mesh);
-
-      for (let i = 0; i < 3; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.9, z + 3 - i * 2.4);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
-      }
-    } else if (pattern === 4) {
-      // Pattern 4 (Trio): Laser Gate (slide!) + Low Barrier (jump!) + Drone (at 600m+) / second barrier
-      const g = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[0], z);
-      const b = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z - 1.5);
-      this.obstacles.push(g, b);
-      this.scene.add(g.mesh, b.mesh);
-
-      const jumpOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[1], 2.15, z - 1.5);
-      const slideOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[0], 0.68, z);
-      this.collectibles.push(jumpOrb, slideOrb);
-      this.scene.add(jumpOrb.mesh, slideOrb.mesh);
-
-      if (dist >= TUNING.MID_MAX_DIST) {
-        const d = this.entityBuilder.createObstacle('drone', shuffleLanes[2], z - 9.5);
-        this.obstacles.push(d);
-        this.scene.add(d.mesh);
-        const droneOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.68, z - 9.5);
-        this.collectibles.push(droneOrb);
-        this.scene.add(droneOrb.mesh);
-      }
-    } else if (pattern === 5) {
-      // Pattern 5: Two-lane Hover-Train blockade with one guaranteed open escape lane
-      const openLane = shuffleLanes[0];
-      const trainA = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 1.5, 0);
-      const trainB = this.entityBuilder.createObstacle('hover_train', shuffleLanes[2], z - 2.5, 0);
-      this.obstacles.push(trainA, trainB);
-      this.scene.add(trainA.mesh, trainB.mesh);
-
-      for (let i = 0; i < 4; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', openLane, 0.9, z + 3 - i * 2.3);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
-      }
-    } else {
-      // Pattern 6 (Stair): 3 staggered barrier steps where exactly 1 open lane shifts each step
-      const stepZ = [z + 4, z - 2.5, z - 9];
-      for (let s = 0; s < 3; s++) {
-        const openLane = shuffleLanes[s];
-        for (let lane = 0; lane < 3; lane++) {
-          if (lane === openLane) {
-            const orb = this.entityBuilder.createCollectible('orb', lane, 0.9, stepZ[s]);
-            this.collectibles.push(orb);
-            this.scene.add(orb.mesh);
-          } else {
-            const barrier = this.entityBuilder.createObstacle('low_barrier', lane, stepZ[s]);
-            this.obstacles.push(barrier);
-            this.scene.add(barrier.mesh);
-          }
-        }
-      }
-    }
-
-    // Bonus chance for a power-up on open track in non-pickup waves
-    if (pattern !== 2 && Math.random() < 0.22) {
-      const kinds: PowerUpKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
-      const chosen = kinds[Math.floor(Math.random() * kinds.length)];
-      const bonusPu = this.entityBuilder.createCollectible(chosen, shuffleLanes[2], 1.15, z - 12);
-      this.collectibles.push(bonusPu);
-      this.scene.add(bonusPu.mesh);
+    for (let i = 0; i < wave.collectibles.length; i++) {
+      const spec = wave.collectibles[i];
+      const item = this.entityBuilder.createCollectible(spec.kind, spec.lane, spec.y, z + spec.zOffset);
+      this.collectibles.push(item);
+      this.scene.add(item.mesh);
     }
   }
 
@@ -768,22 +710,55 @@ export class RunnerEngine {
     onRunComplete?: (summary: RunCompletionSummary) => void;
     onBoostersConsumed?: (used: BoosterKind[]) => void;
     onPlayerAction?: (action: 'lane' | 'jump' | 'slide') => void;
+    onAutoQualitySwitch?: () => void;
   }): void {
     this.onRunComplete = callbacks.onRunComplete;
     this.onBoostersConsumed = callbacks.onBoostersConsumed;
     this.onPlayerAction = callbacks.onPlayerAction;
+    this.onAutoQualitySwitch = callbacks.onAutoQualitySwitch;
+  }
+
+  public getDebugStats(): EngineDebugStats {
+    return this.debugStats;
+  }
+
+  public getBootAntialias(): boolean {
+    return this.bootAntialias;
+  }
+
+  private applyQualityMode(mode: 'high' | 'low'): void {
+    const high = mode === 'high' && !this.isSoftwareGl;
+    this.effectiveQuality = high ? 'high' : 'low';
+    if (!this.renderer) return;
+    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+    this.renderer.shadowMap.enabled = high;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.toneMapping = high ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = high ? 1.12 : 1.0;
+    if (this.scene) {
+      this.scene.environment = high ? this.envTexture : null;
+    }
+    if (this.keyLight) {
+      this.keyLight.castShadow = high;
+    }
+    if (this.rimLight) {
+      this.rimLight.visible = high;
+    }
+    this.particles?.setQualityScale(high ? 1 : 0.35);
+    this.handleResize();
   }
 
   public setQuality(quality: GraphicsQuality): void {
     this.quality = quality;
-    if (!this.renderer) return;
-    const high = quality === 'high' && !this.isSoftwareGl;
-    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
-    this.renderer.shadowMap.enabled = high;
-    if (this.keyLight) {
-      this.keyLight.castShadow = high;
+    if (quality === 'auto') {
+      this.autoProbeDone = false;
+      this.autoProbeTime = 0;
+      this.autoProbeFrames = 0;
+      this.applyQualityMode(this.isSoftwareGl ? 'low' : 'high');
+    } else {
+      this.autoProbeDone = true;
+      this.applyQualityMode(quality);
     }
-    this.handleResize();
   }
 
   public setSwipeEnabled(enabled: boolean): void {
@@ -791,6 +766,21 @@ export class RunnerEngine {
     if (!enabled) {
       this.swipePointerId = null;
       this.swipeConsumed = false;
+    }
+  }
+
+  public setColorblindMode(enabled: boolean): void {
+    this.colorblindMode = enabled;
+    this.mats?.setColorblindMode(enabled);
+    const palette = ZONE_PALETTES[this.currentZoneIndex];
+    if (this.mats && palette) {
+      if (enabled) {
+        this.mats.omniGlow.color.setHex(0x38bdf8);
+        this.mats.omniGlow.emissive.setHex(0x0284c7);
+      } else {
+        this.mats.omniGlow.color.copy(palette.accentColor);
+        this.mats.omniGlow.emissive.copy(palette.accentEmissive);
+      }
     }
   }
 
@@ -824,7 +814,7 @@ export class RunnerEngine {
     this.previewForm = form;
     this.hero.setForm(form);
     if (!silent) {
-      this.formFlashTimer = 0.4;
+      this.formFlashTimer = this.reducedMotion ? 0 : 0.4;
       this.lobbyPoseTimer = 0.65;
       const color =
         form === 'xlr8'
@@ -863,6 +853,8 @@ export class RunnerEngine {
       slidesCount: this.slidesCount,
       distanceAsXlr8: Math.floor(this.distanceAsXlr8),
       orbsAsHeatblast: this.orbsAsHeatblast,
+      sentryBossesDefeated: this.sentryBossesDefeated,
+      hero: this.equippedHero,
     });
   }
 
@@ -956,6 +948,20 @@ export class RunnerEngine {
     this.slidesCount = 0;
     this.distanceAsXlr8 = 0;
     this.orbsAsHeatblast = 0;
+    this.sentryBossesDefeated = 0;
+    this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
+    this.bossActive = false;
+    this.bossPhase = 'idle';
+    this.bossPhaseTimer = 0;
+    this.bossSalvosRemaining = 0;
+    this.bossWarningLanes[0] = false;
+    this.bossWarningLanes[1] = false;
+    this.bossWarningLanes[2] = false;
+    this.trainWarningLane = null;
+    this.fourArmsTrainSmashUsed = false;
+    this.slowMoTimer = 0;
+    this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.sentryBossesDefeated = 0;
 
     this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
@@ -975,6 +981,18 @@ export class RunnerEngine {
     this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
     this.orbRushTimer = 0;
     this.orbRushSpawnAccum = 0;
+    this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
+    this.bossActive = false;
+    this.bossPhase = 'idle';
+    this.bossPhaseTimer = 0;
+    this.bossSalvosRemaining = 0;
+    this.bossWarningLanes[0] = false;
+    this.bossWarningLanes[1] = false;
+    this.bossWarningLanes[2] = false;
+    this.trainWarningLane = null;
+    this.fourArmsTrainSmashUsed = false;
+    this.slowMoTimer = 0;
+    this.bossRig.update(false, 0, this.bossWarningLanes, false);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
     this.hudNotice = null;
@@ -1153,6 +1171,9 @@ export class RunnerEngine {
     this.activeForm = nextForm;
     this.formPermanent = false;
     this.formTimer = FORM_DURATION;
+    if (nextForm === 'fourarms') {
+      this.fourArmsTrainSmashUsed = false;
+    }
     this.hero.setForm(nextForm);
     this.squashY = 1.28;
     this.shakeIntensity = 0.18;
@@ -1450,6 +1471,14 @@ export class RunnerEngine {
       reviveTimer: this.reviveCountdown,
       reviveDuration: TUNING.REVIVE_COUNTDOWN_SEC,
       countdownText: this.getCountdownLabel(),
+      trainWarningLane: this.trainWarningLane,
+      bossActive: this.bossActive,
+      bossWarningLanes: [
+        this.bossWarningLanes[0],
+        this.bossWarningLanes[1],
+        this.bossWarningLanes[2],
+      ],
+      bossFiring: this.bossActive && this.bossPhase === 'fire',
     });
   }
 
@@ -1500,6 +1529,16 @@ export class RunnerEngine {
     if (this.orbComboCount >= TUNING.COMBO_TIER3_COUNT) return 3;
     if (this.orbComboCount >= TUNING.COMBO_TIER2_COUNT) return 2;
     return 1;
+  }
+
+  private pickBossTargetLanes(): void {
+    const shuffled = shuffleLanesInto(this.laneScratch);
+    this.bossWarningLanes[0] = false;
+    this.bossWarningLanes[1] = false;
+    this.bossWarningLanes[2] = false;
+    // Target 2 lanes and always leave shuffled[2] safe
+    this.bossWarningLanes[shuffled[0]] = true;
+    this.bossWarningLanes[shuffled[1]] = true;
   }
 
   private updatePlaying(dt: number, elapsed: number): void {
@@ -1643,7 +1682,7 @@ export class RunnerEngine {
     }
 
     // Trigger Orb Rush bonus segment every 1000m (5 seconds of 3-lane orbs, zero obstacles)
-    if (this.distance >= this.nextOrbRushDist && this.orbRushTimer <= 0) {
+    if (!this.bossActive && this.distance >= this.nextOrbRushDist && this.orbRushTimer <= 0) {
       this.orbRushTimer = TUNING.ORB_RUSH_DURATION;
       this.orbRushSpawnAccum = TUNING.ORB_RUSH_ROW_STEP;
       this.nextOrbRushDist += TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -1658,6 +1697,26 @@ export class RunnerEngine {
         }
       }
       this.nextSpawnZ = -85;
+    }
+
+    // Trigger Sentry Boss Wave every 1500m (when not in Orb Rush)
+    if (!this.bossActive && this.orbRushTimer <= 0 && this.distance >= this.nextBossDist) {
+      this.bossActive = true;
+      this.nextBossDist += TUNING.SENTRY_BOSS_INTERVAL_DIST;
+      this.bossSalvosRemaining = TUNING.SENTRY_BOSS_SALVOS;
+      this.bossPhase = 'warn';
+      this.bossPhaseTimer = TUNING.SENTRY_BOSS_WARN_SEC;
+      this.pickBossTargetLanes();
+      this.showNotice('SENTRY BOSS INCOMING!', '#ef4444', 2.0);
+      soundManager.play('smash');
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const obs = this.obstacles[i];
+        if (obs.z < -8) {
+          this.scene.remove(obs.mesh);
+          this.obstacles.splice(i, 1);
+        }
+      }
+      this.nextSpawnZ = -86;
     }
 
     if (this.orbRushTimer > 0) {
@@ -1675,6 +1734,69 @@ export class RunnerEngine {
       if (this.orbRushTimer === 0) {
         this.nextSpawnZ = -82;
       }
+    } else if (this.bossActive) {
+      this.bossPhaseTimer -= dt;
+      if (this.bossPhase === 'warn' && this.bossPhaseTimer <= 0) {
+        this.bossPhase = 'fire';
+        this.bossPhaseTimer = TUNING.SENTRY_BOSS_FIRE_SEC;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
+        soundManager.play('smash');
+      } else if (this.bossPhase === 'fire') {
+        if (
+          !isFlying &&
+          this.invulnTimer <= 0 &&
+          this.postJetpackGrace <= 0 &&
+          this.bossWarningLanes[this.lane] &&
+          Math.abs(this.playerX - LANE_X[this.lane]) < 0.85
+        ) {
+          if (this.shieldTimer > 0) {
+            this.shieldTimer = 0;
+            this.invulnTimer = 0.9;
+            this.hitstopTimer = 0.045;
+            this.shakeIntensity = 0.36;
+            soundManager.play('smash');
+            this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 24, 11);
+          } else if (this.activeForm !== 'ben') {
+            this.invulnTimer = 0.9;
+            this.revertToBen(true);
+          } else {
+            this.bossRig.update(false, elapsed, this.bossWarningLanes, false);
+            this.triggerCrash();
+            return;
+          }
+        }
+        if (this.bossPhaseTimer <= 0) {
+          this.bossSalvosRemaining -= 1;
+          if (this.bossSalvosRemaining <= 0) {
+            this.bossActive = false;
+            this.bossPhase = 'idle';
+            this.bossWarningLanes[0] = false;
+            this.bossWarningLanes[1] = false;
+            this.bossWarningLanes[2] = false;
+            this.sentryBossesDefeated += 1;
+            this.score += TUNING.SENTRY_BOSS_SCORE * scoreMult;
+            this.coinsEarned += TUNING.SENTRY_BOSS_COINS;
+            this.nextSpawnZ = -86;
+            soundManager.play('transform');
+            this.particles.spawn(0, 3.3, -15, 0x39e600, 28, 12);
+            this.showNotice(
+              `BOSS DEFEATED! +${TUNING.SENTRY_BOSS_SCORE} PTS · +${TUNING.SENTRY_BOSS_COINS} ORBS`,
+              '#39e600',
+              2.2
+            );
+          } else {
+            this.bossPhase = 'cooldown';
+            this.bossPhaseTimer = TUNING.SENTRY_BOSS_COOLDOWN_SEC;
+            this.bossWarningLanes[0] = false;
+            this.bossWarningLanes[1] = false;
+            this.bossWarningLanes[2] = false;
+          }
+        }
+      } else if (this.bossPhase === 'cooldown' && this.bossPhaseTimer <= 0) {
+        this.bossPhase = 'warn';
+        this.bossPhaseTimer = TUNING.SENTRY_BOSS_WARN_SEC;
+        this.pickBossTargetLanes();
+      }
     } else {
       // Advance spawn frontier & generate new waves with speed-scaled reaction gap
       this.nextSpawnZ += stepZ;
@@ -1684,6 +1806,8 @@ export class RunnerEngine {
         this.nextSpawnZ -= gap;
       }
     }
+
+    this.bossRig.update(this.bossActive, elapsed, this.bossWarningLanes, this.bossPhase === 'fire');
 
     // Spawn ongoing sky orbs while jetpack flight is active
     if (isFlying && this.jetpackTimer > 1.2) {
@@ -1698,6 +1822,8 @@ export class RunnerEngine {
     }
 
     // STEP 1: Advance all obstacles BEFORE computing ramp/train roof support & collisions
+    const prevTrainWarningLane = this.trainWarningLane;
+    let nextTrainWarningLane: number | null = null;
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       o.prevZ = o.z;
@@ -1711,15 +1837,49 @@ export class RunnerEngine {
         o.maxY = 1.82 + hover;
         if (o.rotorA) o.rotorA.rotation.y += dt * 22;
         if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
+
+        // Heatblast Passive: Flame aura incinerates nearby drones automatically
+        if (
+          TUNING.HEATBLAST_FIRE_TRAIL &&
+          this.activeForm === 'heatblast' &&
+          !o.smashed &&
+          Math.abs(o.z) < 3.6 &&
+          Math.abs(this.playerX - o.x) < 1.35
+        ) {
+          o.smashed = true;
+          this.scene.remove(o.mesh);
+          this.smashedCount += 1;
+          this.score += 150 * scoreMult;
+          soundManager.play('smash');
+          this.particles.spawn(o.x, 1.5, o.z, 0xf97316, 16, 9);
+          continue;
+        }
       } else if (o.kind === 'laser_gate' && o.beamMesh) {
         const pulse = 1 + Math.sin(elapsed * 16 + o.id) * 0.18;
         o.beamMesh.scale.set(pulse, 1, pulse);
+      } else if (o.kind === 'moving_train' && !o.smashed) {
+        const closingSpeed = Math.max(1, this.currentSpeed + o.speedOffset);
+        const frontZ = o.z + o.halfZ;
+        const timeToImpact = -frontZ / closingSpeed;
+        if (frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
+          if (!o.warningFired) {
+            o.warningFired = true;
+            soundManager.playHorn();
+          }
+          if (o.z - o.halfZ < 0.5) {
+            nextTrainWarningLane = o.lane;
+          }
+        }
       }
 
       if (o.z > 20) {
         this.scene.remove(o.mesh);
         this.obstacles.splice(i, 1);
       }
+    }
+    this.trainWarningLane = nextTrainWarningLane;
+    if (this.trainWarningLane !== prevTrainWarningLane) {
+      this.emitHud();
     }
 
     // Player horizontal/depth collision dimensions (shared across support & collision steps)
@@ -1871,10 +2031,20 @@ export class RunnerEngine {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp') continue;
 
-      const roofClearance = o.kind === 'hover_train' ? 0.30 : o.kind === 'drone' ? 0.22 : 0.14;
+      const isTrain = o.kind === 'hover_train' || o.kind === 'moving_train';
+      const roofClearance = isTrain
+        ? 0.30
+        : o.kind === 'drone'
+          ? 0.22
+          : o.kind === 'rail_gap'
+            ? 0.04
+            : 0.14;
       const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
       const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
-      const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
+      const overlapY =
+        o.kind === 'rail_gap'
+          ? playerMinY <= o.maxY - roofClearance
+          : playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
 
       if (overlapX && overlapZ && overlapY) {
         // Seamless ramp-top to train-roof transition at high speed
@@ -1887,12 +2057,17 @@ export class RunnerEngine {
           continue;
         }
 
-        // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains
+        // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains/gaps
         if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
-          if (o.kind === 'hover_train') {
+          if (isTrain) {
             this.playerY = o.maxY + 0.08;
             this.groundY = o.maxY;
             this.velY = 5.0;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else if (o.kind === 'rail_gap') {
+            this.playerY = 0.35;
+            this.velY = 10.5;
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
@@ -1903,8 +2078,33 @@ export class RunnerEngine {
           continue;
         }
 
-        // Diamondhead & Four Arms smash straight through barriers, laser gates, and drones
-        if ((this.activeForm === 'diamondhead' || this.activeForm === 'fourarms') && o.kind !== 'hover_train') {
+        // Four Arms Passive: Smash 1 oncoming Moving Train per Four Arms transformation
+        if (
+          TUNING.FOURARMS_TRAIN_SMASH &&
+          this.activeForm === 'fourarms' &&
+          !this.fourArmsTrainSmashUsed &&
+          o.kind === 'moving_train'
+        ) {
+          this.fourArmsTrainSmashUsed = true;
+          o.smashed = true;
+          this.scene.remove(o.mesh);
+          this.smashedCount += 1;
+          this.score += 350 * scoreMult;
+          this.hitstopTimer = 0.055;
+          this.shakeIntensity = 0.42;
+          soundManager.play('smash');
+          this.particles.spawn(o.x, 1.4, o.z, 0xef4444, 30, 12);
+          this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
+          this.emitHud();
+          continue;
+        }
+
+        // Diamondhead & Four Arms smash straight through barriers, laser gates, and drones (never rail_gap pits)
+        if (
+          (this.activeForm === 'diamondhead' || this.activeForm === 'fourarms') &&
+          !isTrain &&
+          o.kind !== 'rail_gap'
+        ) {
           o.smashed = true;
           this.scene.remove(o.mesh);
           this.smashedCount += 1;
@@ -1919,9 +2119,9 @@ export class RunnerEngine {
           continue;
         }
 
-        // Side-glance bounce if switching sideways into the flank of an active Hover-Train
+        // Side-glance bounce if switching sideways into the flank of an active train
         if (
-          o.kind === 'hover_train' &&
+          isTrain &&
           this.sideBounceCooldown <= 0 &&
           this.lane !== this.prevLane &&
           o.prevZ + o.halfZ > -playerHalfZ + 0.35 &&
@@ -1943,10 +2143,15 @@ export class RunnerEngine {
         if (this.shieldTimer > 0) {
           this.shieldTimer = 0;
           this.invulnTimer = 0.9;
-          if (o.kind === 'hover_train') {
+          if (isTrain) {
             this.playerY = o.maxY + 0.1;
             this.groundY = o.maxY;
             this.velY = 5.5;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else if (o.kind === 'rail_gap') {
+            this.playerY = 0.35;
+            this.velY = 11.0;
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
@@ -1961,13 +2166,18 @@ export class RunnerEngine {
           continue;
         }
 
-        // XLR8 or Diamondhead hitting a train/obstacle absorbs impact as a shield!
+        // Alien form absorbs impact as a shield!
         if (this.activeForm !== 'ben') {
           this.invulnTimer = 0.9;
-          if (o.kind === 'hover_train') {
+          if (isTrain) {
             this.playerY = o.maxY + 0.1;
             this.groundY = o.maxY;
             this.velY = 5.5;
+            this.isGrounded = false;
+            this.hero.wrapper.position.y = this.playerY;
+          } else if (o.kind === 'rail_gap') {
+            this.playerY = 0.35;
+            this.velY = 11.0;
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
@@ -2009,6 +2219,9 @@ export class RunnerEngine {
           this.score += TUNING.NEAR_MISS_POINTS * scoreMult;
           this.closeCall = { id: this.closeSeq++ };
           this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
+          if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
+            this.slowMoTimer = TUNING.XLR8_SLOWMO_DURATION;
+          }
           this.particles.spawn(this.playerX, this.playerY + 0.9, 0, 0xfacc15, 8, 5.5);
         }
       }
@@ -2114,14 +2327,16 @@ export class RunnerEngine {
       isFlying
     );
 
-    if (isFlying && Math.random() < dt * 36) {
-      this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
-    } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
-      this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
-    } else if (this.activeForm === 'heatblast' && Math.random() < dt * 28) {
-      this.particles.spawn(this.playerX, this.playerY + 0.85, 0.45, 0xf97316, 2, 3.8);
-    } else if (this.activeForm === 'fourarms' && Math.random() < dt * 22) {
-      this.particles.spawn(this.playerX, this.playerY + 0.65, 0.45, 0xef4444, 2, 3.2);
+    if (this.effectiveQuality === 'high') {
+      if (isFlying && Math.random() < dt * 36) {
+        this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
+      } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
+        this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
+      } else if (this.activeForm === 'heatblast' && Math.random() < dt * 28) {
+        this.particles.spawn(this.playerX, this.playerY + 0.85, 0.45, 0xf97316, 2, 3.8);
+      } else if (this.activeForm === 'fourarms' && Math.random() < dt * 22) {
+        this.particles.spawn(this.playerX, this.playerY + 0.65, 0.45, 0xef4444, 2, 3.2);
+      }
     }
 
     // Dynamic chase camera + speed FOV widening + decaying shake
@@ -2138,8 +2353,9 @@ export class RunnerEngine {
     }
 
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.3);
-    const sx = (Math.random() - 0.5) * this.shakeIntensity;
-    const sy = (Math.random() - 0.5) * this.shakeIntensity;
+    const shakeScale = this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 1;
+    const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale;
 
     _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.2 : 7.1);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
@@ -2234,8 +2450,9 @@ export class RunnerEngine {
 
     // Cinematic low-angle crash camera
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.45);
-    const sx = (Math.random() - 0.5) * this.shakeIntensity;
-    const sy = (Math.random() - 0.5) * this.shakeIntensity;
+    const deathShakeScale = this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 1;
+    const sx = (Math.random() - 0.5) * this.shakeIntensity * deathShakeScale;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity * deathShakeScale;
     _camTarget.set(
       this.playerX * 0.68 + this.deathFallDir * 1.45 + sx,
       2.55 + sy,
@@ -2368,13 +2585,14 @@ export class RunnerEngine {
       this.particles.spawn(dx, 0.4, dz, 0x94a3b8, 2, 0.55, 0.03);
     }
 
-    // 0.4s emissive pulse flash on hero form switch
-    if (this.formFlashTimer > 0) {
+    // 0.4s emissive pulse flash on hero form switch (disabled under prefers-reduced-motion)
+    if (!this.reducedMotion && this.formFlashTimer > 0) {
       this.formFlashTimer = Math.max(0, this.formFlashTimer - dt);
       const pulse = Math.sin((this.formFlashTimer / 0.4) * Math.PI);
       this.mats.omniGlow.emissiveIntensity = 1.35 + pulse * 1.55;
       this.mats.omnitrixDial.emissiveIntensity = 0.85 + pulse * 1.3;
     } else if (this.mats.omniGlow.emissiveIntensity !== 1.35) {
+      this.formFlashTimer = 0;
       this.mats.omniGlow.emissiveIntensity = 1.35;
       this.mats.omnitrixDial.emissiveIntensity = 0.85;
     }
@@ -2390,8 +2608,11 @@ export class RunnerEngine {
 
     // Showcase the Bellwood Central Subway Waiting Lobby, parked SVG Subway Express trains & hero
     this.hero.updateAnimation(dt, elapsed, 10, true, false, true, 1, 0, false, this.lobbyPoseTimer);
-    const panX = Math.sin(elapsed * 0.42) * 1.45;
-    const panZ = 5.4 + Math.cos(elapsed * 0.32) * 0.45;
+    const panRate = this.reducedMotion ? TUNING.REDUCED_MOTION_PAN_SPEED : 0.42;
+    const panAmpX = this.reducedMotion ? TUNING.REDUCED_MOTION_PAN_AMP : 1.45;
+    const panAmpZ = this.reducedMotion ? 0.14 : 0.45;
+    const panX = Math.sin(elapsed * panRate) * panAmpX;
+    const panZ = 5.4 + Math.cos(elapsed * panRate * 0.76) * panAmpZ;
     _camTarget.set(panX, 2.45, panZ);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-4 * dt));
     _lookTarget.set(0.35, 1.85, -4.5);
@@ -2422,12 +2643,22 @@ export class RunnerEngine {
 
   private tick = (): void => {
     if (this.disposed) return;
+    const nowMs = performance.now();
+    const frameMs = this.lastTickStamp > 0 ? Math.min(250, nowMs - this.lastTickStamp) : 16.7;
+    this.lastTickStamp = nowMs;
+    this.avgFrameMs = this.avgFrameMs * 0.92 + frameMs * 0.08;
+
     const rawDt = this.clock.getDelta();
     const dt = Math.min(rawDt, 0.05);
     const elapsed = this.clock.elapsedTime;
 
     if (this.phase === 'playing') {
-      this.updatePlaying(dt, elapsed);
+      let simDt = dt;
+      if (this.slowMoTimer > 0) {
+        this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+        simDt = dt * TUNING.XLR8_SLOWMO_TIME_SCALE;
+      }
+      this.updatePlaying(simDt, elapsed);
     } else if (this.phase === 'dying') {
       this.updateDying(dt, elapsed);
     } else if (this.phase === 'countdown') {
@@ -2465,7 +2696,10 @@ export class RunnerEngine {
         this.particles.spawn(this.playerX, 0.3, this.deathKnockZ, 0x65ff2e, 2, 3.0);
       }
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
-      const sx = (Math.random() - 0.5) * this.shakeIntensity * 0.4;
+      const sx =
+        (Math.random() - 0.5) *
+        this.shakeIntensity *
+        (this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 0.4);
       _camTarget.set(
         this.playerX * 0.65 + this.deathFallDir * 1.4 + Math.sin(elapsed * 0.45) * 0.65 + sx,
         2.5,
@@ -2479,6 +2713,32 @@ export class RunnerEngine {
     this.particles.update(dt);
     this.renderer.render(this.scene, this.camera);
 
+    // Auto quality benchmark during the first 3 seconds of lobby play
+    if (this.quality === 'auto' && !this.autoProbeDone && this.phase === 'title') {
+      if (frameMs < 240) {
+        this.autoProbeTime += frameMs / 1000;
+        this.autoProbeFrames += 1;
+      }
+      if (this.autoProbeTime >= TUNING.AUTO_QUALITY_WINDOW_SEC && this.autoProbeFrames >= 12) {
+        this.autoProbeDone = true;
+        const avgFps = this.autoProbeFrames / this.autoProbeTime;
+        if (avgFps < TUNING.AUTO_QUALITY_MIN_FPS || this.isSoftwareGl) {
+          this.quality = 'low';
+          this.applyQualityMode('low');
+          this.onAutoQualitySwitch?.();
+        }
+      }
+    }
+
+    this.debugStats.frameTimeMs = frameMs;
+    this.debugStats.avgFrameMs = this.avgFrameMs;
+    this.debugStats.fps = this.avgFrameMs > 0 ? Math.round(1000 / this.avgFrameMs) : 60;
+    this.debugStats.effectiveQuality = this.effectiveQuality;
+    this.debugStats.dpr = this.renderer.getPixelRatio();
+    this.debugStats.drawCalls = this.renderer.info.render.calls;
+    this.debugStats.triangles = this.renderer.info.render.triangles;
+    this.debugStats.phase = this.phase;
+
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
     } else {
@@ -2490,15 +2750,18 @@ export class RunnerEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     clearTimeout(this.rafId);
+    this.reducedMotionQuery?.removeEventListener('change', this.handleReducedMotionChange);
     this.unbindEvents();
     this.clearLobbyTrains();
     this.clearEntities();
     this.disposeChunks();
     this.stationLobby.dispose();
     this.entityBuilder.dispose();
+    this.bossRig.dispose();
     this.hero.dispose();
     this.particles.dispose();
     this.mats.dispose();
+    this.envTexture?.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

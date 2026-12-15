@@ -8,6 +8,7 @@ import startMp3 from '../assets/sfx/start.mp3';
 import transformMp3 from '../assets/sfx/transform.mp3';
 
 import { loadSettings } from './settings';
+import { safeGetItem, safeSetItem } from './storage';
 
 export type SfxKey =
   | 'jump'
@@ -56,12 +57,8 @@ class SoundManager {
     const settings = loadSettings();
     this.sfxVolume = settings.sfxVolume;
     this.musicVolume = settings.musicVolume;
-    try {
-      const saved = localStorage.getItem('ben10run_muted');
-      if (saved === 'true') this.muted = true;
-    } catch {
-      // ignore storage errors
-    }
+    const saved = safeGetItem('ben10run_muted');
+    if (saved === 'true') this.muted = true;
   }
 
   public init(): void {
@@ -240,11 +237,7 @@ class SoundManager {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    try {
-      localStorage.setItem('ben10run_muted', String(muted));
-    } catch {
-      // ignore storage errors
-    }
+    safeSetItem('ben10run_muted', String(muted));
     this.restartMusicLoop();
   }
 
@@ -253,7 +246,7 @@ class SoundManager {
     return this.muted;
   }
 
-  public play(key: SfxKey): void {
+  public play(key: SfxKey, playbackRate = 1.0): void {
     if (this.muted || this.sfxVolume <= 0.005) return;
     if (!this.initialized) this.init();
 
@@ -265,6 +258,7 @@ class SoundManager {
     this.poolIdx.set(key, (idx + 1) % pool.length);
 
     try {
+      audio.playbackRate = playbackRate;
       audio.currentTime = 0;
       const p = audio.play();
       if (p && typeof p.catch === 'function') {
@@ -275,6 +269,11 @@ class SoundManager {
     } catch {
       // ignore playback error
     }
+  }
+
+  // TODO: Replace pitched 'start' SFX with a dedicated `train-horn.mp3` file in `src/assets/sfx/` if desired.
+  public playHorn(): void {
+    this.play('start', 1.65);
   }
 }
 

@@ -1,7 +1,15 @@
 import { HeroForm } from './characterModels';
+import { safeGetItem, safeSetItem } from './storage';
 
 export type PowerUpUpgradeKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
 export type BoosterKind = 'headstart' | 'startShield';
+
+export interface HeroStats {
+  speed: number; // 1..5 bar segments
+  magnet: number; // 1..5 bar segments
+  shield: number; // 1..5 bar segments (hit absorption / smash durability)
+  special: number; // 1..5 bar segments (coin / slow-mo / fire-aura perk)
+}
 
 export interface HeroCatalogEntry {
   id: HeroForm;
@@ -11,6 +19,7 @@ export interface HeroCatalogEntry {
   perk: string;
   abilityDetail: string;
   accent: string;
+  stats: HeroStats;
 }
 
 export const HERO_CATALOG: HeroCatalogEntry[] = [
@@ -22,15 +31,17 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     perk: 'Balanced Runner',
     abilityDetail: 'Classic Bellwood runner ready for any Omnitrix Core.',
     accent: '#4ade80',
+    stats: { speed: 3, magnet: 2, shield: 2, special: 3 },
   },
   {
     id: 'xlr8',
     name: 'XLR8',
     shortName: 'XLR8',
     price: 150,
-    perk: 'Turbo Speed · 4.4m Magnet',
-    abilityDetail: '1.42x sprint speed, passive orb magnet, absorbs 1 hit.',
+    perk: 'Turbo Speed · 4.4m Magnet · Dodge Slow-Mo',
+    abilityDetail: '1.42x sprint speed, 4.4m orb pull, absorbs 1 hit, 0.3s slow-mo on close calls.',
     accent: '#38bdf8',
+    stats: { speed: 5, magnet: 5, shield: 3, special: 4 },
   },
   {
     id: 'diamondhead',
@@ -40,47 +51,30 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     perk: 'Crystal Smasher (+200)',
     abilityDetail: 'Shatters barriers, laser gates & drones for +200 pts.',
     accent: '#2dd4bf',
+    stats: { speed: 3, magnet: 2, shield: 5, special: 4 },
   },
   {
     id: 'heatblast',
     name: 'Heatblast',
     shortName: 'Heatblast',
     price: 400,
-    perk: '2X Orb Coins · Flame Dash',
-    abilityDetail: 'Every orb banks 2 Coins, 1.18x speed, absorbs 1 hit.',
+    perk: '2X Orb Coins · Drone Burn Aura',
+    abilityDetail: 'Every orb banks 2 Coins, burns nearby drones, 1.18x speed.',
     accent: '#f97316',
+    stats: { speed: 4, magnet: 2, shield: 3, special: 5 },
   },
   {
     id: 'fourarms',
     name: 'Four Arms',
     shortName: 'Four Arms',
     price: 550,
-    perk: 'Titan Smash (+250) · 3.2m Pull',
-    abilityDetail: 'Smashes obstacles for +250 pts, pulls orbs, absorbs 1 hit.',
+    perk: 'Titan Smash (+250) · Express Train Smash',
+    abilityDetail: 'Smashes obstacles + 1 oncoming express train, 3.2m pull.',
     accent: '#ef4444',
+    stats: { speed: 3, magnet: 4, shield: 5, special: 5 },
   },
 ];
 
-/**
- * ECONOMY BALANCE TABLE (Phase 6)
- * -------------------------------------------------------------------------
- * Avg early run (~350m, ~28 orbs):
- *   - Orbs:                    ~28 coins (56 as Heatblast)
- *   - Distance bonus (+5/100m): +15 coins (at 300-399m)
- *   - Total run earnings:       ~43 coins/run (3-4 runs ~= 150 coins -> XLR8)
- *
- * Hero Unlock Ladder:
- *   - XLR8:        150 coins (~3-4 runs)
- *   - Diamondhead: 250 coins (~5-6 runs)
- *   - Heatblast:   400 coins (~8-10 runs, boosts orb coins x2)
- *   - Four Arms:   550 coins (~11-13 runs)
- *
- * Upgrade Line Cost (5 tiers per power-up):
- *   - [90, 160, 250, 360, 500] = 1,360 coins total
- *   - At ~48 coins/run average (including occasional missions/level bonuses):
- *     ~25-30 runs to max out one full upgrade line.
- * -------------------------------------------------------------------------
- */
 export const UPGRADE_COSTS = [90, 160, 250, 360, 500] as const;
 export const MAX_UPGRADE_LEVEL = 5;
 export const DISTANCE_BONUS_STEP_METERS = 100;
@@ -127,9 +121,151 @@ export interface DailyMission {
   claimed: boolean;
 }
 
-export const PROGRESSION_VERSION = 5;
+export type AchievementId =
+  | 'first_run'
+  | 'runner_500'
+  | 'runner_1500'
+  | 'orbs_100'
+  | 'orbs_1000'
+  | 'score_10k'
+  | 'smash_25'
+  | 'close_20'
+  | 'combo_25'
+  | 'heroes_3'
+  | 'heroes_all'
+  | 'boss_1';
 
+export interface AchievementDefinition {
+  id: AchievementId;
+  title: string;
+  desc: string;
+  target: number;
+  reward: number;
+  getProgress: (state: ProgressionState) => number;
+}
+
+export interface AchievementStatus {
+  id: AchievementId;
+  title: string;
+  desc: string;
+  target: number;
+  progress: number;
+  reward: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface BestRunRecord {
+  id: string;
+  score: number;
+  distance: number;
+  hero: HeroForm;
+  coins: number;
+  date: string;
+}
+
+export const PROGRESSION_VERSION = 6;
+export const MAX_BEST_RUNS = 5;
 export const DAILY_STREAK_REWARDS = [20, 30, 40, 60, 80, 100, 200] as const;
+
+export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
+  {
+    id: 'first_run',
+    title: 'First Boarding',
+    desc: 'Complete 1 Bellwood Express run',
+    target: 1,
+    reward: 40,
+    getProgress: (s) => s.totalRuns,
+  },
+  {
+    id: 'runner_500',
+    title: 'Track Rookie',
+    desc: 'Reach 500m in a single run',
+    target: 500,
+    reward: 50,
+    getProgress: (s) => s.bestDistance,
+  },
+  {
+    id: 'runner_1500',
+    title: 'Galvan Sprinter',
+    desc: 'Reach 1,500m in a single run',
+    target: 1500,
+    reward: 120,
+    getProgress: (s) => s.bestDistance,
+  },
+  {
+    id: 'orbs_100',
+    title: 'Orb Gatherer',
+    desc: 'Collect 100 Omnitrix Orbs across all runs',
+    target: 100,
+    reward: 60,
+    getProgress: (s) => s.totalOrbs,
+  },
+  {
+    id: 'orbs_1000',
+    title: 'Omnitrix Vault',
+    desc: 'Collect 1,000 Omnitrix Orbs across all runs',
+    target: 1000,
+    reward: 180,
+    getProgress: (s) => s.totalOrbs,
+  },
+  {
+    id: 'score_10k',
+    title: 'Bellwood Ace',
+    desc: 'Score 10,000 points in a single run',
+    target: 10000,
+    reward: 110,
+    getProgress: (s) => s.bestScore,
+  },
+  {
+    id: 'smash_25',
+    title: 'Crystal Wrecking Crew',
+    desc: 'Smash 25 obstacles with alien forms',
+    target: 25,
+    reward: 80,
+    getProgress: (s) => s.totalSmashes,
+  },
+  {
+    id: 'close_20',
+    title: 'Razor Reflexes',
+    desc: 'Earn 20 Close-Call near misses',
+    target: 20,
+    reward: 85,
+    getProgress: (s) => s.totalNearMisses,
+  },
+  {
+    id: 'combo_25',
+    title: 'Combo Legend',
+    desc: 'Hit a 25+ Orb Combo streak',
+    target: 25,
+    reward: 95,
+    getProgress: (s) => s.bestCombo,
+  },
+  {
+    id: 'heroes_3',
+    title: 'Watch Master',
+    desc: 'Unlock 3 playable runners in the Shop',
+    target: 3,
+    reward: 100,
+    getProgress: (s) => s.unlockedHeroes.length,
+  },
+  {
+    id: 'heroes_all',
+    title: 'Full Omnitrix Playlist',
+    desc: 'Unlock all 5 heroes in Bellwood Station',
+    target: 5,
+    reward: 200,
+    getProgress: (s) => s.unlockedHeroes.length,
+  },
+  {
+    id: 'boss_1',
+    title: 'Sentry Buster',
+    desc: 'Survive 1 Sentry Drone Boss wave at 1,500m+',
+    target: 1,
+    reward: 150,
+    getProgress: (s) => s.bossesDefeated,
+  },
+];
 
 export interface LevelInfo {
   level: number;
@@ -171,6 +307,16 @@ export interface ProgressionState {
   missions: DailyMission[];
   totalRuns: number;
   totalRevives: number;
+  totalDistance: number;
+  totalOrbs: number;
+  totalSmashes: number;
+  totalNearMisses: number;
+  bestDistance: number;
+  bestScore: number;
+  bestCombo: number;
+  bossesDefeated: number;
+  achievementsClaimed: AchievementId[];
+  bestRuns: BestRunRecord[];
   streakDay: number;
   lastStreakClaimDate: string | null;
   tutorialCompleted: boolean;
@@ -178,19 +324,19 @@ export interface ProgressionState {
 
 const STORAGE_KEY = 'ben10run_progression_v1';
 
-function formatDateKey(date: Date): string {
+export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
-function getTodayDateKey(): string {
-  return formatDateKey(new Date());
+export function getTodayDateKey(now: Date = new Date()): string {
+  return formatDateKey(now);
 }
 
-function getYesterdayDateKey(): string {
-  const d = new Date();
+export function getYesterdayDateKey(now: Date = new Date()): string {
+  const d = new Date(now);
   d.setDate(d.getDate() - 1);
   return formatDateKey(d);
 }
@@ -308,6 +454,8 @@ const MISSION_TEMPLATES: readonly MissionTemplate[] = [
 ];
 
 const VALID_MISSION_IDS = new Set<MissionId>(MISSION_TEMPLATES.map((t) => t.id));
+const VALID_ACHIEVEMENT_IDS = new Set<AchievementId>(ACHIEVEMENT_CATALOG.map((a) => a.id));
+const VALID_HERO_FORMS = new Set<HeroForm>(['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms']);
 
 function hashDateSeed(dateKey: string): number {
   let h = 2166136261;
@@ -328,7 +476,7 @@ function createSeededRng(seed: number): () => number {
   };
 }
 
-function createDailyMissions(dateKey = getTodayDateKey(), level = 1): DailyMission[] {
+export function createDailyMissions(dateKey = getTodayDateKey(), level = 1): DailyMission[] {
   const rng = createSeededRng(hashDateSeed(dateKey));
   const pool = [...MISSION_TEMPLATES];
   for (let i = pool.length - 1; i > 0; i--) {
@@ -360,8 +508,8 @@ function createDailyMissions(dateKey = getTodayDateKey(), level = 1): DailyMissi
   });
 }
 
-function defaultState(): ProgressionState {
-  const today = getTodayDateKey();
+export function defaultProgressionState(now: Date = new Date()): ProgressionState {
+  const today = getTodayDateKey(now);
   return {
     version: PROGRESSION_VERSION,
     coins: 120,
@@ -386,54 +534,119 @@ function defaultState(): ProgressionState {
     missions: createDailyMissions(today, 1),
     totalRuns: 0,
     totalRevives: 0,
+    totalDistance: 0,
+    totalOrbs: 0,
+    totalSmashes: 0,
+    totalNearMisses: 0,
+    bestDistance: 0,
+    bestScore: 0,
+    bestCombo: 0,
+    bossesDefeated: 0,
+    achievementsClaimed: [],
+    bestRuns: [],
     streakDay: 0,
     lastStreakClaimDate: null,
     tutorialCompleted: false,
   };
 }
 
-function migrateProgression(raw: Partial<ProgressionState> & Record<string, unknown>): Partial<ProgressionState> {
+export function migrateProgression(
+  raw: Partial<ProgressionState> & Record<string, unknown>
+): Partial<ProgressionState> {
   const version = typeof raw.version === 'number' ? raw.version : 1;
   const migrated: Partial<ProgressionState> = { ...raw };
   if (version < 2) {
     migrated.version = 2;
   }
   if (version < 3) {
-    migrated.totalRevives = typeof raw.totalRevives === 'number' ? Math.max(0, Math.floor(raw.totalRevives)) : 0;
+    migrated.totalRevives =
+      typeof raw.totalRevives === 'number' ? Math.max(0, Math.floor(raw.totalRevives)) : 0;
     migrated.version = 3;
   }
   if (version < 4) {
     const runs = typeof raw.totalRuns === 'number' ? Math.max(0, Math.floor(raw.totalRuns)) : 0;
     migrated.xp = typeof raw.xp === 'number' ? Math.max(0, Math.floor(raw.xp)) : runs * 40;
-    migrated.streakDay = typeof raw.streakDay === 'number' ? Math.max(0, Math.min(7, Math.floor(raw.streakDay))) : 0;
-    migrated.lastStreakClaimDate = typeof raw.lastStreakClaimDate === 'string' ? raw.lastStreakClaimDate : null;
-    migrated.tutorialCompleted = typeof raw.tutorialCompleted === 'boolean' ? raw.tutorialCompleted : runs > 0;
+    migrated.streakDay =
+      typeof raw.streakDay === 'number'
+        ? Math.max(0, Math.min(7, Math.floor(raw.streakDay)))
+        : 0;
+    migrated.lastStreakClaimDate =
+      typeof raw.lastStreakClaimDate === 'string' ? raw.lastStreakClaimDate : null;
+    migrated.tutorialCompleted =
+      typeof raw.tutorialCompleted === 'boolean' ? raw.tutorialCompleted : runs > 0;
     migrated.version = 4;
   }
   if (version < 5) {
     migrated.version = 5;
   }
+  if (version < 6) {
+    migrated.totalDistance =
+      typeof raw.totalDistance === 'number' ? Math.max(0, Math.floor(raw.totalDistance)) : 0;
+    migrated.totalOrbs =
+      typeof raw.totalOrbs === 'number' ? Math.max(0, Math.floor(raw.totalOrbs)) : 0;
+    migrated.totalSmashes =
+      typeof raw.totalSmashes === 'number' ? Math.max(0, Math.floor(raw.totalSmashes)) : 0;
+    migrated.totalNearMisses =
+      typeof raw.totalNearMisses === 'number' ? Math.max(0, Math.floor(raw.totalNearMisses)) : 0;
+    migrated.bestDistance =
+      typeof raw.bestDistance === 'number' ? Math.max(0, Math.floor(raw.bestDistance)) : 0;
+    migrated.bestScore =
+      typeof raw.bestScore === 'number' ? Math.max(0, Math.floor(raw.bestScore)) : 0;
+    migrated.bestCombo =
+      typeof raw.bestCombo === 'number' ? Math.max(0, Math.floor(raw.bestCombo)) : 0;
+    migrated.bossesDefeated =
+      typeof raw.bossesDefeated === 'number' ? Math.max(0, Math.floor(raw.bossesDefeated)) : 0;
+    migrated.achievementsClaimed = Array.isArray(raw.achievementsClaimed)
+      ? raw.achievementsClaimed.filter((id): id is AchievementId =>
+          VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+        )
+      : [];
+    migrated.bestRuns = Array.isArray(raw.bestRuns) ? raw.bestRuns.slice(0, MAX_BEST_RUNS) : [];
+    migrated.version = 6;
+  }
   return migrated;
 }
 
-export function loadProgression(): ProgressionState {
-  const today = getTodayDateKey();
+function sanitizeBestRuns(raw: unknown): BestRunRecord[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (r): r is BestRunRecord =>
+        Boolean(r) &&
+        typeof r === 'object' &&
+        typeof (r as BestRunRecord).score === 'number' &&
+        typeof (r as BestRunRecord).distance === 'number'
+    )
+    .map((r, idx) => ({
+      id: typeof r.id === 'string' ? r.id : `run-${idx}`,
+      score: Math.max(0, Math.floor(r.score)),
+      distance: Math.max(0, Math.floor(r.distance)),
+      hero: VALID_HERO_FORMS.has(r.hero) ? r.hero : 'ben',
+      coins: typeof r.coins === 'number' ? Math.max(0, Math.floor(r.coins)) : 0,
+      date: typeof r.date === 'string' ? r.date : '',
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_BEST_RUNS);
+}
+
+export function loadProgression(now: Date = new Date()): ProgressionState {
+  const today = getTodayDateKey(now);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGetItem(STORAGE_KEY);
     if (!raw) {
-      const fresh = defaultState();
+      const fresh = defaultProgressionState(now);
       saveProgression(fresh);
       return fresh;
     }
     const rawParsed = JSON.parse(raw) as Partial<ProgressionState> & Record<string, unknown>;
-    const needsMigration = typeof rawParsed.version !== 'number' || rawParsed.version < PROGRESSION_VERSION;
+    const needsMigration =
+      typeof rawParsed.version !== 'number' || rawParsed.version < PROGRESSION_VERSION;
     const parsed = migrateProgression(rawParsed);
-    const base = defaultState();
-    const unlocked = Array.isArray(parsed.unlockedHeroes) && parsed.unlockedHeroes.length > 0
-      ? parsed.unlockedHeroes.filter((h): h is HeroForm =>
-          ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'].includes(h)
-        )
-      : base.unlockedHeroes;
+    const base = defaultProgressionState(now);
+    const unlocked =
+      Array.isArray(parsed.unlockedHeroes) && parsed.unlockedHeroes.length > 0
+        ? parsed.unlockedHeroes.filter((h): h is HeroForm => VALID_HERO_FORMS.has(h))
+        : base.unlockedHeroes;
     if (!unlocked.includes('ben')) unlocked.unshift('ben');
 
     const equipped: HeroForm =
@@ -450,7 +663,10 @@ export function loadProgression(): ProgressionState {
 
     const merged: ProgressionState = {
       version: PROGRESSION_VERSION,
-      coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : base.coins,
+      coins:
+        typeof parsed.coins === 'number' && parsed.coins >= 0
+          ? Math.floor(parsed.coins)
+          : base.coins,
       xp,
       unlockedHeroes: unlocked,
       equippedHero: equipped,
@@ -465,8 +681,10 @@ export function loadProgression(): ProgressionState {
         startShield: Math.max(0, Math.floor(parsed.boosters?.startShield ?? 0)),
       },
       armedBoosters: {
-        headstart: Boolean(parsed.armedBoosters?.headstart) && (parsed.boosters?.headstart ?? 0) > 0,
-        startShield: Boolean(parsed.armedBoosters?.startShield) && (parsed.boosters?.startShield ?? 0) > 0,
+        headstart:
+          Boolean(parsed.armedBoosters?.headstart) && (parsed.boosters?.headstart ?? 0) > 0,
+        startShield:
+          Boolean(parsed.armedBoosters?.startShield) && (parsed.boosters?.startShield ?? 0) > 0,
       },
       missionDate: today,
       missions: validMissions
@@ -474,14 +692,29 @@ export function loadProgression(): ProgressionState {
         : createDailyMissions(today, playerLevel),
       totalRuns: Math.max(0, Math.floor(parsed.totalRuns ?? 0)),
       totalRevives: Math.max(0, Math.floor(parsed.totalRevives ?? 0)),
+      totalDistance: Math.max(0, Math.floor(parsed.totalDistance ?? 0)),
+      totalOrbs: Math.max(0, Math.floor(parsed.totalOrbs ?? 0)),
+      totalSmashes: Math.max(0, Math.floor(parsed.totalSmashes ?? 0)),
+      totalNearMisses: Math.max(0, Math.floor(parsed.totalNearMisses ?? 0)),
+      bestDistance: Math.max(0, Math.floor(parsed.bestDistance ?? 0)),
+      bestScore: Math.max(0, Math.floor(parsed.bestScore ?? 0)),
+      bestCombo: Math.max(0, Math.floor(parsed.bestCombo ?? 0)),
+      bossesDefeated: Math.max(0, Math.floor(parsed.bossesDefeated ?? 0)),
+      achievementsClaimed: Array.isArray(parsed.achievementsClaimed)
+        ? parsed.achievementsClaimed.filter((id): id is AchievementId =>
+            VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+          )
+        : [],
+      bestRuns: sanitizeBestRuns(parsed.bestRuns),
       streakDay: Math.max(0, Math.min(7, Math.floor(parsed.streakDay ?? 0))),
-      lastStreakClaimDate: typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,
+      lastStreakClaimDate:
+        typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
     };
     if (!validMissions || needsMigration) saveProgression(merged);
     return merged;
   } catch {
-    return defaultState();
+    return defaultProgressionState(now);
   }
 }
 
@@ -492,9 +725,9 @@ function clampUpgrade(val: unknown): number {
 
 export function saveProgression(state: ProgressionState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    safeSetItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // ignore storage quota issues
+    // ignore serialization issues
   }
 }
 
@@ -519,9 +752,12 @@ export interface DailyStreakStatus {
   currentStreak: number;
 }
 
-export function getDailyStreakStatus(state: ProgressionState): DailyStreakStatus {
-  const today = getTodayDateKey();
-  const yesterday = getYesterdayDateKey();
+export function getDailyStreakStatus(
+  state: ProgressionState,
+  now: Date = new Date()
+): DailyStreakStatus {
+  const today = getTodayDateKey(now);
+  const yesterday = getYesterdayDateKey(now);
   if (state.lastStreakClaimDate === today) {
     const day = Math.max(1, state.streakDay);
     return {
@@ -541,10 +777,13 @@ export function getDailyStreakStatus(state: ProgressionState): DailyStreakStatus
   };
 }
 
-export function claimDailyStreak(current: ProgressionState): ProgressionState | null {
-  const status = getDailyStreakStatus(current);
+export function claimDailyStreak(
+  current: ProgressionState,
+  now: Date = new Date()
+): ProgressionState | null {
+  const status = getDailyStreakStatus(current, now);
   if (!status.canClaim) return null;
-  const today = getTodayDateKey();
+  const today = getTodayDateKey(now);
   const next: ProgressionState = {
     ...current,
     coins: current.coins + status.reward,
@@ -585,12 +824,56 @@ export function applyMissionClaim(
   return next;
 }
 
+export function getAchievementList(state: ProgressionState): AchievementStatus[] {
+  const claimedSet = new Set(state.achievementsClaimed);
+  return ACHIEVEMENT_CATALOG.map((def) => {
+    const progress = Math.min(def.target, Math.max(0, Math.floor(def.getProgress(state))));
+    return {
+      id: def.id,
+      title: def.title,
+      desc: def.desc,
+      target: def.target,
+      progress,
+      reward: def.reward,
+      completed: progress >= def.target,
+      claimed: claimedSet.has(def.id),
+    };
+  });
+}
+
+export function getClaimableAchievementsCount(state: ProgressionState): number {
+  return getAchievementList(state).filter((a) => a.completed && !a.claimed).length;
+}
+
+export function claimAchievement(
+  current: ProgressionState,
+  id: AchievementId
+): ProgressionState | null {
+  const status = getAchievementList(current).find((a) => a.id === id);
+  if (!status || !status.completed || status.claimed) return null;
+
+  const prevLv = getLevelInfo(current.xp).level;
+  const nextXp = current.xp + 35;
+  const nextLv = getLevelInfo(nextXp).level;
+  const levelUpBonus = Math.max(0, nextLv - prevLv) * 50;
+
+  const next: ProgressionState = {
+    ...current,
+    coins: current.coins + status.reward + levelUpBonus,
+    xp: nextXp,
+    achievementsClaimed: [...current.achievementsClaimed, id],
+  };
+  saveProgression(next);
+  return next;
+}
+
 export function recordRevivePurchase(
   current: ProgressionState,
-  cost: number
+  cost: number,
+  now: Date = new Date()
 ): ProgressionState | null {
   if (current.coins < cost) return null;
-  const today = getTodayDateKey();
+  const today = getTodayDateKey(now);
   const level = getLevelInfo(current.xp).level;
   const missionsBase =
     current.missionDate === today ? current.missions : createDailyMissions(today, level);
@@ -623,9 +906,12 @@ export function recordRunCompletion(
     slidesCount: number;
     distanceAsXlr8: number;
     orbsAsHeatblast: number;
-  }
+    sentryBossesDefeated?: number;
+    hero?: HeroForm;
+  },
+  now: Date = new Date()
 ): ProgressionState {
-  const today = getTodayDateKey();
+  const today = getTodayDateKey(now);
   const prevLv = getLevelInfo(current.xp).level;
   const missionsBase =
     current.missionDate === today ? current.missions : createDailyMissions(today, prevLv);
@@ -639,13 +925,22 @@ export function recordRunCompletion(
       case 'powerups':
         return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.pickups)) };
       case 'highscore':
-        return { ...m, progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.score))) };
+        return {
+          ...m,
+          progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.score))),
+        };
       case 'smashes':
         return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.smashedCount)) };
       case 'near_misses':
-        return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.nearMissesCount)) };
+        return {
+          ...m,
+          progress: Math.min(m.target, m.progress + Math.floor(run.nearMissesCount)),
+        };
       case 'combos':
-        return { ...m, progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.maxCombo))) };
+        return {
+          ...m,
+          progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.maxCombo))),
+        };
       case 'no_slide_300':
         return run.slidesCount === 0
           ? { ...m, progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.distance))) }
@@ -653,7 +948,10 @@ export function recordRunCompletion(
       case 'xlr8_run':
         return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.distanceAsXlr8)) };
       case 'heatblast_orbs':
-        return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.orbsAsHeatblast)) };
+        return {
+          ...m,
+          progress: Math.min(m.target, m.progress + Math.floor(run.orbsAsHeatblast)),
+        };
       default:
         return m;
     }
@@ -663,10 +961,31 @@ export function recordRunCompletion(
   const nextXp = current.xp + earnedXp;
   const nextLv = getLevelInfo(nextXp).level;
   const levelUpBonus = Math.max(0, nextLv - prevLv) * 50;
-  const totalRunCoins =
+  const runTotalCoins =
     Math.max(0, Math.floor(run.coinsEarned)) +
-    Math.max(0, Math.floor(run.distanceBonusCoins)) +
-    levelUpBonus;
+    Math.max(0, Math.floor(run.distanceBonusCoins));
+  const totalRunCoins = runTotalCoins + levelUpBonus;
+
+  const cleanScore = Math.max(0, Math.floor(run.score));
+  const cleanDist = Math.max(0, Math.floor(run.distance));
+  const cleanHero: HeroForm = run.hero ?? current.equippedHero;
+
+  const nextBestRuns: BestRunRecord[] =
+    cleanScore > 0
+      ? [
+          ...current.bestRuns,
+          {
+            id: `${now.getTime()}-${Math.floor(Math.random() * 10000)}`,
+            score: cleanScore,
+            distance: cleanDist,
+            hero: cleanHero,
+            coins: runTotalCoins,
+            date: today,
+          },
+        ]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, MAX_BEST_RUNS)
+      : current.bestRuns;
 
   const next: ProgressionState = {
     ...current,
@@ -675,6 +994,15 @@ export function recordRunCompletion(
     missionDate: today,
     missions: updatedMissions,
     totalRuns: current.totalRuns + 1,
+    totalDistance: current.totalDistance + cleanDist,
+    totalOrbs: current.totalOrbs + Math.max(0, Math.floor(run.orbs)),
+    totalSmashes: current.totalSmashes + Math.max(0, Math.floor(run.smashedCount)),
+    totalNearMisses: current.totalNearMisses + Math.max(0, Math.floor(run.nearMissesCount)),
+    bestDistance: Math.max(current.bestDistance, cleanDist),
+    bestScore: Math.max(current.bestScore, cleanScore),
+    bestCombo: Math.max(current.bestCombo, Math.floor(run.maxCombo)),
+    bossesDefeated: current.bossesDefeated + Math.max(0, Math.floor(run.sentryBossesDefeated ?? 0)),
+    bestRuns: nextBestRuns,
   };
   saveProgression(next);
   return next;

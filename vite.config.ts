@@ -92,9 +92,46 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,gif,mp3,woff,woff2}'],
+          globPatterns: [
+            'index.html',
+            'manifest.webmanifest',
+            'assets/*.{js,css,mp3,svg}',
+            'pwa-*.png',
+            'apple-touch-icon.png',
+            'icon.svg',
+            'favicon.ico',
+          ],
+          globIgnores: ['src/**', '**/og-image.jpg', '**/*.gif', '**/*.webp'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\.(?:gif|webp)(?:\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'animated-media-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.mp3(?:\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'audio-media-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

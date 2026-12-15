@@ -133,11 +133,24 @@ Vector SVGs from `src/assets/svg/` and `public/` are rasterized via `urlToCanvas
 ## Gameplay Systems & Architecture
 
 - **3 Cycling Environment Zones (`500m` each)**: Smoothly interpolates sky, exponential fog, directional/hemisphere lighting, building facades, and track accents across **Bellwood Central**, **Neon Industrial**, and **Sunset Overpass**.
-- **Progressive Wave Spawner & Orb Rush**: Speed-scaled wave spacing (`>= 25m`), Fisher–Yates lane shuffling, anti-repeat pattern memory, stair-step barriers, ramp-to-rooftop trains, and **Orb Rush** bonus trails every `1000m`.
+- **Progressive Wave Spawner & Hazards (`src/game/waveGenerator.ts`)**:
+  - Speed-scaled wave spacing (`>= 25m`), unbiased Fisher–Yates lane shuffling, anti-repeat pattern memory, stair-step barriers, ramp-to-rooftop trains, and **Orb Rush** bonus trails every `1000m`.
+  - **Oncoming Express Trains (`400m+`)**: Faster head-on trains with glowing headlights, horn SFX (`playHorn()`), and a `1.2s` lane warning banner.
+  - **Missing Rail Gaps (`200m+`)**: Recessed subway track pits that must be cleared by jumping or absorbing a hit with Omni-Shield.
+  - **Sentry Drone Boss (`1500m+`)**: Multi-salvo aerial boss firing 3 telegraphed laser sweeps (`0.8s` warning -> `0.6s` beam) while guaranteeing at least 1 safe lane (`+500` pts & `+25` Orbs on survival).
+- **Hero Combat Passives**:
+  - **Heatblast**: Passive fire aura automatically burns nearby drones (`HEATBLAST_FIRE_TRAIL`).
+  - **Four Arms**: Can smash 1 oncoming express train per transformation (`FOURARMS_TRAIN_SMASH`).
+  - **XLR8**: Triggers `0.3s` tactical slow-motion (`0.55x`) on close-call dodges (`XLR8_DODGE_SLOWMO`).
 - **Near-Miss & Orb Combo Scoring**: Passing within `0.35m` laterally or `0.25m` vertically triggers a `CLOSE! +50` spark bonus; rapid orb pickups build `x1` / `x2` (`10+`) / `x3` (`25+`) orb score combos.
 - **Dramatic 3D Death Animation & Second-Chance Revive**: Impact hitstop (`75ms`), knockback tumble out of obstacles, expanding red ground-slam shockwave + sparks, Omnitrix power-down flicker, low crash camera angle, and up to `3` wallet-orb revives (`50 / 100 / 200` Orbs) with `2.5s` invulnerability.
-- **Station Progression & 11 Daily Missions**: Local-only persistence (`ben10run_progression_v1` & `ben10run_settings_v1`) supporting 7-day login streaks, player XP levels (`+50` Orbs per level-up), 4 daily rotating missions, pre-run loadout drawer, and `+5` bonus coins every `100m`.
-- **Zero Per-Frame Allocations & Pooled Audio**: Pre-allocated 120-shard `InstancedMesh` GPU particle pool, reusable scratch `Vector3` math, automatic `SwiftShader`/software WebGL fallback, and pooled MP3 SFX (`start`, `lane`, `jump`, `slide`, `orb`, `transform`, `smash`, `crash`) + synthesized WebAudio lobby/run music.
+- **Station Progression, Achievements & Hall of Fame (`src/game/progression.ts`)**:
+  - Versioned persistence (`PROGRESSION_VERSION = 6` in `ben10run_progression_v1`) with backward-compatible migrations and a safe in-memory fallback (`src/game/storage.ts`) if browser storage is restricted.
+  - 7-day login streaks, player XP levels (`+50` Orbs per level-up), 4 daily seeded missions, 12 career achievements, Top-5 Best Runs Hall of Fame, Web Share / clipboard score sharing, and a `LeaderboardProvider` interface (`src/game/leaderboard.ts`).
+- **Performance, Lazy Loading & Accessibility**:
+  - **Graphics Modes (`Auto / High / Low`)**: `Auto` benchmarks lobby FPS over `3.0s` and switches smoothly to `Low` (`1x` DPR, no shadows/PMREM/toneMapping, reduced particles) if below `45 FPS`; respects `prefers-reduced-motion`.
+  - **Touch, One-Hand & Colorblind Accessibility**: Choose `Swipe + Arrows`, `Arrows Only`, or `Swipe Only`; optional **One-Hand Mode** (`Split / Left Thumb / Right Thumb`); **Colorblind-Friendly Mode** switching red/green hazards & pickups to high-contrast Okabe-Ito **Orange / Blue** with geometric lane markers (`▲` / `●`); focus-trapped accessible modals (`Esc` + `Tab`) and visible keyboard focus outlines.
+  - **PWA & Asset Optimization**: Dual `<picture>` animated **WebP** + **GIF** fallback (`loading="lazy"` on off-lobby icons), code-split lazy `RunnerEngine` + `three` chunk, and Workbox `CacheFirst` runtime caching (`sw.js` & `manifest` uncached; `/assets/*` immutable 1 year).
 
 ---
 
@@ -145,11 +158,30 @@ Vector SVGs from `src/assets/svg/` and `public/` are rasterized via `urlToCanvas
 
 | Action | Touch / On-Screen | Keyboard |
 | :--- | :--- | :--- |
-| **Switch Left / Right** | Swipe Left/Right or `<` / `>` Touch Arrows | `←` / `→` or `A` / `D` |
+| **Switch Left / Right** | Swipe Left/Right, Split Arrows, or One-Hand Thumb Pad | `←` / `→` or `A` / `D` |
 | **Jump** | Swipe Up or `↑` Touch Arrow | `↑`, `W`, or `Space` |
 | **Slide / Fast-Fall** | Swipe Down or `↓` Touch Arrow | `↓` or `S` |
 | **Pause / Resume** | Top-Right Pause Button | `Esc` or `P` |
 | **Station Hero Preview** | Drag Hero to Rotate · Tap Hero for Pose | — |
+| **Perf Overlay (Dev/QA)** | Append `?debug=1` to URL | — |
+
+---
+
+## Tuning Guide
+
+All core gameplay numbers live in `TUNING` (`src/game/RunnerEngine.ts`), `WAVE_TUNING` (`src/game/waveGenerator.ts`), and catalog constants (`src/game/progression.ts`):
+
+| File | Constant / Field | Default | Effect |
+| :--- | :--- | :--- | :--- |
+| `src/game/RunnerEngine.ts` | `BASE_START_SPEED` / `MAX_RAMP_SPEED` | `19.5` / `39.0` | Base run speed (m/s) and top speed cap |
+| `src/game/RunnerEngine.ts` | `WAVE_MIN_GAP` / `WAVE_SPEED_GAP_MULT` | `25` / `1.15` | Minimum Z spacing between obstacle waves |
+| `src/game/RunnerEngine.ts` | `REVIVE_COSTS` | `[50, 100, 200]` | Wallet orb cost per revive (max `3` per run) |
+| `src/game/RunnerEngine.ts` | `MOVING_TRAIN_WARN_SEC` | `1.2` | Advance visual + horn warning before oncoming express |
+| `src/game/RunnerEngine.ts` | `SENTRY_BOSS_INTERVAL_DIST` | `1500` | Distance interval between Sentry Boss encounters |
+| `src/game/RunnerEngine.ts` | `HEATBLAST_FIRE_TRAIL` / `FOURARMS_TRAIN_SMASH` / `XLR8_DODGE_SLOWMO` | `true` | Feature flags for alien combat passives |
+| `src/game/RunnerEngine.ts` | `AUTO_QUALITY_MIN_FPS` | `45` | FPS threshold for `Auto` -> `Low` fallback |
+| `src/game/waveGenerator.ts` | `MOVING_TRAIN_MIN_DIST` / `RAIL_GAP_MIN_DIST` | `400` / `200` | Unlock distances for Express Trains and Rail Gaps |
+| `src/game/progression.ts` | `UPGRADE_COSTS` / `DAILY_STREAK_REWARDS` | `[90..500]` / `[20..200]` | Shop upgrade pricing and 7-day login coin payouts |
 
 ---
 
@@ -161,12 +193,12 @@ This app is **100% static client-side** (no backend server or API keys required)
 
 1. Install dependencies and build the production bundle:
    ```bash
-   npm install
+   npm ci
    npm run build
    ```
 2. Open **[Netlify Drop](https://app.netlify.com/drop)** in your browser.
 3. Drag and drop the generated **`dist/`** folder onto the page.
-   - `public/_redirects` and `public/_headers` are automatically copied into `dist/_redirects` and `dist/_headers` during `npm run build`, giving you instant SPA routing, PWA service worker headers, and immutable asset caching with zero extra configuration.
+   - `public/_redirects` and `public/_headers` are automatically copied into `dist/_redirects` and `dist/_headers` during `npm run build`, giving you instant SPA routing, PWA service worker headers (`no-cache` on `sw.js`, `manifest.webmanifest`, `index.html`), and 1-year immutable asset caching.
 
 *(If connecting a Git repository to Netlify instead of Drop, [`netlify.toml`](./netlify.toml) handles `npm run build`, `dist` publish directory, redirects, and headers automatically.)*
 
@@ -180,21 +212,31 @@ This app is **100% static client-side** (no backend server or API keys required)
 
 ---
 
-## Local Development & Project Structure
+## Local Development, Tests & Project Structure
 
-**Requirements:** Node.js `20+` (22 LTS recommended) and `npm 10+`.
+**Requirements:** Node.js `20+` (Node `22 LTS` in `.nvmrc`) and `npm 10+`.
 
 ```bash
-npm install        # Install dependencies
-npm run dev        # Start Vite dev server at http://localhost:3000
-npm run lint       # Run TypeScript check (tsc --noEmit)
-npm run build      # Build production + PWA bundle into dist/
-npm run preview    # Preview built dist/ locally
-npm run clean      # Remove dist/ and dev-dist/
+npm ci                                        # Clean deterministic install
+npm run dev                                   # Start Vite dev server at http://localhost:3000
+npm run lint                                  # TypeScript strict check (tsc --noEmit)
+npm test                                      # Run unit tests (progression, storage, waves)
+node --experimental-strip-types scripts/sim-waves.mjs  # Run 2,000-seed wave fairness simulator
+npm run build                                 # Build production + PWA bundle into dist/
+npm run preview                               # Preview built dist/ locally
+npm run clean                                 # Remove dist/ and dev-dist/
 ```
+
+### Manual QA Checklist
+
+- [ ] **Station Lobby**: Lobby UI renders before/during Three.js boot, hero drag-rotate & tap pose work, Daily Reward claim grants Orbs, Loadout drawer shows Hero 4-bar stats & arms Boosters.
+- [ ] **Controls & Accessibility**: Swipe, Split Arrows, One-Hand Left/Right Thumb pads all respond cleanly (`>= 44px` hit targets); `Tab` / `Shift+Tab` and `Esc` trap & close every modal; Colorblind mode switches red/green hazards & orbs to Orange/Blue + `▲`/`●` badges.
+- [ ] **Core Gameplay**: Moving Train triggers `1.2s` warning + horn (`400m+`), Rail Gaps require jump/shield (`200m+`), Sentry Boss spawns at `1500m+` with `>= 1` safe lane, Near-Miss `"CLOSE! +50"` and `"COMBO x2/x3"` popups appear, Revive prompt deducts `50 -> 100 -> 200` from wallet.
+- [ ] **Persistence & PWA**: Top-5 Best Runs, 12 Achievements, Shop heroes/upgrades, and Daily Missions persist across reload; offline mode shows `Offline Mode — Playing from cache`; `?debug=1` shows live FPS/DPR/draw calls.
 
 ```text
 .
+├── .nvmrc                           # Pinned Node 22 LTS version
 ├── LICENSE                          # MIT License (2027)
 ├── netlify.toml                     # Netlify Git/CLI build, redirect & cache config
 ├── vercel.json                      # Vercel Vite build, SPA rewrite & cache config
@@ -202,6 +244,8 @@ npm run clean      # Remove dist/ and dev-dist/
 ├── index.html                       # Entry HTML, PWA/iOS meta tags & fonts
 ├── package.json                     # Scripts & dependencies (React 19, Three.js, Vite 8)
 ├── vite.config.ts                   # Vite + Tailwind v4 + VitePWA + vendor chunk splitting
+├── scripts/
+│   └── sim-waves.mjs                # 2,000-seed deterministic wave passability verifier
 ├── public/
 │   ├── _headers                     # Copied to dist/_headers for Netlify Drop caching
 │   ├── _redirects                   # Copied to dist/_redirects for Netlify Drop SPA routing
@@ -210,23 +254,32 @@ npm run clean      # Remove dist/ and dev-dist/
 └── src/
     ├── App.tsx                      # Station lobby, HUD, revive prompt, tutorial & controls
     ├── components/
-    │   ├── PwaStatus.tsx            # Install prompt, iOS install guide & offline banner
-    │   ├── StationOverlays.tsx      # Shop, Daily Missions, Loadout Drawer & Settings Modal
-    │   └── SvgIcons.tsx             # Inline React SVG title lockup & hero emblems
+    │   ├── AnimatedIcon.tsx         # WebP + GIF <picture> component with lazy decoding
+    │   ├── DebugOverlay.tsx         # Optional ?debug=1 FPS, DPR & draw call HUD
+    │   ├── PwaStatus.tsx            # Install prompt, iOS guide, update toast & offline banner
+    │   ├── StationOverlays.tsx      # Shop, Missions, Achievements, Top 5, Loadout & Settings
+    │   ├── SvgIcons.tsx             # Inline React SVG title lockup & hero emblems
+    │   └── useAccessibleModal.ts    # Focus trap, focus restore & Escape key handler
     ├── assets/
     │   ├── gif/                     # 17 animated hero, power-up & station badge GIFs
+    │   ├── webp/                    # 17 re-encoded animated WebP icons (~54% smaller)
     │   ├── images/                  # Key art & gameplay showcase renders
     │   ├── sfx/                     # 8 pooled MP3 sound effects
     │   └── svg/                     # Station sign & express train SVG textures
     └── game/
-        ├── RunnerEngine.ts          # Main loop, zones, swept collision, death anim, camera
+        ├── RunnerEngine.ts          # Main loop, zones, swept collision, boss, death anim, camera
+        ├── waveGenerator.ts         # Fair wave builder, distance tiers, Express Trains & Rail Gaps
         ├── characterModels.ts       # 3D Ben, XLR8, Diamondhead, Heatblast & Four Arms rigs
-        ├── worldBuilder.ts          # Station lobby, shuttle train, track chunks & GPU particles
-        ├── progression.ts           # Economy, 5 heroes, upgrades, boosters, streaks & missions
-        ├── settings.ts              # Audio volumes, graphics quality & touch control mode
-        ├── materials.ts             # Procedural CanvasTextures & PBR materials
+        ├── worldBuilder.ts          # Station lobby, shuttle train, boss rig, tracks & particles
+        ├── progression.ts           # Economy, hero stats, upgrades, achievements, streaks, missions
+        ├── leaderboard.ts           # LeaderboardProvider interface + LocalLeaderboardProvider
+        ├── storage.ts               # Safe localStorage wrapper with in-memory fallback & warning
+        ├── settings.ts              # Audio, graphics quality, control mode, one-hand & colorblind
+        ├── materials.ts             # Procedural CanvasTextures, PBR materials & colorblind palette
         ├── svgAssets.ts             # Inline SVGs & SVG-to-CanvasTexture helpers
-        └── audio.ts                 # Pooled MP3 SFX & WebAudio dynamic music
+        ├── audio.ts                 # Pooled MP3 SFX, horn pitch & WebAudio dynamic music
+        └── __tests__/
+            └── progression.test.ts  # Automated unit test suite (Vitest)
 ```
 
 ---

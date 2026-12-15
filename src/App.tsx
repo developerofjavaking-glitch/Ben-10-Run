@@ -4,53 +4,54 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Award,
+  Check,
   ChevronUp,
   Gift,
   Pause,
   Play,
   RotateCcw,
   Settings,
+  Share2,
   Sparkles,
+  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import benGif from './assets/gif/ben.gif';
-import diamondheadGif from './assets/gif/diamondhead.gif';
-import fourarmsGif from './assets/gif/fourarms.gif';
-import headstartGif from './assets/gif/headstart.gif';
-import heatblastGif from './assets/gif/heatblast.gif';
-import jetpackGif from './assets/gif/jetpack.gif';
-import magnetGif from './assets/gif/magnet.gif';
-import missionGif from './assets/gif/mission.gif';
-import multiplierGif from './assets/gif/multiplier.gif';
-import omnitrixGif from './assets/gif/omnitrix.gif';
-import orbGif from './assets/gif/orb.gif';
-import shieldGif from './assets/gif/shield.gif';
-import shopGif from './assets/gif/shop.gif';
-import smashGif from './assets/gif/smash.gif';
-import speedGif from './assets/gif/speed.gif';
-import trophyGif from './assets/gif/trophy.gif';
-import xlr8Gif from './assets/gif/xlr8.gif';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { AnimatedIcon, AnimatedIconName } from './components/AnimatedIcon';
+import { DebugOverlay } from './components/DebugOverlay';
 import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PWAUpdateToast,
+} from './components/PwaStatus';
+import {
+  AchievementsModal,
+  BestRunsModal,
   LoadoutDrawer,
   MissionsModal,
   SettingsModal,
   ShopModal,
   ShopTab,
 } from './components/StationOverlays';
-import { OfflineIndicator, PWAInstallButton } from './components/PwaStatus';
 import { Ben10TitleLockup } from './components/SvgIcons';
+import { useAccessibleModal } from './components/useAccessibleModal';
 import { soundManager } from './game/audio';
 import { HeroForm } from './game/characterModels';
+import { defaultLeaderboardProvider } from './game/leaderboard';
 import {
+  AchievementId,
   applyMissionClaim,
   BOOSTER_CATALOG,
   BoosterKind,
+  claimAchievement,
   claimDailyStreak,
   DailyMission,
+  getClaimableAchievementsCount,
   getDailyStreakStatus,
   getLevelInfo,
+  getTodayDateKey,
   HERO_CATALOG,
   loadProgression,
   markTutorialCompleted,
@@ -62,8 +63,14 @@ import {
   saveProgression,
   UPGRADE_COSTS,
 } from './game/progression';
-import { HudSnapshot, PowerUpKind, RunnerEngine } from './game/RunnerEngine';
+import type {
+  EngineDebugStats,
+  HudSnapshot,
+  PowerUpKind,
+  RunnerEngine,
+} from './game/RunnerEngine';
 import { GameSettings, loadSettings, saveSettings } from './game/settings';
+import { onStorageFallback } from './game/storage';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -100,75 +107,79 @@ const INITIAL_HUD: HudSnapshot = {
   reviveTimer: 0,
   reviveDuration: 5,
   countdownText: '',
+  trainWarningLane: null,
+  bossActive: false,
+  bossWarningLanes: [false, false, false],
+  bossFiring: false,
 };
 
 const FORM_LABELS: Record<
   HeroForm,
-  { name: string; shortName: string; perk: string; accent: string; gif: string }
+  { name: string; shortName: string; perk: string; accent: string; icon: AnimatedIconName }
 > = {
   ben: {
     name: 'Ben Tennyson',
     shortName: 'Ben 10',
     perk: 'Balanced Runner',
     accent: '#4ade80',
-    gif: benGif,
+    icon: 'ben',
   },
   xlr8: {
     name: 'XLR8',
     shortName: 'XLR8',
     perk: '1.42x Speed · 4.4m Magnet',
     accent: '#38bdf8',
-    gif: xlr8Gif,
+    icon: 'xlr8',
   },
   diamondhead: {
     name: 'Diamondhead',
     shortName: 'Diamondhead',
     perk: 'Crystal Smasher (+200)',
     accent: '#2dd4bf',
-    gif: diamondheadGif,
+    icon: 'diamondhead',
   },
   heatblast: {
     name: 'Heatblast',
     shortName: 'Heatblast',
     perk: '2X Orb Coins · Flame Dash',
     accent: '#f97316',
-    gif: heatblastGif,
+    icon: 'heatblast',
   },
   fourarms: {
     name: 'Four Arms',
     shortName: 'Four Arms',
     perk: 'Titan Smash (+250) · 3.2m Pull',
     accent: '#ef4444',
-    gif: fourarmsGif,
+    icon: 'fourarms',
   },
 };
 
 const POWERUP_META: Record<
   PowerUpKind,
-  { label: string; desc: string; gif: string; accent: string }
+  { label: string; desc: string; icon: AnimatedIconName; accent: string }
 > = {
   jetpack: {
     label: 'Jetpack',
     desc: 'Sky Flight + Orbs',
-    gif: jetpackGif,
+    icon: 'jetpack',
     accent: '#4ade80',
   },
   magnet: {
     label: 'Orb Magnet',
     desc: 'Pulls All Lanes',
-    gif: magnetGif,
+    icon: 'magnet',
     accent: '#38bdf8',
   },
   multiplier: {
     label: '2X Boost',
     desc: 'Double Score',
-    gif: multiplierGif,
+    icon: 'multiplier',
     accent: '#facc15',
   },
   shield: {
     label: 'Omni-Shield',
     desc: 'Blocks 1 Crash',
-    gif: shieldGif,
+    icon: 'shield',
     accent: '#2dd4bf',
   },
 };
@@ -178,6 +189,13 @@ type ArrowKeyId = 'left' | 'right' | 'down' | 'up';
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RunnerEngine | null>(null);
+  const pendingStartRef = useRef(false);
+  const [engineReady, setEngineReady] = useState(false);
+  const [debugEnabled] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('debug') === '1'
+  );
   const lastArrowAtRef = useRef<Record<ArrowKeyId, number>>({
     left: 0,
     right: 0,
@@ -194,7 +212,24 @@ export default function App() {
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [loadoutOpen, setLoadoutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [bestRunsOpen, setBestRunsOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [autoQualityToast, setAutoQualityToast] = useState(false);
+  const [storageNotice, setStorageNotice] = useState<string | null>(null);
+  const pauseModalRef = useRef<HTMLDivElement | null>(null);
+  const reviveModalRef = useRef<HTMLDivElement | null>(null);
+  const gameOverModalRef = useRef<HTMLDivElement | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   const [tutorialStep, setTutorialStep] = useState<0 | 1 | 2>(0);
+  const progressionRef = useRef(progression);
+  progressionRef.current = progression;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const tutorialRef = useRef<{ step: 0 | 1 | 2; completed: boolean }>({
     step: 0,
     completed: progression.tutorialCompleted,
@@ -216,63 +251,136 @@ export default function App() {
     }
   }, [hud.phase]);
 
+  // Unlock Web Audio on the very first user gesture, even before the 3D chunk finishes loading
+  useEffect(() => {
+    const unlockOnGesture = () => {
+      soundManager.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture, { capture: true });
+      window.removeEventListener('keydown', unlockOnGesture, { capture: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReducedMotion(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!autoQualityToast) return;
+    const id = window.setTimeout(() => setAutoQualityToast(false), 5000);
+    return () => window.clearTimeout(id);
+  }, [autoQualityToast]);
+
+  useEffect(() => {
+    return onStorageFallback((msg) => {
+      setStorageNotice(msg);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!storageNotice) return;
+    const id = window.setTimeout(() => setStorageNotice(null), 6500);
+    return () => window.clearTimeout(id);
+  }, [storageNotice]);
+
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const engine = new RunnerEngine(container, (snapshot) => {
-      setHud(snapshot);
-    });
+    let active = true;
+    let mountedEngine: RunnerEngine | null = null;
 
-    engine.setRunCallbacks({
-      onRunComplete: (summary) => {
-        setProgression((prev) => recordRunCompletion(prev, summary));
-      },
-      onBoostersConsumed: (used) => {
-        setProgression((prev) => {
-          const nextBoosters = { ...prev.boosters };
-          const nextArmed = { ...prev.armedBoosters };
-          used.forEach((b) => {
-            nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
-            nextArmed[b] = false;
+    void import('./game/RunnerEngine').then(({ RunnerEngine: EngineCtor }) => {
+      if (!active || !mountRef.current) return;
+
+      const engine = new EngineCtor(container, (snapshot) => {
+        setHud(snapshot);
+      });
+
+      engine.setRunCallbacks({
+        onRunComplete: (summary) => {
+          setProgression((prev) => recordRunCompletion(prev, summary));
+          if (summary.score > 0) {
+            void defaultLeaderboardProvider.submit({
+              playerName: 'Bellwood Runner',
+              score: summary.score,
+              distance: summary.distance,
+              hero: summary.hero,
+              date: getTodayDateKey(),
+            });
+          }
+        },
+        onBoostersConsumed: (used) => {
+          setProgression((prev) => {
+            const nextBoosters = { ...prev.boosters };
+            const nextArmed = { ...prev.armedBoosters };
+            used.forEach((b) => {
+              nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
+              nextArmed[b] = false;
+            });
+            const next: ProgressionState = {
+              ...prev,
+              boosters: nextBoosters,
+              armedBoosters: nextArmed,
+            };
+            saveProgression(next);
+            return next;
           });
-          const next: ProgressionState = {
-            ...prev,
-            boosters: nextBoosters,
-            armedBoosters: nextArmed,
-          };
-          saveProgression(next);
-          return next;
-        });
-      },
-      onPlayerAction: (action) => {
-        const cur = tutorialRef.current;
-        if (cur.completed) return;
-        if (cur.step === 0 && action === 'lane') {
-          setTutorialStep(1);
-        } else if (cur.step === 1 && action === 'jump') {
-          setTutorialStep(2);
-        } else if (cur.step === 2 && action === 'slide') {
-          setProgression((prev) => markTutorialCompleted(prev));
-        }
-      },
-    });
+        },
+        onPlayerAction: (action) => {
+          const cur = tutorialRef.current;
+          if (cur.completed) return;
+          if (cur.step === 0 && action === 'lane') {
+            setTutorialStep(1);
+          } else if (cur.step === 1 && action === 'jump') {
+            setTutorialStep(2);
+          } else if (cur.step === 2 && action === 'slide') {
+            setProgression((prev) => markTutorialCompleted(prev));
+          }
+        },
+        onAutoQualitySwitch: () => {
+          setSettings((prev) => {
+            const next: GameSettings = { ...prev, quality: 'low' };
+            saveSettings(next);
+            return next;
+          });
+          setAutoQualityToast(true);
+        },
+      });
 
-    const initialProg = loadProgression();
-    const initialSettings = loadSettings();
-    engine.setQuality(initialSettings.quality);
-    engine.setSwipeEnabled(initialSettings.controlMode !== 'arrows');
-    engine.syncLoadout({
-      equippedHero: initialProg.equippedHero,
-      upgrades: initialProg.upgrades,
-      armedBoosters: initialProg.armedBoosters,
-    });
-    engine.setLobbyPreviewForm(initialProg.equippedHero, true);
+      const currentProg = progressionRef.current;
+      const currentSettings = settingsRef.current;
+      engine.setQuality(currentSettings.quality);
+      engine.setSwipeEnabled(currentSettings.controlMode !== 'arrows');
+      engine.setColorblindMode(currentSettings.colorblindMode);
+      engine.syncLoadout({
+        equippedHero: currentProg.equippedHero,
+        upgrades: currentProg.upgrades,
+        armedBoosters: currentProg.armedBoosters,
+      });
+      engine.setLobbyPreviewForm(currentProg.equippedHero, true);
 
-    engineRef.current = engine;
+      mountedEngine = engine;
+      engineRef.current = engine;
+      setEngineReady(true);
+
+      if (pendingStartRef.current) {
+        pendingStartRef.current = false;
+        engine.startRun();
+      }
+    });
 
     return () => {
-      engine.dispose();
+      active = false;
+      mountedEngine?.dispose();
       engineRef.current = null;
     };
   }, []);
@@ -292,6 +400,11 @@ export default function App() {
     soundManager.setSfxVolume(next.sfxVolume);
     engineRef.current?.setQuality(next.quality);
     engineRef.current?.setSwipeEnabled(next.controlMode !== 'arrows');
+    engineRef.current?.setColorblindMode(next.colorblindMode);
+  }, []);
+
+  const getDebugStats = useCallback((): EngineDebugStats | null => {
+    return engineRef.current?.getDebugStats() ?? null;
   }, []);
 
   const handleStart = useCallback(() => {
@@ -300,8 +413,15 @@ export default function App() {
     setMissionsOpen(false);
     setLoadoutOpen(false);
     setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
+    setShareCopied(false);
     setTutorialStep(0);
-    engineRef.current?.startRun();
+    if (engineRef.current) {
+      engineRef.current.startRun();
+    } else {
+      pendingStartRef.current = true;
+    }
   }, []);
 
   const handlePauseToggle = useCallback(() => {
@@ -316,6 +436,9 @@ export default function App() {
     setMissionsOpen(false);
     setLoadoutOpen(false);
     setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
+    setShareCopied(false);
     engineRef.current?.returnToTitle();
   }, []);
 
@@ -333,6 +456,10 @@ export default function App() {
     soundManager.unlock();
     engineRef.current?.declineRevive();
   }, []);
+
+  useAccessibleModal(hud.phase === 'paused' && !settingsOpen, pauseModalRef, handlePauseToggle);
+  useAccessibleModal(hud.phase === 'revivePrompt', reviveModalRef);
+  useAccessibleModal(hud.phase === 'gameover', gameOverModalRef, handleReturnTitle);
 
   const handleToggleMute = useCallback(() => {
     const next = soundManager.toggleMute();
@@ -472,11 +599,44 @@ export default function App() {
     });
   }, []);
 
+  const handleClaimAchievement = useCallback((id: AchievementId) => {
+    soundManager.unlock();
+    setProgression((prev) => {
+      const next = claimAchievement(prev, id);
+      if (!next) return prev;
+      soundManager.play('transform');
+      return next;
+    });
+  }, []);
+
+  const handleShareScore = useCallback(async () => {
+    const shareText = `I ran ${hud.distance.toLocaleString()}m and scored ${hud.score.toLocaleString()} in Ben 10 Run! Can you beat me?`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: 'Ben 10 Run',
+          text: shareText,
+          url: window.location.href,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareText);
+        setShareCopied(true);
+        window.setTimeout(() => setShareCopied(false), 2200);
+      }
+    } catch {
+      // User dismissed share sheet or clipboard unavailable
+    }
+  }, [hud.distance, hud.score]);
+
   const openShop = useCallback((tab: ShopTab = 'heroes') => {
     soundManager.unlock();
     setMissionsOpen(false);
     setLoadoutOpen(false);
     setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
     setShopTab(tab);
     setShopOpen(true);
   }, []);
@@ -486,6 +646,8 @@ export default function App() {
     setShopOpen(false);
     setLoadoutOpen(false);
     setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
     setMissionsOpen(true);
   }, []);
 
@@ -494,6 +656,8 @@ export default function App() {
     setShopOpen(false);
     setMissionsOpen(false);
     setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
     setLoadoutOpen(true);
   }, []);
 
@@ -502,7 +666,29 @@ export default function App() {
     setShopOpen(false);
     setMissionsOpen(false);
     setLoadoutOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(false);
     setSettingsOpen(true);
+  }, []);
+
+  const openAchievements = useCallback(() => {
+    soundManager.unlock();
+    setShopOpen(false);
+    setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
+    setBestRunsOpen(false);
+    setAchievementsOpen(true);
+  }, []);
+
+  const openBestRuns = useCallback(() => {
+    soundManager.unlock();
+    setShopOpen(false);
+    setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
+    setAchievementsOpen(false);
+    setBestRunsOpen(true);
   }, []);
 
   const closeShop = useCallback(() => {
@@ -546,6 +732,7 @@ export default function App() {
   const claimableMissionsCount = progression.missions.filter(
     (m) => !m.claimed && m.progress >= m.target
   ).length;
+  const claimableAchievementsCount = getClaimableAchievementsCount(progression);
   const completedMissionsCount = progression.missions.filter((m) => m.progress >= m.target).length;
 
   const activePowerUps: {
@@ -571,10 +758,57 @@ export default function App() {
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100 touch-none select-none">
       <OfflineIndicator />
+      <PWAUpdateToast />
+      {autoQualityToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-no-swipe
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#0a131c]/96 border border-sky-400/55 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-2xl"
+        >
+          <span>Switched to Low graphics for smoother play</span>
+          <button
+            type="button"
+            onClick={() => setAutoQualityToast(false)}
+            aria-label="Dismiss graphics notice"
+            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+          >
+            OK
+          </button>
+        </div>
+      )}
+      {storageNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-no-swipe
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#1f1708]/96 border border-amber-400/65 px-3.5 py-2 text-xs font-semibold text-amber-200 shadow-2xl max-w-[92vw]"
+        >
+          <span>{storageNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStorageNotice(null)}
+            aria-label="Dismiss storage notice"
+            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+          >
+            OK
+          </button>
+        </div>
+      )}
+      {debugEnabled && <DebugOverlay getStats={getDebugStats} />}
       {/* Isolated WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
+      {!engineReady && (
+        <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#10251c_0%,#070d12_68%)]">
+          <div className="w-16 h-16 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin flex items-center justify-center shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
+          <p className="mt-3 font-display text-xs uppercase tracking-[0.2em] text-[#84ff4d]/85">
+            Charging 3D Station...
+          </p>
+        </div>
+      )}
 
       {/* SUBWAY STATION WAITING LOBBY (HOME SCREEN - CENTER 3D HERO UNOBSTRUCTED) */}
       <AnimatePresence>
@@ -596,10 +830,10 @@ export default function App() {
                 className="max-w-md pointer-events-auto min-w-0"
               >
                 <div className="flex items-center gap-2 sm:gap-3 animate-title-float">
-                  <img
-                    src={omnitrixGif}
+                  <AnimatedIcon
+                    name="omnitrix"
                     alt="Omnitrix Core"
-                    referrerPolicy="no-referrer"
+                    lazy={false}
                     className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
                   />
                   <div className="max-w-[165px] sm:max-w-[270px]">
@@ -607,9 +841,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Level & XP Bar + Best Record */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-mono-num">
-                  <div className="inline-flex items-center gap-2 rounded-lg bg-[#09121b]/90 border border-white/12 px-2.5 py-1">
+                {/* Level & XP Bar + Best Runs + Achievements */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono-num">
+                  <div className="inline-flex items-center gap-2 rounded-lg bg-[#09121b]/90 border border-white/12 px-2.5 py-1.5 min-h-[36px]">
                     <span className="font-display font-bold text-[#84ff4d]">
                       Lv.{levelInfo.level}
                     </span>
@@ -620,17 +854,32 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  {hud.bestScore > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#09121b]/90 border border-white/12 px-2 py-1 text-amber-300 font-semibold">
-                      <img
-                        src={trophyGif}
-                        alt="Best Record"
-                        referrerPolicy="no-referrer"
-                        className="w-3.5 h-3.5 object-contain"
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={openBestRuns}
+                    aria-label="Open Top 5 Best Runs"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-[#09121b]/90 hover:bg-[#132230] border border-white/14 px-2.5 py-1 text-amber-300 font-semibold cursor-pointer transition-colors"
+                  >
+                    <Trophy className="w-3.5 h-3.5 shrink-0" />
+                    <span>{hud.bestScore > 0 ? hud.bestScore.toLocaleString() : 'Top 5'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={openAchievements}
+                    aria-label="Open Achievements"
+                    className="relative inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-[#09121b]/90 hover:bg-[#132230] border border-white/14 px-2.5 py-1 text-slate-200 font-semibold cursor-pointer transition-colors"
+                  >
+                    <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="font-display text-[11px]">Badges</span>
+                    {claimableAchievementsCount > 0 && (
+                      <span
+                        aria-label={`${claimableAchievementsCount} achievement rewards ready`}
+                        className="w-2.5 h-2.5 rounded-full bg-[#39e600] shadow-[0_0_8px_#39e600]"
                       />
-                      <span>{hud.bestScore.toLocaleString()}</span>
-                    </span>
-                  )}
+                    )}
+                  </button>
                 </div>
               </motion.div>
 
@@ -643,10 +892,10 @@ export default function App() {
                   aria-label="Open shop with Orb Coin balance"
                   className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-3.5 rounded-xl bg-[#09121b]/92 hover:bg-[#122431] active:scale-95 border border-[#39e600]/45 text-left transition-transform cursor-pointer"
                 >
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Orb Coins"
-                    referrerPolicy="no-referrer"
+                    lazy={false}
                     className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                   />
                   <div className="leading-tight">
@@ -712,7 +961,7 @@ export default function App() {
                     onClick={handleClaimDailyStreak}
                     className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm cursor-pointer shrink-0"
                   >
-                    <img src={orbGif} alt="" referrerPolicy="no-referrer" className="w-4 h-4 object-contain" />
+                    <AnimatedIcon name="orb" alt="" lazy={false} className="w-4 h-4 object-contain" />
                     <span>Claim +{streakStatus.reward}</span>
                   </button>
                 </div>
@@ -727,10 +976,10 @@ export default function App() {
                   className="flex items-center justify-between gap-2.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#12202e] active:scale-[0.99] border border-white/15 text-left cursor-pointer sm:flex-1"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={equippedMeta.gif}
+                    <AnimatedIcon
+                      name={equippedMeta.icon}
                       alt={equippedMeta.name}
-                      referrerPolicy="no-referrer"
+                      lazy={false}
                       className="w-7 h-7 shrink-0 object-contain"
                     />
                     <span className="min-w-0 leading-tight">
@@ -760,10 +1009,10 @@ export default function App() {
                     onClick={() => openShop('heroes')}
                     className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
                   >
-                    <img
-                      src={shopGif}
+                    <AnimatedIcon
+                      name="shop"
                       alt="Shop"
-                      referrerPolicy="no-referrer"
+                      lazy={false}
                       className="w-6 h-6 shrink-0 object-contain"
                     />
                     <span className="font-display text-sm font-bold text-white">Shop</span>
@@ -779,10 +1028,10 @@ export default function App() {
                         : 'bg-[#09121b]/92 hover:bg-[#132436] border-white/16'
                     }`}
                   >
-                    <img
-                      src={missionGif}
+                    <AnimatedIcon
+                      name="mission"
                       alt="Missions"
-                      referrerPolicy="no-referrer"
+                      lazy={false}
                       className="w-6 h-6 shrink-0 object-contain"
                     />
                     <span className="leading-tight">
@@ -839,7 +1088,7 @@ export default function App() {
 
       {/* CRASH IMPACT VIGNETTE DURING DEATH ANIMATION */}
       <AnimatePresence>
-        {hud.phase === 'dying' && (
+        {hud.phase === 'dying' && !reducedMotion && (
           <motion.div
             key="death-impact-vignette"
             initial={{ opacity: 0.85 }}
@@ -867,6 +1116,7 @@ export default function App() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
+        bootAntialias={engineRef.current?.getBootAntialias()}
         onUpdateSettings={handleUpdateSettings}
       />
 
@@ -891,6 +1141,19 @@ export default function App() {
         onClaimMission={handleClaimMission}
       />
 
+      <AchievementsModal
+        open={hud.phase === 'title' && achievementsOpen}
+        onClose={() => setAchievementsOpen(false)}
+        progression={progression}
+        onClaimAchievement={handleClaimAchievement}
+      />
+
+      <BestRunsModal
+        open={hud.phase === 'title' && bestRunsOpen}
+        onClose={() => setBestRunsOpen(false)}
+        progression={progression}
+      />
+
       {/* ACTIVE GAMEPLAY HUD + TOUCHABLE ON-SCREEN ARROWS */}
       {(hud.phase === 'playing' || hud.phase === 'paused') && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-4 md:p-6">
@@ -899,10 +1162,10 @@ export default function App() {
             <div className="flex items-start justify-between gap-2 sm:gap-4">
               {/* Top-Left Score, Hero GIF & Speed Readout */}
               <div className="flex items-center gap-2.5 sm:gap-3 bg-[#091118]/90 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5">
-                <img
-                  src={formMeta.gif}
+                <AnimatedIcon
+                  name={formMeta.icon}
                   alt={formMeta.name}
-                  referrerPolicy="no-referrer"
+                  lazy
                   className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 object-contain"
                 />
                 <div>
@@ -916,10 +1179,10 @@ export default function App() {
                         animate={{ scale: 1, opacity: 1 }}
                         className="inline-flex items-center gap-1 font-display text-xs sm:text-sm font-bold animate-gold-shimmer"
                       >
-                        <img
-                          src={multiplierGif}
+                        <AnimatedIcon
+                          name="multiplier"
                           alt="2X Active"
-                          referrerPolicy="no-referrer"
+                          lazy
                           className="w-4 h-4 object-contain"
                         />
                         <span>2X</span>
@@ -930,10 +1193,10 @@ export default function App() {
                     <span>{hud.distance}m</span>
                     <span aria-hidden="true" className="text-slate-500">·</span>
                     <span className="inline-flex items-center gap-1 text-sky-300">
-                      <img
-                        src={speedGif}
+                      <AnimatedIcon
+                        name="speed"
                         alt="Speed"
-                        referrerPolicy="no-referrer"
+                        lazy
                         className="w-3.5 h-3.5 object-contain"
                       />
                       <span>{hud.speedKmh} km/h</span>
@@ -951,10 +1214,10 @@ export default function App() {
               {/* Top-Right Orbs & Coins GIF Counter + Utility Controls */}
               <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <div className="flex items-center gap-1.5 sm:gap-2 bg-[#091118]/90 border border-white/14 rounded-xl px-2.5 sm:px-3.5 min-h-[46px]">
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Orb Coins"
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                   />
                   <span className="font-mono-num text-base sm:text-lg font-bold text-[#84ff4d]">
@@ -964,10 +1227,10 @@ export default function App() {
 
                 {hud.smashedCount > 0 && (
                   <div className="hidden sm:flex items-center gap-1.5 bg-[#091118]/90 border border-white/14 rounded-xl px-3 min-h-[46px]">
-                    <img
-                      src={smashGif}
+                    <AnimatedIcon
+                      name="smash"
                       alt="Smashed Obstacles"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-5 h-5 shrink-0 object-contain"
                     />
                     <span className="font-mono-num text-base font-bold text-teal-300">
@@ -1019,10 +1282,10 @@ export default function App() {
                           transition={{ duration: 0.18 }}
                           className="flex items-center gap-2 bg-[#091118]/90 border border-white/14 rounded-xl px-2.5 py-1.5"
                         >
-                          <img
-                            src={meta.gif}
+                          <AnimatedIcon
+                            name={meta.icon}
                             alt={meta.label}
-                            referrerPolicy="no-referrer"
+                            lazy
                             className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 object-contain"
                           />
                           <div className="flex-1 min-w-0">
@@ -1077,10 +1340,10 @@ export default function App() {
                       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                       className="mx-auto inline-flex items-center gap-2.5 bg-[#091118]/94 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
                     >
-                      <img
-                        src={POWERUP_META[hud.recentPickup.kind].gif}
+                      <AnimatedIcon
+                        name={POWERUP_META[hud.recentPickup.kind].icon}
                         alt={POWERUP_META[hud.recentPickup.kind].label}
-                        referrerPolicy="no-referrer"
+                        lazy
                         className="w-8 h-8 shrink-0 object-contain"
                       />
                       <div className="leading-tight">
@@ -1118,6 +1381,66 @@ export default function App() {
                 </AnimatePresence>
               </div>
             </div>
+
+            {/* Oncoming Moving Train / Sentry Boss Lane Warning Strip */}
+            <AnimatePresence>
+              {(hud.trainWarningLane !== null || hud.bossActive) && (
+                <motion.div
+                  key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.16 }}
+                  role="status"
+                  aria-live="assertive"
+                  className={`mx-auto w-full max-w-xs rounded-xl px-3 py-2 shadow-xl border ${
+                    settings.colorblindMode
+                      ? 'bg-[#1a1106]/95 border-orange-400/85'
+                      : 'bg-[#1a0b0e]/94 border-red-500/75'
+                  }`}
+                >
+                  <div
+                    className={`text-center font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
+                      settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
+                    }`}
+                  >
+                    {hud.bossActive
+                      ? hud.bossFiring
+                        ? 'Sentry Laser Firing!'
+                        : 'Sentry Boss Lock — Pick Safe Lane'
+                      : 'Express Train Incoming!'}
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
+                    {([0, 1, 2] as const).map((laneIdx) => {
+                      const danger = hud.bossActive
+                        ? hud.bossWarningLanes[laneIdx]
+                        : hud.trainWarningLane === laneIdx;
+                      const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
+                      return (
+                        <div
+                          key={laneIdx}
+                          className={`rounded-md py-1 border ${
+                            settings.colorblindMode
+                              ? danger
+                                ? 'bg-orange-500/35 border-orange-400 text-orange-100'
+                                : 'bg-sky-500/25 border-sky-400 text-sky-100'
+                              : danger
+                                ? 'bg-red-500/35 border-red-400 text-red-100'
+                                : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                          }`}
+                        >
+                          {danger
+                            ? `▲ ${label}`
+                            : settings.colorblindMode
+                              ? `● SAFE`
+                              : `✓ SAFE`}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Bottom Perimeter Zone: Alien Form Timer & Touchable On-Screen Arrow Controls */}
@@ -1134,10 +1457,10 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between gap-2 text-xs font-bold">
                     <span className="inline-flex items-center gap-1.5" style={{ color: formMeta.accent }}>
-                      <img
-                        src={omnitrixGif}
+                      <AnimatedIcon
+                        name="omnitrix"
                         alt="Omnitrix Active"
-                        referrerPolicy="no-referrer"
+                        lazy
                         className="w-4 h-4 object-contain"
                       />
                       <span className="font-display tracking-wide">{formMeta.name}</span>
@@ -1195,127 +1518,242 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {hud.phase === 'playing' && settings.controlMode !== 'swipe' && (
-              <div className="flex items-end justify-between gap-3 sm:gap-6">
-                {/* Bottom-Left Touchable Arrow Steering */}
-                <div data-no-swipe className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
-                  <button
-                    type="button"
-                    data-no-swipe
-                    aria-label="Move left lane"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), true);
-                    }}
-                    onPointerUp={() => releaseArrowVisual('left')}
-                    onPointerLeave={() => releaseArrowVisual('left')}
-                    onPointerCancel={() => releaseArrowVisual('left')}
-                    onClick={() =>
-                      triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
-                    }
-                    className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
-                      pressedArrows.left
-                        ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
-                        : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
-                    }`}
-                  >
-                    <ArrowLeft className="w-7 h-7 sm:w-8 sm:h-8" />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      Left
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-no-swipe
-                    aria-label="Move right lane"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), true);
-                    }}
-                    onPointerUp={() => releaseArrowVisual('right')}
-                    onPointerLeave={() => releaseArrowVisual('right')}
-                    onPointerCancel={() => releaseArrowVisual('right')}
-                    onClick={() =>
-                      triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
-                    }
-                    className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
-                      pressedArrows.right
-                        ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
-                        : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
-                    }`}
-                  >
-                    <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8" />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      Right
-                    </span>
-                  </button>
-                </div>
-
-                {/* Bottom-Right Touchable Slide & Jump Controls */}
-                <div data-no-swipe className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
-                  <button
-                    type="button"
-                    data-no-swipe
-                    aria-label="Slide or fast fall"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      triggerArrowAction('down', () => engineRef.current?.queueSlide(), true);
-                    }}
-                    onPointerUp={() => releaseArrowVisual('down')}
-                    onPointerLeave={() => releaseArrowVisual('down')}
-                    onPointerCancel={() => releaseArrowVisual('down')}
-                    onClick={() =>
-                      triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
-                    }
-                    className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
-                      pressedArrows.down
-                        ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.4)]'
-                        : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
-                    }`}
-                  >
-                    <ArrowDown className="w-7 h-7 sm:w-8 sm:h-8" />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      Slide
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-no-swipe
-                    aria-label="Jump"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      triggerArrowAction('up', () => engineRef.current?.queueJump(), true);
-                    }}
-                    onPointerUp={() => releaseArrowVisual('up')}
-                    onPointerLeave={() => releaseArrowVisual('up')}
-                    onPointerCancel={() => releaseArrowVisual('up')}
-                    onClick={() =>
-                      triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
-                    }
-                    className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
-                      pressedArrows.up
-                        ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a] shadow-[0_0_22px_rgba(57,230,0,0.6)]'
-                        : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
-                    }`}
-                  >
-                    <ArrowUp className="w-7 h-7 sm:w-8 sm:h-8" />
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider ${
-                        pressedArrows.up ? 'text-[#07110a]' : 'text-[#84ff4d]/90'
+            {hud.phase === 'playing' &&
+              settings.controlMode !== 'swipe' &&
+              (settings.oneHandMode === 'off' ? (
+                <div className="flex items-end justify-between gap-3 sm:gap-6">
+                  {/* Bottom-Left Touchable Arrow Steering */}
+                  <div data-no-swipe className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Move left lane"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('left')}
+                      onPointerLeave={() => releaseArrowVisual('left')}
+                      onPointerCancel={() => releaseArrowVisual('left')}
+                      onClick={() =>
+                        triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.left
+                          ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      Jump
-                    </span>
-                  </button>
+                      <ArrowLeft className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Left
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Move right lane"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('right')}
+                      onPointerLeave={() => releaseArrowVisual('right')}
+                      onPointerCancel={() => releaseArrowVisual('right')}
+                      onClick={() =>
+                        triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.right
+                          ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
+                      }`}
+                    >
+                      <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Right
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Bottom-Right Touchable Slide & Jump Controls */}
+                  <div data-no-swipe className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Slide or fast fall"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('down', () => engineRef.current?.queueSlide(), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('down')}
+                      onPointerLeave={() => releaseArrowVisual('down')}
+                      onPointerCancel={() => releaseArrowVisual('down')}
+                      onClick={() =>
+                        triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.down
+                          ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.4)]'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
+                      }`}
+                    >
+                      <ArrowDown className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Slide
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Jump"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('up', () => engineRef.current?.queueJump(), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('up')}
+                      onPointerLeave={() => releaseArrowVisual('up')}
+                      onPointerCancel={() => releaseArrowVisual('up')}
+                      onClick={() =>
+                        triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.up
+                          ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a] shadow-[0_0_22px_rgba(57,230,0,0.6)]'
+                          : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
+                      }`}
+                    >
+                      <ArrowUp className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <span
+                        className={`text-[9px] font-bold uppercase tracking-wider ${
+                          pressedArrows.up ? 'text-[#07110a]' : 'text-[#84ff4d]/90'
+                        }`}
+                      >
+                        Jump
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              ) : (
+                <div
+                  className={`flex items-end ${
+                    settings.oneHandMode === 'left' ? 'justify-start' : 'justify-end'
+                  }`}
+                >
+                  <div
+                    data-no-swipe
+                    className="pointer-events-auto grid grid-cols-3 gap-2"
+                  >
+                    <div />
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Jump"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('up', () => engineRef.current?.queueJump(), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('up')}
+                      onPointerLeave={() => releaseArrowVisual('up')}
+                      onPointerCancel={() => releaseArrowVisual('up')}
+                      onClick={() =>
+                        triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.up
+                          ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a]'
+                          : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
+                      }`}
+                    >
+                      <ArrowUp className="w-6 h-6" />
+                      <span className="text-[8px] font-bold uppercase">Jump</span>
+                    </button>
+                    <div />
+
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Move left lane"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('left')}
+                      onPointerLeave={() => releaseArrowVisual('left')}
+                      onPointerCancel={() => releaseArrowVisual('left')}
+                      onClick={() =>
+                        triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.left
+                          ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
+                      }`}
+                    >
+                      <ArrowLeft className="w-6 h-6" />
+                      <span className="text-[8px] font-bold uppercase text-slate-400">Left</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Slide or fast fall"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('down', () => engineRef.current?.queueSlide(), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('down')}
+                      onPointerLeave={() => releaseArrowVisual('down')}
+                      onPointerCancel={() => releaseArrowVisual('down')}
+                      onClick={() =>
+                        triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.down
+                          ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
+                      }`}
+                    >
+                      <ArrowDown className="w-6 h-6" />
+                      <span className="text-[8px] font-bold uppercase text-slate-400">Slide</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-no-swipe
+                      aria-label="Move right lane"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), true);
+                      }}
+                      onPointerUp={() => releaseArrowVisual('right')}
+                      onPointerLeave={() => releaseArrowVisual('right')}
+                      onPointerCancel={() => releaseArrowVisual('right')}
+                      onClick={() =>
+                        triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
+                      }
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                        pressedArrows.right
+                          ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
+                          : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
+                      }`}
+                    >
+                      <ArrowRight className="w-6 h-6" />
+                      <span className="text-[8px] font-bold uppercase text-slate-400">Right</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}
@@ -1332,6 +1770,11 @@ export default function App() {
             className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-4"
           >
             <motion.div
+              ref={pauseModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pause-modal-title"
+              tabIndex={-1}
               initial={{ opacity: 0, scale: 0.93, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 8 }}
@@ -1339,14 +1782,14 @@ export default function App() {
               className="w-full max-w-sm max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0c1620] border border-white/15 p-6 shadow-2xl"
             >
               <div className="flex items-center gap-3">
-                <img
-                  src={omnitrixGif}
+                <AnimatedIcon
+                  name="omnitrix"
                   alt="Paused"
-                  referrerPolicy="no-referrer"
+                  lazy
                   className="w-10 h-10 shrink-0 object-contain"
                 />
                 <div>
-                  <h2 className="font-display text-2xl font-bold animate-text-shimmer">
+                  <h2 id="pause-modal-title" className="font-display text-2xl font-bold animate-text-shimmer">
                     Game Paused
                   </h2>
                   <p className="text-xs text-slate-400">Bellwood Line 10 Express</p>
@@ -1359,10 +1802,10 @@ export default function App() {
                 <span>{hud.distance}m</span>
                 <span aria-hidden="true" className="text-slate-500">·</span>
                 <span className="inline-flex items-center gap-1.5 text-[#84ff4d]">
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Orbs"
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-4 h-4 object-contain"
                   />
                   <span>+{hud.coinsEarned}</span>
@@ -1419,6 +1862,11 @@ export default function App() {
             className="absolute inset-0 z-25 flex items-center justify-center bg-black/75 p-4"
           >
             <motion.div
+              ref={reviveModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="revive-modal-title"
+              tabIndex={-1}
               initial={{ opacity: 0, scale: 0.92, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 8 }}
@@ -1463,17 +1911,19 @@ export default function App() {
                 </div>
               </div>
 
-              <h2 className="mt-4 font-display text-2xl font-bold text-white">Continue?</h2>
+              <h2 id="revive-modal-title" className="mt-4 font-display text-2xl font-bold text-white">
+                Continue?
+              </h2>
               <p className="mt-1 text-sm text-slate-300">
                 Cost{' '}
                 <span className="font-mono-num font-bold text-[#84ff4d]">{hud.reviveCost}</span>{' '}
                 orbs from wallet
               </p>
               <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#081018] border border-white/10 px-3 py-1 text-xs text-slate-300">
-                <img
-                  src={orbGif}
+                <AnimatedIcon
+                  name="orb"
                   alt="Wallet"
-                  referrerPolicy="no-referrer"
+                  lazy
                   className="w-4 h-4 object-contain"
                 />
                 <span>Wallet:</span>
@@ -1493,10 +1943,10 @@ export default function App() {
                       : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed'
                   }`}
                 >
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt=""
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-5 h-5 object-contain"
                   />
                   <span>
@@ -1530,6 +1980,11 @@ export default function App() {
             className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 p-4"
           >
             <motion.div
+              ref={gameOverModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="gameover-modal-title"
+              tabIndex={-1}
               initial={{ opacity: 0, scale: 0.92, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 10 }}
@@ -1538,14 +1993,16 @@ export default function App() {
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <img
-                    src={hud.isNewBest ? trophyGif : omnitrixGif}
+                  <AnimatedIcon
+                    name={hud.isNewBest ? 'trophy' : 'omnitrix'}
                     alt="Run Summary"
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-11 h-11 shrink-0 object-contain"
                   />
                   <div>
-                    <h2 className="font-display text-2xl font-bold text-white">Run Ended</h2>
+                    <h2 id="gameover-modal-title" className="font-display text-2xl font-bold text-white">
+                      Run Ended
+                    </h2>
                     <p
                       className={`text-xs font-semibold ${
                         hud.isNewBest
@@ -1561,10 +2018,10 @@ export default function App() {
                 </div>
 
                 <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/45 px-2.5 py-1.5">
-                  <img
-                    src={orbGif}
+                  <AnimatedIcon
+                    name="orb"
                     alt="Bank"
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-4 h-4 object-contain"
                   />
                   <span className="font-mono-num text-sm font-bold text-[#84ff4d]">
@@ -1576,10 +2033,10 @@ export default function App() {
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <img
-                      src={omnitrixGif}
+                    <AnimatedIcon
+                      name="omnitrix"
                       alt="Score"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-4 h-4 object-contain"
                     />
                     <span>Final Score</span>
@@ -1591,10 +2048,10 @@ export default function App() {
 
                 <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <img
-                      src={speedGif}
+                    <AnimatedIcon
+                      name="speed"
                       alt="Distance"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-4 h-4 object-contain"
                     />
                     <span>Distance</span>
@@ -1606,10 +2063,10 @@ export default function App() {
 
                 <div className="rounded-xl bg-[#081018] border border-[#39e600]/30 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <img
-                      src={orbGif}
+                    <AnimatedIcon
+                      name="orb"
                       alt="Coins Banked"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-4 h-4 object-contain"
                     />
                     <span>Coins Banked</span>
@@ -1624,10 +2081,10 @@ export default function App() {
 
                 <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <img
-                      src={trophyGif}
+                    <AnimatedIcon
+                      name="trophy"
                       alt="Best Score"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-4 h-4 object-contain"
                     />
                     <span>Best Score</span>
@@ -1641,10 +2098,10 @@ export default function App() {
               {hud.smashedCount > 0 && (
                 <div className="mt-3 flex items-center justify-between rounded-xl bg-[#081018] border border-white/10 px-3.5 py-2.5">
                   <span className="inline-flex items-center gap-2 text-xs text-slate-300">
-                    <img
-                      src={smashGif}
+                    <AnimatedIcon
+                      name="smash"
                       alt="Smashes"
-                      referrerPolicy="no-referrer"
+                      lazy
                       className="w-4 h-4 object-contain"
                     />
                     <span>Obstacles Smashed</span>
@@ -1674,14 +2131,22 @@ export default function App() {
                 </button>
               )}
 
-              <div className="mt-5 flex items-center gap-2.5">
+              <div className="mt-5 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleStart}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-base transition-transform cursor-pointer animate-cta-glow whitespace-nowrap"
+                  className="flex-1 min-w-[140px] min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-base transition-transform cursor-pointer animate-cta-glow whitespace-nowrap"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Play Again</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleShareScore()}
+                  className="min-h-[48px] inline-flex items-center justify-center gap-1.5 py-3 px-3.5 rounded-xl bg-[#112638] hover:bg-[#19354d] active:scale-[0.98] border border-sky-400/35 text-sky-200 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  {shareCopied ? <Check className="w-4 h-4 text-[#84ff4d]" /> : <Share2 className="w-4 h-4" />}
+                  <span>{shareCopied ? 'Copied!' : 'Share Score'}</span>
                 </button>
                 <button
                   type="button"
@@ -1691,10 +2156,10 @@ export default function App() {
                   }}
                   className="min-h-[48px] inline-flex items-center justify-center gap-1.5 py-3 px-3.5 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
                 >
-                  <img
-                    src={shopGif}
+                  <AnimatedIcon
+                    name="shop"
                     alt=""
-                    referrerPolicy="no-referrer"
+                    lazy
                     className="w-4 h-4 object-contain"
                   />
                   <span>Shop</span>
@@ -1712,5 +2177,6 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

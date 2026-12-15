@@ -5,7 +5,14 @@ export const LANE_X = [-2.55, 0, 2.55] as const;
 export const CHUNK_LEN = 30;
 export const NUM_CHUNKS = 7;
 
-export type ObstacleKind = 'low_barrier' | 'laser_gate' | 'hover_train' | 'ramp' | 'drone';
+export type ObstacleKind =
+  | 'low_barrier'
+  | 'laser_gate'
+  | 'hover_train'
+  | 'moving_train'
+  | 'ramp'
+  | 'drone'
+  | 'rail_gap';
 
 export interface ActiveObstacle {
   id: number;
@@ -24,8 +31,10 @@ export interface ActiveObstacle {
   rotorA?: THREE.Object3D;
   rotorB?: THREE.Object3D;
   beamMesh?: THREE.Mesh;
+  headlightBeam?: THREE.Mesh;
   smashed: boolean;
   nearMissAwarded?: boolean;
+  warningFired?: boolean;
 }
 
 export type CollectibleKind = 'orb' | 'core' | 'jetpack' | 'magnet' | 'multiplier' | 'shield';
@@ -57,6 +66,7 @@ export interface ParticleBurstPool {
     speed?: number,
     gravityMult?: number
   ) => void;
+  setQualityScale: (scale: number) => void;
   dispose: () => void;
 }
 
@@ -468,6 +478,11 @@ export class WorldEntityBuilder {
   private trainWheelGeo: THREE.CylinderGeometry;
   private trainBogieGeo: THREE.BoxGeometry;
   private trainShadowGeo: THREE.PlaneGeometry;
+  private trainHeadBeamGeo: THREE.CylinderGeometry;
+
+  private railGapVoidGeo: THREE.BoxGeometry;
+  private railGapRimGeo: THREE.BoxGeometry;
+  private railGapSideGeo: THREE.BoxGeometry;
 
   private rampDeckGeo: THREE.BoxGeometry;
   private rampSideGeo: THREE.BoxGeometry;
@@ -496,6 +511,8 @@ export class WorldEntityBuilder {
   private puGoldMat: THREE.MeshStandardMaterial;
   private puShieldMat: THREE.MeshStandardMaterial;
   private puSteelMat: THREE.MeshStandardMaterial;
+  private headBeamMat: THREE.MeshBasicMaterial;
+  private voidPitMat: THREE.MeshBasicMaterial;
 
   constructor(mats: GameMaterialLibrary) {
     this.mats = mats;
@@ -527,6 +544,11 @@ export class WorldEntityBuilder {
     this.trainWheelGeo = regGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.14, 14));
     this.trainBogieGeo = regGeo(new THREE.BoxGeometry(1.74, 0.32, 1.85));
     this.trainShadowGeo = regGeo(new THREE.PlaneGeometry(2.4, 11.2));
+    this.trainHeadBeamGeo = regGeo(new THREE.CylinderGeometry(0.22, 0.92, 5.2, 12, 1, true));
+
+    this.railGapVoidGeo = regGeo(new THREE.BoxGeometry(1.94, 0.08, 3.1));
+    this.railGapRimGeo = regGeo(new THREE.BoxGeometry(2.04, 0.16, 0.24));
+    this.railGapSideGeo = regGeo(new THREE.BoxGeometry(0.14, 0.18, 3.25));
 
     this.rampDeckGeo = regGeo(new THREE.BoxGeometry(1.96, 0.18, 5.0));
     this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.12, 0.34, 5.0));
@@ -601,6 +623,20 @@ export class WorldEntityBuilder {
         color: 0xe2e8f0,
         roughness: 0.22,
         metalness: 0.85,
+      })
+    );
+    this.headBeamMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.voidPitMat = regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x020408,
       })
     );
   }
@@ -692,7 +728,7 @@ export class WorldEntityBuilder {
       };
     }
 
-    if (kind === 'hover_train') {
+    if (kind === 'hover_train' || kind === 'moving_train') {
       // Composite 12-part Bellwood Subway Express Car with standalone SVG textures
       const body = new THREE.Mesh(this.trainHullGeo, [
         this.mats.trainBody, // +X side (subway-train-side.svg)
@@ -722,14 +758,17 @@ export class WorldEntityBuilder {
         group.add(bumper);
       });
 
-      // Roof HVAC ventilation pods + glowing Omnitrix roof energy strip
+      // Roof HVAC ventilation pods + glowing roof strip (hazard red/amber on oncoming express)
       [-2.75, 2.75].forEach((pz) => {
         const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
         pod.position.set(0, 3.08, pz);
         group.add(pod);
       });
 
-      const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, this.mats.omniGlow);
+      const roofStrip = new THREE.Mesh(
+        this.trainRoofStripeGeo,
+        kind === 'moving_train' ? this.mats.laserBeam : this.mats.omniGlow
+      );
       roofStrip.position.set(0, 3.03, 0);
       group.add(roofStrip);
 
@@ -745,6 +784,14 @@ export class WorldEntityBuilder {
         tail.position.set(lx, 0.96, -5.21);
         group.add(tail);
       });
+
+      let headlightBeam: THREE.Mesh | undefined;
+      if (kind === 'moving_train') {
+        headlightBeam = new THREE.Mesh(this.trainHeadBeamGeo, this.headBeamMat);
+        headlightBeam.rotation.x = -Math.PI / 2;
+        headlightBeam.position.set(0, 0.85, 7.8);
+        group.add(headlightBeam);
+      }
 
       // Undercarriage bogie frames & 8 steel subway wheels
       [-3.25, 3.25].forEach((bz) => {
@@ -781,6 +828,43 @@ export class WorldEntityBuilder {
         maxY: 3.04,
         halfZ: 5.28,
         speedOffset,
+        mesh: group,
+        headlightBeam,
+        smashed: false,
+        warningFired: false,
+      };
+    }
+
+    if (kind === 'rail_gap') {
+      const voidPit = new THREE.Mesh(this.railGapVoidGeo, this.voidPitMat);
+      voidPit.position.set(0, 0.03, 0);
+      group.add(voidPit);
+
+      [-1.55, 1.55].forEach((rz) => {
+        const rim = new THREE.Mesh(this.railGapRimGeo, this.mats.laserBeam);
+        rim.position.set(0, 0.09, rz);
+        group.add(rim);
+      });
+
+      [-0.95, 0.95].forEach((sx) => {
+        const side = new THREE.Mesh(this.railGapSideGeo, this.mats.hazardStripe);
+        side.position.set(sx, 0.09, 0);
+        group.add(side);
+      });
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        prevZ: z,
+        halfW: 0.94,
+        minY: 0,
+        maxY: 0.28,
+        halfZ: 1.55,
+        speedOffset: 0,
         mesh: group,
         smashed: false,
       };
@@ -981,6 +1065,11 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
   if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
 
   let cursor = 0;
+  let qualityScale = 1;
+
+  const setQualityScale = (scale: number) => {
+    qualityScale = Math.max(0, Math.min(1, scale));
+  };
 
   const spawn = (
     x: number,
@@ -991,9 +1080,11 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
     speed = 8,
     gravityMult = 1
   ) => {
-    color.setHex(colorHex);
     const isDrift = gravityMult <= 0.1;
-    for (let k = 0; k < count; k++) {
+    if (qualityScale < 0.5 && isDrift) return;
+    const actualCount = qualityScale >= 0.99 ? count : Math.max(1, Math.round(count * qualityScale));
+    color.setHex(colorHex);
+    for (let k = 0; k < actualCount; k++) {
       const idx = cursor;
       cursor = (cursor + 1) % MAX_PARTICLES;
       active[idx] = 1;
@@ -1050,6 +1141,7 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
   return {
     spawn,
     update,
+    setQualityScale,
     dispose: () => {
       scene.remove(instanced);
       geo.dispose();
@@ -1093,6 +1185,117 @@ export function createLobbySlidingDoors(mats: GameMaterialLibrary): {
     dispose: () => {
       doorGeo.dispose();
       doorMat.dispose();
+    },
+  };
+}
+
+export interface SentryBossRig {
+  update: (
+    active: boolean,
+    elapsed: number,
+    warningLanes: readonly boolean[],
+    firing: boolean
+  ) => void;
+  dispose: () => void;
+}
+
+export function createSentryBossRig(
+  scene: THREE.Scene,
+  mats: GameMaterialLibrary
+): SentryBossRig {
+  const root = new THREE.Group();
+  root.visible = false;
+  scene.add(root);
+
+  const hullGeo = new THREE.SphereGeometry(1.15, 16, 12);
+  const eyeGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 18);
+  const rotorGeo = new THREE.BoxGeometry(1.75, 0.1, 0.24);
+  const warnGeo = new THREE.BoxGeometry(1.72, 0.08, 22);
+  const beamGeo = new THREE.CylinderGeometry(0.32, 0.32, 22, 12);
+
+  const warnMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+
+  const bossGroup = new THREE.Group();
+  bossGroup.position.set(0, 3.6, -18.5);
+  root.add(bossGroup);
+
+  const hull = new THREE.Mesh(hullGeo, mats.pylonBody);
+  hull.scale.set(1.45, 0.78, 1.1);
+  bossGroup.add(hull);
+
+  const eye = new THREE.Mesh(eyeGeo, mats.droneEye);
+  eye.rotation.x = Math.PI / 2;
+  eye.position.set(0, 0, 1.05);
+  bossGroup.add(eye);
+
+  const rotorL = new THREE.Mesh(rotorGeo, mats.laserBeam);
+  rotorL.position.set(-1.35, 0.75, 0);
+  bossGroup.add(rotorL);
+
+  const rotorR = new THREE.Mesh(rotorGeo, mats.laserBeam);
+  rotorR.position.set(1.35, 0.75, 0);
+  bossGroup.add(rotorR);
+
+  const warnStrips: THREE.Mesh[] = [];
+  const activeBeams: THREE.Mesh[] = [];
+
+  for (let lane = 0; lane < 3; lane++) {
+    const strip = new THREE.Mesh(warnGeo, warnMat);
+    strip.position.set(LANE_X[lane], 0.08, -7.5);
+    strip.visible = false;
+    root.add(strip);
+    warnStrips.push(strip);
+
+    const beam = new THREE.Mesh(beamGeo, mats.laserBeam);
+    beam.rotation.x = Math.PI / 2;
+    beam.position.set(LANE_X[lane], 1.15, -7.5);
+    beam.visible = false;
+    root.add(beam);
+    activeBeams.push(beam);
+  }
+
+  const update = (
+    active: boolean,
+    elapsed: number,
+    warningLanes: readonly boolean[],
+    firing: boolean
+  ) => {
+    root.visible = active;
+    if (!active) return;
+
+    bossGroup.position.y = 3.5 + Math.sin(elapsed * 3.4) * 0.28;
+    bossGroup.position.x = Math.sin(elapsed * 1.9) * 0.6;
+    rotorL.rotation.y = elapsed * 24;
+    rotorR.rotation.y = -elapsed * 24;
+
+    warnMat.opacity = 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.45;
+    const beamPulse = 0.9 + Math.sin(elapsed * 28) * 0.14;
+
+    for (let lane = 0; lane < 3; lane++) {
+      const targeted = Boolean(warningLanes[lane]);
+      warnStrips[lane].visible = targeted && !firing;
+      activeBeams[lane].visible = targeted && firing;
+      if (targeted && firing) {
+        activeBeams[lane].scale.set(beamPulse, 1, beamPulse);
+      }
+    }
+  };
+
+  return {
+    update,
+    dispose: () => {
+      scene.remove(root);
+      hullGeo.dispose();
+      eyeGeo.dispose();
+      rotorGeo.dispose();
+      warnGeo.dispose();
+      beamGeo.dispose();
+      warnMat.dispose();
     },
   };
 }

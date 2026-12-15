@@ -1,0 +1,277 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  applyMissionClaim,
+  claimAchievement,
+  claimDailyStreak,
+  createDailyMissions,
+  DAILY_STREAK_REWARDS,
+  defaultProgressionState,
+  getAchievementList,
+  getDailyStreakStatus,
+  loadProgression,
+  MAX_BEST_RUNS,
+  migrateProgression,
+  PROGRESSION_VERSION,
+  recordRevivePurchase,
+  recordRunCompletion,
+  saveProgression,
+} from '../progression';
+import { loadSettings, saveSettings } from '../settings';
+import {
+  hasStorageWarning,
+  onStorageFallback,
+  resetStorageFallbackForTests,
+  safeGetItem,
+  safeSetItem,
+} from '../storage';
+import {
+  buildWaveSpecs,
+  getCandidatePatterns,
+  LANE_COUNT,
+  pickNonRepeatingPattern,
+  shuffleLanesInto,
+} from '../waveGenerator';
+
+const originalWindow = globalThis.window;
+
+beforeEach(() => {
+  resetStorageFallbackForTests();
+});
+
+afterEach(() => {
+  if (originalWindow === undefined) {
+    // @ts-expect-error Restoring undefined window in Node test runtime
+    delete globalThis.window;
+  } else {
+    globalThis.window = originalWindow;
+  }
+  resetStorageFallbackForTests();
+});
+
+describe('progression migrations & sanitization', () => {
+  it('migrates legacy v1 saves to current version without wiping coins or heroes', () => {
+    const legacyV1 = {
+      coins: 640,
+      unlockedHeroes: ['ben', 'xlr8', 'heatblast'],
+      equippedHero: 'xlr8',
+      upgrades: { jetpack: 2, magnet: 3, multiplier: 1, shield: 4 },
+      boosters: { headstart: 2, startShield: 1 },
+      totalRuns: 5,
+    };
+    safeSetItem('ben10run_progression_v1', JSON.stringify(legacyV1));
+
+    const loaded = loadProgression(new Date('2026-12-15T10:00:00Z'));
+    expect(loaded.version).toBe(PROGRESSION_VERSION);
+    expect(loaded.coins).toBe(640);
+    expect(loaded.unlockedHeroes).toEqual(['ben', 'xlr8', 'heatblast']);
+    expect(loaded.equippedHero).toBe('xlr8');
+    expect(loaded.upgrades.magnet).toBe(3);
+    expect(loaded.boosters.headstart).toBe(2);
+    expect(loaded.xp).toBe(200); // 5 legacy runs * 40 XP backfill
+    expect(loaded.tutorialCompleted).toBe(true);
+    expect(loaded.achievementsClaimed).toEqual([]);
+    expect(loaded.bestRuns).toEqual([]);
+  });
+
+  it('migrateProgression clamps out-of-range v1-v5 fields safely', () => {
+    const migrated = migrateProgression({
+      version: 3,
+      coins: 500,
+      streakDay: 99,
+      totalRuns: 2,
+      achievementsClaimed: ['first_run', 'unknown_badge' as never],
+    });
+    expect(migrated.version).toBe(PROGRESSION_VERSION);
+    expect(migrated.streakDay).toBe(7);
+    expect(migrated.achievementsClaimed).toEqual(['first_run']);
+  });
+});
+
+describe('daily missions & deterministic seeding', () => {
+  it('seeds identical 4 missions for the same date key and level', () => {
+    const a = createDailyMissions('2026-12-15', 4);
+    const b = createDailyMissions('2026-12-15', 4);
+    expect(a).toHaveLength(4);
+    expect(a).toEqual(b);
+  });
+
+  it('rotates missions on a new date and resets progress cleanly on load', () => {
+    const day1 = defaultProgressionState(new Date('2026-12-15T12:00:00Z'));
+    day1.missions[0].progress = day1.missions[0].target;
+    saveProgression(day1);
+
+    const day2 = loadProgression(new Date('2026-12-16T12:00:00Z'));
+    expect(day2.missionDate).toBe('2026-12-16');
+    expect(day2.missions).toHaveLength(4);
+    expect(day2.missions.every((m) => m.progress === 0 && !m.claimed)).toBe(true);
+  });
+
+  it('claims completed mission reward once and prevents double claims', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const state = defaultProgressionState(now);
+    const targetMission = state.missions[0];
+    targetMission.progress = targetMission.target;
+
+    const claimed = applyMissionClaim(state, targetMission.id);
+    expect(claimed).not.toBeNull();
+    expect(claimed!.coins).toBeGreaterThanOrEqual(state.coins + targetMission.reward);
+    expect(claimed!.missions[0].claimed).toBe(true);
+
+    const doubleClaim = applyMissionClaim(claimed!, targetMission.id);
+    expect(doubleClaim).toBeNull();
+  });
+});
+
+describe('revive purchase cost escalation & wallet checks', () => {
+  it('deducts escalating revive costs (50 -> 100 -> 200) and rejects insufficient orbs', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    let state = { ...defaultProgressionState(now), coins: 340 };
+
+    const after1 = recordRevivePurchase(state, 50, now);
+    expect(after1).not.toBeNull();
+    expect(after1!.coins).toBe(290);
+    expect(after1!.totalRevives).toBe(1);
+
+    const after2 = recordRevivePurchase(after1!, 100, now);
+    expect(after2).not.toBeNull();
+    expect(after2!.coins).toBe(190);
+
+    // 190 < 200: third revive must be rejected without mutating wallet
+    const rejected = recordRevivePurchase(after2!, 200, now);
+    expect(rejected).toBeNull();
+
+    state = { ...after2!, coins: 200 };
+    const after3 = recordRevivePurchase(state, 200, now);
+    expect(after3).not.toBeNull();
+    expect(after3!.coins).toBe(0);
+    expect(after3!.totalRevives).toBe(3);
+  });
+});
+
+describe('daily streak rewards', () => {
+  it('advances consecutive daily claims, blocks same-day double claims, and resets missed days', () => {
+    const day1 = new Date(2026, 11, 10, 12, 0, 0);
+    const day2 = new Date(2026, 11, 11, 12, 0, 0);
+    const day4 = new Date(2026, 11, 13, 12, 0, 0); // skipped day 3
+
+    const initial = defaultProgressionState(day1);
+    expect(getDailyStreakStatus(initial, day1).nextDay).toBe(1);
+
+    const claimed1 = claimDailyStreak(initial, day1)!;
+    expect(claimed1.streakDay).toBe(1);
+    expect(claimed1.coins).toBe(initial.coins + DAILY_STREAK_REWARDS[0]);
+    expect(claimDailyStreak(claimed1, day1)).toBeNull();
+
+    const claimed2 = claimDailyStreak(claimed1, day2)!;
+    expect(claimed2.streakDay).toBe(2);
+    expect(claimed2.coins).toBe(claimed1.coins + DAILY_STREAK_REWARDS[1]);
+
+    const skippedStatus = getDailyStreakStatus(claimed2, day4);
+    expect(skippedStatus.canClaim).toBe(true);
+    expect(skippedStatus.currentStreak).toBe(0);
+    expect(skippedStatus.nextDay).toBe(1);
+  });
+});
+
+describe('achievements & top-5 best runs', () => {
+  it('records lifetime stats, keeps top 5 runs sorted, and awards achievement rewards once', () => {
+    let state = defaultProgressionState(new Date('2026-12-15T12:00:00Z'));
+
+    const scores = [800, 3200, 1500, 4100, 2900, 1200];
+    for (const s of scores) {
+      state = recordRunCompletion(
+        state,
+        {
+          coinsEarned: 15,
+          distanceBonusCoins: 10,
+          orbs: 20,
+          distance: 520,
+          score: s,
+          pickups: 2,
+          smashedCount: 4,
+          nearMissesCount: 3,
+          maxCombo: 12,
+          slidesCount: 2,
+          distanceAsXlr8: 0,
+          orbsAsHeatblast: 0,
+          sentryBossesDefeated: 1,
+          hero: 'diamondhead',
+        },
+        new Date('2026-12-15T12:00:00Z')
+      );
+    }
+
+    expect(state.bestRuns).toHaveLength(MAX_BEST_RUNS);
+    expect(state.bestRuns.map((r) => r.score)).toEqual([4100, 3200, 2900, 1500, 1200]);
+    expect(state.bestScore).toBe(4100);
+    expect(state.bossesDefeated).toBe(6);
+
+    const achievements = getAchievementList(state);
+    const firstBoarding = achievements.find((a) => a.id === 'first_run')!;
+    const bossBuster = achievements.find((a) => a.id === 'boss_1')!;
+    expect(firstBoarding.completed).toBe(true);
+    expect(bossBuster.completed).toBe(true);
+
+    const coinsBefore = state.coins;
+    const claimed = claimAchievement(state, 'boss_1')!;
+    expect(claimed.coins).toBeGreaterThanOrEqual(coinsBefore + bossBuster.reward);
+    expect(claimAchievement(claimed, 'boss_1')).toBeNull();
+  });
+});
+
+describe('resilient storage & wave passability invariants', () => {
+  it('falls back to in-memory storage and emits warning only once when localStorage throws', () => {
+    const warnings: string[] = [];
+    const unsubscribe = onStorageFallback((msg) => warnings.push(msg));
+
+    globalThis.window = {
+      localStorage: {
+        getItem: () => {
+          throw new Error('QuotaExceededError');
+        },
+        setItem: () => {
+          throw new Error('QuotaExceededError');
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+
+    const ok = safeSetItem('ben10run_test_key', '42');
+    expect(ok).toBe(false);
+    expect(safeGetItem('ben10run_test_key')).toBe('42');
+    expect(hasStorageWarning()).toBe(true);
+
+    // Subsequent failing writes must not emit duplicate warnings
+    saveSettings({
+      musicVolume: 0.5,
+      sfxVolume: 0.5,
+      quality: 'low',
+      controlMode: 'arrows',
+      oneHandMode: 'right',
+      colorblindMode: true,
+    });
+    const loadedSettings = loadSettings();
+    expect(loadedSettings.oneHandMode).toBe('right');
+    expect(loadedSettings.colorblindMode).toBe(true);
+    expect(warnings).toHaveLength(1);
+
+    unsubscribe();
+  });
+
+  it('never generates moving_train below 400m and always leaves at least one open lane', () => {
+    const scratch: [number, number, number] = [0, 1, 2];
+    for (const dist of [0, 150, 350, 500, 1200]) {
+      const candidates = getCandidatePatterns(dist);
+      if (dist < 400) {
+        expect(candidates).not.toContain(7);
+      }
+      for (let i = 0; i < 40; i++) {
+        const pattern = pickNonRepeatingPattern(candidates, -1, -1);
+        const wave = buildWaveSpecs(dist, shuffleLanesInto(scratch), pattern);
+        const lanesAtZero = new Set(
+          wave.obstacles.filter((o) => Math.abs(o.zOffset) < 2).map((o) => o.lane)
+        );
+        expect(lanesAtZero.size).toBeLessThan(LANE_COUNT);
+      }
+    }
+  });
+});

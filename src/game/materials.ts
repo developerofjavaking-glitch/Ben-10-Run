@@ -40,6 +40,7 @@ export interface GameMaterialLibrary {
   contactShadow: THREE.MeshBasicMaterial;
   orbMat: THREE.MeshStandardMaterial;
   coreMat: THREE.MeshStandardMaterial;
+  setColorblindMode: (enabled: boolean) => void;
   dispose: () => void;
 }
 
@@ -481,6 +482,29 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     contactShadow,
     orbMat,
     coreMat,
+    setColorblindMode: (enabled: boolean) => {
+      if (enabled) {
+        laserBeam.color.setHex(0xff6b00);
+        laserBeam.emissive.setHex(0xea580c);
+        taillightGlow.color.setHex(0xfb923c);
+        taillightGlow.emissive.setHex(0xea580c);
+        orbMat.color.setHex(0x38bdf8);
+        orbMat.emissive.setHex(0x0284c7);
+        rampDeck.color.setHex(0x0284c7);
+        rampDeck.emissive.setHex(0x0c4a6e);
+        coreMat.emissive.setHex(0x38bdf8);
+      } else {
+        laserBeam.color.setHex(0xff3b3b);
+        laserBeam.emissive.setHex(0xef4444);
+        taillightGlow.color.setHex(0xf87171);
+        taillightGlow.emissive.setHex(0xef4444);
+        orbMat.color.setHex(0x84cc16);
+        orbMat.emissive.setHex(0x4ade80);
+        rampDeck.color.setHex(0x16a34a);
+        rampDeck.emissive.setHex(0x14532d);
+        coreMat.emissive.setHex(0x65ff2e);
+      }
+    },
     dispose: () => {
       textures.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
