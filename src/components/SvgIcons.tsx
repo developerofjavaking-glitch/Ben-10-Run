@@ -112,6 +112,30 @@ export function HeroPortraitSvg({
       </svg>
     );
   }
+  if (form === 'heatblast') {
+    return (
+      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="#2a1208" stroke="#f97316" strokeWidth="3" />
+        <path d="M20 46 Q18 28 32 10 Q46 28 44 46 Z" fill="#f97316" />
+        <path d="M24 44 Q24 30 32 18 Q40 30 40 44 Z" fill="#fde047" />
+        <polygon points="24,30 30,32 25,35" fill="#fff7ed" />
+        <polygon points="40,30 34,32 39,35" fill="#fff7ed" />
+      </svg>
+    );
+  }
+  if (form === 'fourarms') {
+    return (
+      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="#280b0e" stroke="#ef4444" strokeWidth="3" />
+        <rect x="29" y="10" width="6" height="14" rx="2" fill="#0f172a" />
+        <rect x="18" y="20" width="28" height="26" rx="8" fill="#dc2626" />
+        <circle cx="25" cy="29" r="2.6" fill="#fde047" />
+        <circle cx="39" cy="29" r="2.6" fill="#fde047" />
+        <circle cx="25" cy="36" r="2.2" fill="#fde047" />
+        <circle cx="39" cy="36" r="2.2" fill="#fde047" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <circle cx="32" cy="32" r="30" fill="#102418" stroke="#4ade80" strokeWidth="3" />

@@ -428,10 +428,10 @@ export class WorldEntityBuilder {
     this.rampDeckGeo = regGeo(new THREE.BoxGeometry(1.96, 0.18, 5.0));
     this.rampSideGeo = regGeo(new THREE.BoxGeometry(0.12, 0.34, 5.0));
 
-    this.droneBodyGeo = regGeo(new THREE.SphereGeometry(0.42, 14, 12));
-    this.droneCrestGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.11, 16));
-    this.droneRotorGeo = regGeo(new THREE.BoxGeometry(0.68, 0.04, 0.10));
-    this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.2, 1.2));
+    this.droneBodyGeo = regGeo(new THREE.SphereGeometry(0.34, 14, 12));
+    this.droneCrestGeo = regGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 16));
+    this.droneRotorGeo = regGeo(new THREE.BoxGeometry(0.54, 0.04, 0.09));
+    this.droneShadowGeo = regGeo(new THREE.PlaneGeometry(1.0, 1.0));
 
     this.orbSphereGeo = regGeo(new THREE.OctahedronGeometry(0.32, 1));
     this.orbRingGeo = regGeo(new THREE.TorusGeometry(0.42, 0.045, 8, 22));
@@ -715,23 +715,23 @@ export class WorldEntityBuilder {
       };
     }
 
-    // 'drone' - hovering oscillating DNAlien sentry drone
+    // 'drone' - hovering oscillating DNAlien sentry drone (easy to slide under, jump over, or dodge)
     const body = new THREE.Mesh(this.droneBodyGeo, this.mats.pylonBody);
-    body.position.set(0, 1.48, 0);
+    body.position.set(0, 1.56, 0);
     body.castShadow = true;
     group.add(body);
 
     const crest = new THREE.Mesh(this.droneCrestGeo, this.mats.droneEye);
     crest.rotation.x = Math.PI / 2;
-    crest.position.set(0, 1.48, 0.39);
+    crest.position.set(0, 1.56, 0.31);
     group.add(crest);
 
     const rotorA = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
-    rotorA.position.set(-0.46, 1.88, 0);
+    rotorA.position.set(-0.38, 1.88, 0);
     group.add(rotorA);
 
     const rotorB = new THREE.Mesh(this.droneRotorGeo, this.mats.laserBeam);
-    rotorB.position.set(0.46, 1.88, 0);
+    rotorB.position.set(0.38, 1.88, 0);
     group.add(rotorB);
 
     const shadow = new THREE.Mesh(this.droneShadowGeo, this.mats.contactShadow);
@@ -747,10 +747,10 @@ export class WorldEntityBuilder {
       y: 0,
       z,
       prevZ: z,
-      halfW: 0.72,
-      minY: 1.06,
-      maxY: 1.92,
-      halfZ: 0.42,
+      halfW: 0.52,
+      minY: 1.24,
+      maxY: 1.82,
+      halfZ: 0.28,
       speedOffset: 0,
       mesh: group,
       rotorA,

@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { soundManager } from './audio';
 import { createHeroSuite, HeroForm, HeroSuite } from './characterModels';
 import { createMaterialLibrary, GameMaterialLibrary } from './materials';
+import { BoosterKind, getPowerUpDuration, PowerUpUpgradeKind } from './progression';
 import {
   ActiveCollectible,
   ActiveObstacle,
@@ -20,16 +21,26 @@ import {
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
 
+export interface RunCompletionSummary {
+  coinsEarned: number;
+  orbs: number;
+  distance: number;
+  score: number;
+  pickups: number;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   score: number;
   distance: number;
   orbs: number;
+  coinsEarned: number;
   bestScore: number;
   bestDistance: number;
   form: HeroForm;
   formTimer: number;
   formDuration: number;
+  formPermanent: boolean;
   speedKmh: number;
   smashedCount: number;
   jetpackTimer: number;
@@ -47,10 +58,10 @@ export interface HudSnapshot {
 const HIGH_SCORE_KEY = 'ben10run_best_score';
 const HIGH_DIST_KEY = 'ben10run_best_dist';
 const FORM_DURATION = 9.0;
-const JETPACK_DURATION = 6.5;
-const MAGNET_DURATION = 8.0;
-const MULTIPLIER_DURATION = 9.0;
-const SHIELD_DURATION = 14.0;
+const DEFAULT_JETPACK_DURATION = 6.5;
+const DEFAULT_MAGNET_DURATION = 8.0;
+const DEFAULT_MULTIPLIER_DURATION = 9.0;
+const DEFAULT_SHIELD_DURATION = 14.0;
 
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
@@ -59,6 +70,8 @@ const _lookTarget = new THREE.Vector3();
 export class RunnerEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
+  private onRunComplete?: (summary: RunCompletionSummary) => void;
+  private onBoostersConsumed?: (used: BoosterKind[]) => void;
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
@@ -114,19 +127,39 @@ export class RunnerEngine {
   private distance = 0;
   private score = 0;
   private orbs = 0;
+  private coinsEarned = 0;
+  private pickupsCount = 0;
   private smashedCount = 0;
   private bestScore = 0;
   private bestDistance = 0;
+  private runRecorded = false;
 
+  private equippedHero: HeroForm = 'ben';
   private activeForm: HeroForm = 'ben';
   private previewForm: HeroForm = 'ben';
   private formTimer = 0;
+  private formPermanent = false;
+
+  private upgradeLevels: Record<PowerUpUpgradeKind, number> = {
+    jetpack: 0,
+    magnet: 0,
+    multiplier: 0,
+    shield: 0,
+  };
+  private armedBoosters: Record<BoosterKind, boolean> = {
+    headstart: false,
+    startShield: false,
+  };
 
   // Power-up timers & pickup toast state
   private jetpackTimer = 0;
   private magnetTimer = 0;
   private multiplierTimer = 0;
   private shieldTimer = 0;
+  private jetpackDuration = DEFAULT_JETPACK_DURATION;
+  private magnetDuration = DEFAULT_MAGNET_DURATION;
+  private multiplierDuration = DEFAULT_MULTIPLIER_DURATION;
+  private shieldDuration = DEFAULT_SHIELD_DURATION;
   private postJetpackGrace = 0;
   private jetpackOrbAccum = 0;
   private recentPickup: { kind: PowerUpKind; id: number } | null = null;
@@ -325,28 +358,28 @@ export class RunnerEngine {
         this.scene.add(orb.mesh);
       }
     } else if (roll < 0.68) {
-      // Pattern 3: Laser Gate (slide!) + Low Barrier (jump!) + Drone
+      // Pattern 3: Laser Gate (slide!) + Low Barrier (jump!) with open escape lane + optional Drone ahead
       const g = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[0], z);
       const b = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z - 1.5);
-      const d = this.entityBuilder.createObstacle('drone', shuffleLanes[2], z - 4);
+      const d = this.entityBuilder.createObstacle('drone', shuffleLanes[2], z - 9.5);
       this.obstacles.push(g, b, d);
       this.scene.add(g.mesh, b.mesh, d.mesh);
 
-      // High jump arc orbs above the low barrier
+      // High jump arc orb above the low barrier & slide orbs under gate/drone
       const jumpOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[1], 2.15, z - 1.5);
       const slideOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[0], 0.68, z);
-      this.collectibles.push(jumpOrb, slideOrb);
-      this.scene.add(jumpOrb.mesh, slideOrb.mesh);
+      const droneOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.68, z - 9.5);
+      this.collectibles.push(jumpOrb, slideOrb, droneOrb);
+      this.scene.add(jumpOrb.mesh, slideOrb.mesh, droneOrb.mesh);
     } else if (roll < 0.86) {
-      // Pattern 4: Slalom barriers + oscillating drones
+      // Pattern 4: Slalom barriers + single staggered drone leaving an open escape lane
       const b1 = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[0], z + 2);
-      const d1 = this.entityBuilder.createObstacle('drone', shuffleLanes[1], z - 2);
-      const g1 = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z - 5);
-      this.obstacles.push(b1, d1, g1);
-      this.scene.add(b1.mesh, d1.mesh, g1.mesh);
+      const d1 = this.entityBuilder.createObstacle('drone', shuffleLanes[1], z - 4.5);
+      this.obstacles.push(b1, d1);
+      this.scene.add(b1.mesh, d1.mesh);
 
       for (let i = 0; i < 3; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', shuffleLanes[1], 0.9, z + 3 - i * 2.2);
+        const orb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.9, z + 3 - i * 2.4);
         this.collectibles.push(orb);
         this.scene.add(orb.mesh);
       }
@@ -384,24 +417,77 @@ export class RunnerEngine {
     }
   }
 
-  public setLobbyPreviewForm(form: HeroForm): void {
+  public setRunCallbacks(callbacks: {
+    onRunComplete?: (summary: RunCompletionSummary) => void;
+    onBoostersConsumed?: (used: BoosterKind[]) => void;
+  }): void {
+    this.onRunComplete = callbacks.onRunComplete;
+    this.onBoostersConsumed = callbacks.onBoostersConsumed;
+  }
+
+  public syncLoadout(config: {
+    equippedHero: HeroForm;
+    upgrades: Record<PowerUpUpgradeKind, number>;
+    armedBoosters: Record<BoosterKind, boolean>;
+  }): void {
+    const heroChanged = this.equippedHero !== config.equippedHero;
+    this.equippedHero = config.equippedHero;
+    this.upgradeLevels = { ...config.upgrades };
+    this.armedBoosters = { ...config.armedBoosters };
+    this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
+    this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
+    this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
+    this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
+
+    if (this.phase === 'title' && heroChanged) {
+      this.previewForm = config.equippedHero;
+      this.hero.setForm(config.equippedHero);
+      this.emitHud();
+    }
+  }
+
+  public setLobbyPreviewForm(form: HeroForm, silent = false): void {
     if (this.phase !== 'title') return;
-    soundManager.unlock();
+    if (!silent) {
+      soundManager.unlock();
+      soundManager.play('transform');
+    }
     this.previewForm = form;
     this.hero.setForm(form);
-    soundManager.play('transform');
-    this.particles.spawn(
-      0,
-      1.1,
-      0,
-      form === 'xlr8' ? 0x38bdf8 : form === 'diamondhead' ? 0x2dd4bf : 0x65ff2e,
-      18,
-      8
-    );
+    if (!silent) {
+      const color =
+        form === 'xlr8'
+          ? 0x38bdf8
+          : form === 'diamondhead'
+            ? 0x2dd4bf
+            : form === 'heatblast'
+              ? 0xf97316
+              : form === 'fourarms'
+                ? 0xef4444
+                : 0x65ff2e;
+      this.particles.spawn(0, 1.1, 0, color, 18, 8);
+    }
     this.emitHud();
   }
 
+  private finishAndRecordRun(): void {
+    if (this.runRecorded) return;
+    this.runRecorded = true;
+    this.onRunComplete?.({
+      coinsEarned: this.coinsEarned,
+      orbs: this.orbs,
+      distance: Math.floor(this.distance),
+      score: Math.floor(this.score),
+      pickups: this.pickupsCount,
+    });
+  }
+
   public startRun(): void {
+    if (this.phase === 'playing' || this.phase === 'paused') {
+      this.saveRecords();
+      this.finishAndRecordRun();
+    }
+
     soundManager.unlock();
     soundManager.play('start');
     this.clearLobbyTrains();
@@ -416,6 +502,7 @@ export class RunnerEngine {
     this.stationLobby.group.visible = true;
 
     this.phase = 'playing';
+    this.runRecorded = false;
     this.lane = 1;
     this.prevLane = 1;
     this.playerX = 0;
@@ -443,8 +530,18 @@ export class RunnerEngine {
     this.distance = 0;
     this.score = 0;
     this.orbs = 0;
+    this.coinsEarned = 0;
+    this.pickupsCount = 0;
     this.smashedCount = 0;
-    this.activeForm = 'ben';
+
+    this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
+    this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
+    this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
+    this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
+
+    this.activeForm = this.equippedHero;
+    this.previewForm = this.equippedHero;
+    this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
@@ -454,7 +551,7 @@ export class RunnerEngine {
     this.jetpackOrbAccum = 0;
     this.recentPickup = null;
     this.recentPickupTimer = 0;
-    this.hero.setForm('ben');
+    this.hero.setForm(this.activeForm);
     this.hero.setPowerVisuals(
       { jetpack: false, magnet: false, shield: false, multiplier: false },
       0
@@ -465,6 +562,24 @@ export class RunnerEngine {
     this.hero.wrapper.position.set(0, 0, 0);
     this.clock.getDelta();
     this.populateInitialWave(-60);
+
+    // Apply & consume armed pre-run boosters
+    const usedBoosters: BoosterKind[] = [];
+    if (this.armedBoosters.headstart) {
+      this.armedBoosters.headstart = false;
+      usedBoosters.push('headstart');
+      this.activatePowerUp('jetpack', true);
+      this.activatePowerUp('multiplier', true);
+    }
+    if (this.armedBoosters.startShield) {
+      this.armedBoosters.startShield = false;
+      usedBoosters.push('startShield');
+      this.activatePowerUp('shield', true);
+    }
+    if (usedBoosters.length > 0) {
+      this.onBoostersConsumed?.(usedBoosters);
+    }
+
     this.emitHud();
   }
 
@@ -482,8 +597,13 @@ export class RunnerEngine {
 
   public returnToTitle(): void {
     this.saveRecords();
+    if (this.phase === 'playing' || this.phase === 'paused') {
+      this.finishAndRecordRun();
+    }
     this.phase = 'title';
-    this.activeForm = 'ben';
+    this.activeForm = this.equippedHero;
+    this.previewForm = this.equippedHero;
+    this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
@@ -551,34 +671,42 @@ export class RunnerEngine {
   }
 
   private triggerTransform(): void {
-    const nextForm: HeroForm =
-      this.activeForm === 'xlr8'
-        ? 'diamondhead'
-        : this.activeForm === 'diamondhead'
-          ? 'xlr8'
-          : Math.random() < 0.5
-            ? 'xlr8'
-            : 'diamondhead';
+    const alienPool: HeroForm[] = ['xlr8', 'diamondhead', 'heatblast', 'fourarms'];
+    const candidates = alienPool.filter((f) => f !== this.activeForm);
+    const nextForm = candidates[Math.floor(Math.random() * candidates.length)];
 
     this.activeForm = nextForm;
+    this.formPermanent = false;
     this.formTimer = FORM_DURATION;
     this.hero.setForm(nextForm);
     this.squashY = 1.28;
     this.shakeIntensity = 0.18;
     soundManager.play('transform');
-    this.particles.spawn(
-      this.playerX,
-      this.playerY + 1.1,
-      0,
-      nextForm === 'xlr8' ? 0x38bdf8 : 0x2dd4bf,
-      24,
-      10
-    );
+    const burstColor =
+      nextForm === 'xlr8'
+        ? 0x38bdf8
+        : nextForm === 'diamondhead'
+          ? 0x2dd4bf
+          : nextForm === 'heatblast'
+            ? 0xf97316
+            : 0xef4444;
+    this.particles.spawn(this.playerX, this.playerY + 1.1, 0, burstColor, 24, 10);
     this.emitHud();
   }
 
   private revertToBen(wasShieldBreak = false): void {
+    if (!wasShieldBreak && this.equippedHero !== 'ben') {
+      this.activeForm = this.equippedHero;
+      this.formPermanent = true;
+      this.formTimer = 0;
+      this.hero.setForm(this.equippedHero);
+      this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x65ff2e, 16, 8);
+      this.emitHud();
+      return;
+    }
+
     this.activeForm = 'ben';
+    this.formPermanent = false;
     this.formTimer = 0;
     this.hero.setForm('ben');
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x65ff2e, 18, 9);
@@ -626,15 +754,17 @@ export class RunnerEngine {
     }
   };
 
-  private activatePowerUp(kind: PowerUpKind): void {
-    soundManager.play('transform');
+  private activatePowerUp(kind: PowerUpKind, fromBooster = false): void {
+    if (!fromBooster) {
+      soundManager.play('transform');
+      this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
+    }
     this.recentPickup = { kind, id: this.pickupSeq++ };
     this.recentPickupTimer = 1.9;
-    this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
 
     if (kind === 'jetpack') {
       const wasFlying = this.jetpackTimer > 0;
-      this.jetpackTimer = JETPACK_DURATION;
+      this.jetpackTimer = this.jetpackDuration;
       this.slideTimer = 0;
       this.velY = 0;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xf97316, 22, 10);
@@ -651,13 +781,13 @@ export class RunnerEngine {
         }
       }
     } else if (kind === 'magnet') {
-      this.magnetTimer = MAGNET_DURATION;
+      this.magnetTimer = this.magnetDuration;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9);
     } else if (kind === 'multiplier') {
-      this.multiplierTimer = MULTIPLIER_DURATION;
+      this.multiplierTimer = this.multiplierDuration;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9);
     } else {
-      this.shieldTimer = SHIELD_DURATION;
+      this.shieldTimer = this.shieldDuration;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x2dd4bf, 22, 10);
     }
     this.emitHud();
@@ -771,26 +901,29 @@ export class RunnerEngine {
   }
 
   private emitHud(): void {
+    const shownForm = this.phase === 'title' ? this.previewForm : this.activeForm;
     this.onHudUpdate({
       phase: this.phase,
       score: Math.floor(this.score),
       distance: Math.floor(this.distance),
       orbs: this.orbs,
+      coinsEarned: this.coinsEarned,
       bestScore: Math.floor(this.bestScore),
       bestDistance: Math.floor(this.bestDistance),
-      form: this.phase === 'title' ? this.previewForm : this.activeForm,
+      form: shownForm,
       formTimer: this.formTimer,
       formDuration: FORM_DURATION,
+      formPermanent: this.phase === 'title' ? shownForm !== 'ben' : this.formPermanent,
       speedKmh: Math.round(this.currentSpeed * 3.6),
       smashedCount: this.smashedCount,
       jetpackTimer: this.jetpackTimer,
-      jetpackDuration: JETPACK_DURATION,
+      jetpackDuration: this.jetpackDuration,
       magnetTimer: this.magnetTimer,
-      magnetDuration: MAGNET_DURATION,
+      magnetDuration: this.magnetDuration,
       multiplierTimer: this.multiplierTimer,
-      multiplierDuration: MULTIPLIER_DURATION,
+      multiplierDuration: this.multiplierDuration,
       shieldTimer: this.shieldTimer,
-      shieldDuration: SHIELD_DURATION,
+      shieldDuration: this.shieldDuration,
       scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
       recentPickup: this.recentPickup,
     });
@@ -803,7 +936,7 @@ export class RunnerEngine {
     }
 
     // Alien transformation & power-up timers
-    if (this.activeForm !== 'ben') {
+    if (!this.formPermanent && this.activeForm !== 'ben') {
       this.formTimer -= dt;
       if (this.formTimer <= 0) {
         this.revertToBen(false);
@@ -833,7 +966,16 @@ export class RunnerEngine {
 
     // Smooth difficulty speed ramp
     const rampSpeed = Math.min(39, 19.5 + this.distance * 0.016);
-    const formBoost = this.activeForm === 'xlr8' ? 1.42 : this.activeForm === 'diamondhead' ? 1.12 : 1.0;
+    const formBoost =
+      this.activeForm === 'xlr8'
+        ? 1.42
+        : this.activeForm === 'heatblast'
+          ? 1.18
+          : this.activeForm === 'diamondhead'
+            ? 1.12
+            : this.activeForm === 'fourarms'
+              ? 1.10
+              : 1.0;
     const jetBoost = isFlying ? 1.35 : 1.0;
     this.baseSpeed = rampSpeed;
     this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost * jetBoost, 5, dt);
@@ -928,10 +1070,10 @@ export class RunnerEngine {
       o.mesh.position.z = o.z;
 
       if (o.kind === 'drone') {
-        const hover = Math.sin(elapsed * 4.2 + o.id) * 0.08;
+        const hover = Math.sin(elapsed * 3.8 + o.id) * 0.05;
         o.mesh.position.y = hover;
-        o.minY = 1.06 + hover;
-        o.maxY = 1.92 + hover;
+        o.minY = 1.24 + hover;
+        o.maxY = 1.82 + hover;
         if (o.rotorA) o.rotorA.rotation.y += dt * 22;
         if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
       } else if (o.kind === 'laser_gate' && o.beamMesh) {
@@ -1092,7 +1234,7 @@ export class RunnerEngine {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp') continue;
 
-      const roofClearance = o.kind === 'hover_train' ? 0.30 : 0.14;
+      const roofClearance = o.kind === 'hover_train' ? 0.30 : o.kind === 'drone' ? 0.22 : 0.14;
       const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
       const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
       const overlapY = playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
@@ -1124,16 +1266,18 @@ export class RunnerEngine {
           continue;
         }
 
-        // Diamondhead smashes straight through barriers, laser gates, and drones
-        if (this.activeForm === 'diamondhead' && o.kind !== 'hover_train') {
+        // Diamondhead & Four Arms smash straight through barriers, laser gates, and drones
+        if ((this.activeForm === 'diamondhead' || this.activeForm === 'fourarms') && o.kind !== 'hover_train') {
           o.smashed = true;
           this.scene.remove(o.mesh);
           this.smashedCount += 1;
-          this.score += 200 * scoreMult;
+          const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
+          this.score += smashBonus * scoreMult;
           this.hitstopTimer = 0.04;
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
-          this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0x2dd4bf, 22, 11);
+          const smashColor = this.activeForm === 'fourarms' ? 0xef4444 : 0x2dd4bf;
+          this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, smashColor, 22, 11);
           this.emitHud();
           continue;
         }
@@ -1204,7 +1348,14 @@ export class RunnerEngine {
     }
 
     // Update collectibles & magnet pull with swept Z check
-    const magnetRange = this.magnetTimer > 0 ? 9.5 : this.activeForm === 'xlr8' ? 4.4 : 1.45;
+    const magnetRange =
+      this.magnetTimer > 0
+        ? 9.5
+        : this.activeForm === 'xlr8'
+          ? 4.4
+          : this.activeForm === 'fourarms'
+            ? 3.2
+            : 1.45;
     const magnetZRange = this.magnetTimer > 0 ? 12.0 : 4.5;
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
@@ -1242,13 +1393,23 @@ export class RunnerEngine {
 
         if (c.kind === 'orb') {
           this.orbs += 1;
+          this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
           this.score += 25 * scoreMult;
           soundManager.play('orb');
-          this.particles.spawn(c.x, c.y, c.z, 0x65ff2e, 8, 5.5);
+          this.particles.spawn(
+            c.x,
+            c.y,
+            c.z,
+            this.activeForm === 'heatblast' ? 0xf97316 : 0x65ff2e,
+            8,
+            5.5
+          );
         } else if (c.kind === 'core') {
+          this.pickupsCount += 1;
           this.score += 150 * scoreMult;
           this.triggerTransform();
         } else {
+          this.pickupsCount += 1;
           this.activatePowerUp(c.kind);
         }
       }
@@ -1281,10 +1442,20 @@ export class RunnerEngine {
       this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
     } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
       this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
+    } else if (this.activeForm === 'heatblast' && Math.random() < dt * 28) {
+      this.particles.spawn(this.playerX, this.playerY + 0.85, 0.45, 0xf97316, 2, 3.8);
+    } else if (this.activeForm === 'fourarms' && Math.random() < dt * 22) {
+      this.particles.spawn(this.playerX, this.playerY + 0.65, 0.45, 0xef4444, 2, 3.2);
     }
 
     // Dynamic chase camera + speed FOV widening + decaying shake
-    const targetFov = isFlying ? 74 : this.activeForm === 'xlr8' ? 72 : 60 + (this.currentSpeed - 19) * 0.42;
+    const targetFov = isFlying
+      ? 74
+      : this.activeForm === 'xlr8'
+        ? 72
+        : this.activeForm === 'heatblast'
+          ? 66
+          : 60 + (this.currentSpeed - 19) * 0.42;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -1314,6 +1485,7 @@ export class RunnerEngine {
     soundManager.play('crash');
     this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 28, 12);
     this.saveRecords();
+    this.finishAndRecordRun();
     this.emitHud();
   }
 

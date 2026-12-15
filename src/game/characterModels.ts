@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GameMaterialLibrary } from './materials';
 
-export type HeroForm = 'ben' | 'xlr8' | 'diamondhead';
+export type HeroForm = 'ben' | 'xlr8' | 'diamondhead' | 'heatblast' | 'fourarms';
 
 export interface ArticulatedHero {
   root: THREE.Group;
@@ -11,6 +11,9 @@ export interface ArticulatedHero {
   rightArm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  extraLeftArm?: THREE.Group;
+  extraRightArm?: THREE.Group;
+  flameParts?: THREE.Object3D[];
   tailGroup?: THREE.Group;
   omniRing?: THREE.Mesh;
   contactShadow: THREE.Mesh;
@@ -541,6 +544,298 @@ function buildDiamondheadModel(
   };
 }
 
+function buildHeatblastModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const magmaCrust = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.78, metalness: 0.25 })
+  );
+  const lavaGlow = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+  const solarCore = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.85,
+      roughness: 0.15,
+    })
+  );
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.92;
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.68, 0.76, 0.38, 0.07)), magmaCrust);
+  torso.position.y = 0.38;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const chestLava = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.54, 0.41)), lavaGlow);
+  chestLava.position.set(0, 0.38, 0);
+  bodyPivot.add(chestLava);
+
+  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 18)), mats.omnitrixDial);
+  chestDial.rotation.x = Math.PI / 2;
+  chestDial.position.set(0, 0.46, 0.22);
+  bodyPivot.add(chestDial);
+
+  // Fiery Head + Flame Crown
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.82, 0);
+  bodyPivot.add(headGroup);
+
+  const headRock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.28, 0)), magmaCrust);
+  headRock.position.y = 0.26;
+  headRock.castShadow = true;
+  headGroup.add(headRock);
+
+  const visorFlame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.14, 0.28)), solarCore);
+  visorFlame.position.set(0, 0.28, 0.12);
+  headGroup.add(visorFlame);
+
+  const flameParts: THREE.Object3D[] = [];
+  const crownGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.46, 7));
+  [
+    [0, 0.62, 0, 0, 0],
+    [-0.14, 0.56, -0.04, -0.25, 0.3],
+    [0.14, 0.56, -0.04, -0.25, -0.3],
+  ].forEach(([fx, fy, fz, rx, rz]) => {
+    const f = new THREE.Mesh(crownGeo, solarCore);
+    f.position.set(fx, fy, fz);
+    f.rotation.set(rx, 0, rz);
+    headGroup.add(f);
+    flameParts.push(f);
+  });
+
+  // Magma shoulder pads + arms
+  const shoulderGeo = trackGeo(new THREE.OctahedronGeometry(0.22, 0));
+  const armGeo = trackGeo(new THREE.CapsuleGeometry(0.11, 0.42, 6, 10));
+  const buildArm = (x: number, dir: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 0.66, 0);
+    const pad = new THREE.Mesh(shoulderGeo, lavaGlow);
+    pad.position.set(dir * 0.04, 0.04, 0);
+    arm.add(pad);
+    const limb = new THREE.Mesh(armGeo, magmaCrust);
+    limb.position.y = -0.24;
+    limb.castShadow = true;
+    arm.add(limb);
+    const fist = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 10, 10)), solarCore);
+    fist.position.y = -0.52;
+    arm.add(fist);
+    flameParts.push(fist);
+    bodyPivot.add(arm);
+    return arm;
+  };
+  const leftArm = buildArm(-0.46, -1);
+  const rightArm = buildArm(0.46, 1);
+
+  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.13, 0.5, 6, 10));
+  const bootGeo = trackGeo(makeRoundedBox(0.26, 0.16, 0.36, 0.04));
+  const buildLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0, 0);
+    const l = new THREE.Mesh(legGeo, magmaCrust);
+    l.position.y = -0.36;
+    l.castShadow = true;
+    leg.add(l);
+    const foot = new THREE.Mesh(bootGeo, lavaGlow);
+    foot.position.set(0, -0.76, 0.04);
+    leg.add(foot);
+    bodyPivot.add(leg);
+    return leg;
+  };
+  const leftLeg = buildLeg(-0.18);
+  const rightLeg = buildLeg(0.18);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    flameParts,
+    omniRing: chestDial,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
+function buildFourArmsModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const redSkin = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.52, metalness: 0.12 })
+  );
+  const darkSuit = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.35 })
+  );
+  const whiteStripe = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.15 })
+  );
+  const goldEye = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+    })
+  );
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.98;
+  root.add(bodyPivot);
+
+  // Broad muscular Tetramand torso
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.92, 0.9, 0.48, 0.08)), redSkin);
+  torso.position.y = 0.44;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const shirtStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.88, 0.51)), whiteStripe);
+  shirtStripe.position.set(0, 0.44, 0);
+  bodyPivot.add(shirtStripe);
+
+  const belt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.94, 0.16, 0.52)), darkSuit);
+  belt.position.set(0, 0.04, 0);
+  bodyPivot.add(belt);
+
+  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18)), mats.omnitrixDial);
+  chestDial.rotation.x = Math.PI / 2;
+  chestDial.position.set(0, 0.56, 0.27);
+  bodyPivot.add(chestDial);
+
+  // Head + 4 Golden Eyes + Black Crest
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.92, 0);
+  bodyPivot.add(headGroup);
+
+  const headMesh = new THREE.Mesh(trackGeo(makeRoundedBox(0.48, 0.5, 0.44, 0.08)), redSkin);
+  headMesh.position.y = 0.24;
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  const mohawk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.18, 0.46)), darkSuit);
+  mohawk.position.set(0, 0.52, -0.02);
+  headGroup.add(mohawk);
+
+  const eyeGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.05, 0.04));
+  [
+    [-0.11, 0.3, 0.23],
+    [0.11, 0.3, 0.23],
+    [-0.1, 0.21, 0.23],
+    [0.1, 0.21, 0.23],
+  ].forEach(([ex, ey, ez]) => {
+    const eye = new THREE.Mesh(eyeGeo, goldEye);
+    eye.position.set(ex, ey, ez);
+    headGroup.add(eye);
+  });
+
+  // Four Articulated Arms!
+  const upperArmGeo = trackGeo(new THREE.CapsuleGeometry(0.135, 0.44, 6, 10));
+  const gauntletGeo = trackGeo(new THREE.CylinderGeometry(0.15, 0.14, 0.22, 10));
+  const fistGeo = trackGeo(new THREE.SphereGeometry(0.15, 10, 10));
+
+  const buildFourArm = (x: number, y: number, z: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, y, z);
+    const limb = new THREE.Mesh(upperArmGeo, redSkin);
+    limb.position.y = -0.24;
+    limb.castShadow = true;
+    arm.add(limb);
+    const cuff = new THREE.Mesh(gauntletGeo, darkSuit);
+    cuff.position.y = -0.4;
+    arm.add(cuff);
+    const fist = new THREE.Mesh(fistGeo, redSkin);
+    fist.position.y = -0.54;
+    arm.add(fist);
+    bodyPivot.add(arm);
+    return arm;
+  };
+
+  const leftArm = buildFourArm(-0.58, 0.8, 0.02);
+  const rightArm = buildFourArm(0.58, 0.8, 0.02);
+  const extraLeftArm = buildFourArm(-0.54, 0.44, -0.06);
+  const extraRightArm = buildFourArm(0.54, 0.44, -0.06);
+
+  // Heavy Legs
+  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.16, 0.5, 6, 10));
+  const bootGeo = trackGeo(makeRoundedBox(0.3, 0.2, 0.42, 0.05));
+  const buildLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, -0.02, 0);
+    const pants = new THREE.Mesh(legGeo, darkSuit);
+    pants.position.y = -0.36;
+    pants.castShadow = true;
+    leg.add(pants);
+    const boot = new THREE.Mesh(bootGeo, darkSuit);
+    boot.position.set(0, -0.78, 0.06);
+    leg.add(boot);
+    bodyPivot.add(leg);
+    return leg;
+  };
+  const leftLeg = buildLeg(-0.24);
+  const rightLeg = buildLeg(0.24);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.85, 1.85)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    extraLeftArm,
+    extraRightArm,
+    leftLeg,
+    rightLeg,
+    omniRing: chestDial,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
 export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   const geos: THREE.BufferGeometry[] = [];
   const localMats: THREE.Material[] = [];
@@ -550,6 +845,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     ben: buildBenModel(mats, geos, localMats),
     xlr8: buildXlr8Model(mats, geos, localMats),
     diamondhead: buildDiamondheadModel(mats, geos, localMats),
+    heatblast: buildHeatblastModel(mats, geos, localMats),
+    fourarms: buildFourArmsModel(mats, geos, localMats),
   };
 
   Object.entries(forms).forEach(([key, model]) => {
@@ -709,11 +1006,18 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.bodyPivot.rotation.set(0, Math.PI + Math.sin(elapsed * 0.8) * 0.14, 0);
       hero.leftArm.rotation.set(-0.45, 0, -0.2);
       hero.rightArm.rotation.set(0.15, 0, 0.15);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18, 0, -0.32);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22, 0, 0.32);
       hero.leftLeg.rotation.set(0.08, 0, 0);
       hero.rightLeg.rotation.set(-0.08, 0, 0);
       hero.headGroup.rotation.set(Math.sin(elapsed * 1.4) * 0.05, Math.sin(elapsed * 0.9) * 0.12, 0);
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * 0.18;
+      }
+      if (hero.flameParts) {
+        hero.flameParts.forEach((p, idx) => {
+          p.scale.setScalar(0.92 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14);
+        });
       }
       hero.bodyPivot.scale.set(1, 1, 1);
       return;
@@ -726,6 +1030,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.bodyPivot.rotation.set(-0.42, Math.PI, leanX * 1.2);
       hero.leftArm.rotation.set(-0.9, 0, -0.35);
       hero.rightArm.rotation.set(-0.9, 0, 0.35);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.7, 0, -0.45);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.7, 0, 0.45);
       hero.leftLeg.rotation.set(0.32, 0, 0);
       hero.rightLeg.rotation.set(0.18, 0, 0);
       hero.headGroup.rotation.set(0.35, 0, 0);
@@ -742,6 +1048,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.bodyPivot.rotation.set(1.08, Math.PI, leanX * 0.5);
       hero.leftArm.rotation.set(-0.8, 0, -0.4);
       hero.rightArm.rotation.set(-0.8, 0, 0.4);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.6, 0, -0.5);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.6, 0, 0.5);
       hero.leftLeg.rotation.set(-0.35, 0, 0);
       hero.rightLeg.rotation.set(0.15, 0, 0);
       hero.headGroup.rotation.set(-0.55, 0, 0);
@@ -749,13 +1057,15 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       return;
     }
 
-    const baseHeight = activeForm === 'ben' ? 0.88 : 0.94;
+    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     if (!isGrounded) {
       // Dynamic mid-air tuck
       hero.bodyPivot.position.y = baseHeight;
       hero.bodyPivot.rotation.set(-0.18, Math.PI, leanX);
       hero.leftArm.rotation.set(-1.35, 0, -0.35);
       hero.rightArm.rotation.set(0.65, 0, 0.25);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.9, 0, -0.45);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55, 0, 0.45);
       hero.leftLeg.rotation.set(0.65, 0, 0);
       hero.rightLeg.rotation.set(-0.45, 0, 0);
       hero.headGroup.rotation.set(0.12, 0, 0);
@@ -771,11 +1081,18 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.rightLeg.rotation.set(-swing * 0.95, 0, 0);
       hero.leftArm.rotation.set(-swing * 0.85, 0, -0.18);
       hero.rightArm.rotation.set(swing * 0.85, 0, 0.18);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(swing * 0.72, 0, -0.34);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-swing * 0.72, 0, 0.34);
       hero.headGroup.rotation.set(0.1, Math.sin(runPhase * 0.5) * 0.05, 0);
     }
 
     if (hero.tailGroup) {
       hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.22;
+    }
+    if (hero.flameParts) {
+      hero.flameParts.forEach((p, idx) => {
+        p.scale.setScalar(0.9 + Math.sin(elapsed * 22 + idx * 1.4) * 0.16);
+      });
     }
 
     // Squash & stretch on jump/landing
