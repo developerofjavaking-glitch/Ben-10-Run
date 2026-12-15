@@ -5,9 +5,15 @@ import trainSideSvgUrl from '../assets/svg/subway-train-side.svg';
 import {
   BEN_FACE_SVG,
   DRONE_CREST_SVG,
+  GALVAN_TRAIN_FRONT_SVG,
+  GALVAN_TRAIN_SIDE_SVG,
   HAZARD_BARRIER_SVG,
   JACKET_10_SVG,
   OMNITRIX_SVG,
+  PLUMBER_TRAIN_FRONT_SVG,
+  PLUMBER_TRAIN_SIDE_SVG,
+  RUST_TANKER_FRONT_SVG,
+  RUST_TANKER_SIDE_SVG,
   svgToCanvasTexture,
   urlToCanvasTexture,
 } from './svgAssets';
@@ -31,6 +37,17 @@ export interface GameMaterialLibrary {
   trainRoof: THREE.MeshStandardMaterial;
   trainFront: THREE.MeshStandardMaterial;
   trainCabHull: THREE.MeshStandardMaterial;
+  galvanBody: THREE.MeshStandardMaterial;
+  galvanFront: THREE.MeshStandardMaterial;
+  galvanRoof: THREE.MeshStandardMaterial;
+  galvanAccent: THREE.MeshStandardMaterial;
+  plumberBody: THREE.MeshStandardMaterial;
+  plumberFront: THREE.MeshStandardMaterial;
+  plumberArmor: THREE.MeshStandardMaterial;
+  tankerBody: THREE.MeshStandardMaterial;
+  tankerFront: THREE.MeshStandardMaterial;
+  tankerDrum: THREE.MeshStandardMaterial;
+  tankerBeacon: THREE.MeshStandardMaterial;
   droneEye: THREE.MeshStandardMaterial;
   laserBeam: THREE.MeshStandardMaterial;
   rampDeck: THREE.MeshStandardMaterial;
@@ -268,6 +285,12 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
   const stationSignTex = urlToCanvasTexture(stationSignSvgUrl, 1024, 256, anisotropy, '#090d16');
   const droneTex = svgToCanvasTexture(DRONE_CREST_SVG, 256, 256, anisotropy, '#18181b');
   const orbFaceTex = createOrbCoinFaceTexture(anisotropy);
+  const galvanSideTex = svgToCanvasTexture(GALVAN_TRAIN_SIDE_SVG, 1024, 512, anisotropy, '#0f172a');
+  const galvanFrontTex = svgToCanvasTexture(GALVAN_TRAIN_FRONT_SVG, 512, 512, anisotropy, '#0f172a');
+  const plumberSideTex = svgToCanvasTexture(PLUMBER_TRAIN_SIDE_SVG, 1024, 512, anisotropy, '#334155');
+  const plumberFrontTex = svgToCanvasTexture(PLUMBER_TRAIN_FRONT_SVG, 512, 512, anisotropy, '#334155');
+  const tankerSideTex = svgToCanvasTexture(RUST_TANKER_SIDE_SVG, 1024, 512, anisotropy, '#7c2d12');
+  const tankerFrontTex = svgToCanvasTexture(RUST_TANKER_FRONT_SVG, 512, 512, anisotropy, '#7c2d12');
 
   textures.push(
     trackTex,
@@ -282,7 +305,13 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     trainFrontTex,
     stationSignTex,
     droneTex,
-    orbFaceTex
+    orbFaceTex,
+    galvanSideTex,
+    galvanFrontTex,
+    plumberSideTex,
+    plumberFrontTex,
+    tankerSideTex,
+    tankerFrontTex
   );
 
   const reg = <T extends THREE.Material>(m: T): T => {
@@ -424,6 +453,98 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
       color: 0x1e293b,
       roughness: 0.24,
       metalness: 0.78,
+    })
+  );
+
+  const galvanBody = reg(
+    new THREE.MeshStandardMaterial({
+      map: galvanSideTex,
+      roughness: 0.22,
+      metalness: 0.72,
+    })
+  );
+
+  const galvanFront = reg(
+    new THREE.MeshStandardMaterial({
+      map: galvanFrontTex,
+      roughness: 0.22,
+      metalness: 0.72,
+    })
+  );
+
+  const galvanRoof = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.28,
+      metalness: 0.76,
+    })
+  );
+
+  const galvanAccent = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 1.45,
+      roughness: 0.16,
+      metalness: 0.25,
+    })
+  );
+
+  const plumberBody = reg(
+    new THREE.MeshStandardMaterial({
+      map: plumberSideTex,
+      roughness: 0.38,
+      metalness: 0.56,
+    })
+  );
+
+  const plumberFront = reg(
+    new THREE.MeshStandardMaterial({
+      map: plumberFrontTex,
+      roughness: 0.36,
+      metalness: 0.58,
+    })
+  );
+
+  const plumberArmor = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.36,
+      metalness: 0.74,
+    })
+  );
+
+  const tankerBody = reg(
+    new THREE.MeshStandardMaterial({
+      map: tankerSideTex,
+      roughness: 0.34,
+      metalness: 0.54,
+    })
+  );
+
+  const tankerFront = reg(
+    new THREE.MeshStandardMaterial({
+      map: tankerFrontTex,
+      roughness: 0.34,
+      metalness: 0.54,
+    })
+  );
+
+  const tankerDrum = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xb91c1c,
+      roughness: 0.36,
+      metalness: 0.48,
+    })
+  );
+
+  const tankerBeacon = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.55,
+      roughness: 0.18,
+      metalness: 0.2,
     })
   );
 
@@ -582,6 +703,17 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     trainRoof,
     trainFront,
     trainCabHull,
+    galvanBody,
+    galvanFront,
+    galvanRoof,
+    galvanAccent,
+    plumberBody,
+    plumberFront,
+    plumberArmor,
+    tankerBody,
+    tankerFront,
+    tankerDrum,
+    tankerBeacon,
     droneEye,
     laserBeam,
     rampDeck,

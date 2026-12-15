@@ -15,9 +15,23 @@ export type ObstacleKind =
   | 'drone'
   | 'rail_gap';
 
+export type TrainVariant =
+  | 'metro_classic'
+  | 'galvan_bullet'
+  | 'plumber_cargo'
+  | 'rust_tanker';
+
+export const TRAIN_VARIANTS: readonly TrainVariant[] = [
+  'metro_classic',
+  'galvan_bullet',
+  'plumber_cargo',
+  'rust_tanker',
+] as const;
+
 export interface ActiveObstacle {
   id: number;
   kind: ObstacleKind;
+  trainVariant?: TrainVariant;
   lane: number;
   x: number;
   y: number;
@@ -533,7 +547,10 @@ export class WorldEntityBuilder {
   private mats: GameMaterialLibrary;
   private nextId = 1;
   private trainMaterials: THREE.Material[];
-  private obstaclePools: Map<ObstacleKind, ActiveObstacle[]> = new Map();
+  private galvanMaterials: THREE.Material[];
+  private plumberMaterials: THREE.Material[];
+  private tankerMaterials: THREE.Material[];
+  private obstaclePools: Map<string, ActiveObstacle[]> = new Map();
   private collectiblePools: Map<CollectibleKind, ActiveCollectible[]> = new Map();
 
   // Shared obstacle geometries
@@ -545,7 +562,7 @@ export class WorldEntityBuilder {
   private gateSignGeo: THREE.BoxGeometry;
   private gateLaserGeo: THREE.CylinderGeometry;
 
-  // Upgraded 12-part Subway Train geometries
+  // Upgraded 12-part Subway Train & New Train Variant geometries
   private trainHullGeo: THREE.BoxGeometry;
   private trainCabSlopeGeo: THREE.BoxGeometry;
   private trainBumperGeo: THREE.BoxGeometry;
@@ -556,6 +573,30 @@ export class WorldEntityBuilder {
   private trainBogieGeo: THREE.BoxGeometry;
   private trainShadowGeo: THREE.PlaneGeometry;
   private trainHeadBeamGeo: THREE.CylinderGeometry;
+
+  // Galvan Maglev geometries
+  private galvanHullGeo: THREE.BoxGeometry;
+  private galvanNoseLowerGeo: THREE.BoxGeometry;
+  private galvanNoseUpperGeo: THREE.BoxGeometry;
+  private galvanNoseTipGeo: THREE.BoxGeometry;
+  private galvanFinGeo: THREE.BoxGeometry;
+  private galvanMagRailGeo: THREE.BoxGeometry;
+
+  // Plumber Freight geometries
+  private plumberHullGeo: THREE.BoxGeometry;
+  private plumberRibGeo: THREE.BoxGeometry;
+  private plumberCanisterGeo: THREE.CylinderGeometry;
+  private plumberCornerPodGeo: THREE.BoxGeometry;
+
+  // Sector 10 Reactor Tanker geometries
+  private tankerBedGeo: THREE.BoxGeometry;
+  private tankerCabGeo: THREE.BoxGeometry;
+  private tankerDrumGeo: THREE.CylinderGeometry;
+  private tankerCradleGeo: THREE.BoxGeometry;
+  private tankerPipeGeo: THREE.CylinderGeometry;
+  private tankerCatwalkGeo: THREE.BoxGeometry;
+  private tankerRailGeo: THREE.BoxGeometry;
+  private tankerBeaconGeo: THREE.CylinderGeometry;
 
   private railGapVoidGeo: THREE.BoxGeometry;
   private railGapRimGeo: THREE.BoxGeometry;
@@ -629,6 +670,30 @@ export class WorldEntityBuilder {
     this.trainBogieGeo = regGeo(new THREE.BoxGeometry(1.74, 0.32, 1.85));
     this.trainShadowGeo = regGeo(new THREE.PlaneGeometry(2.4, 11.2));
     this.trainHeadBeamGeo = regGeo(new THREE.CylinderGeometry(0.22, 0.92, 5.2, 12, 1, true));
+
+    // Galvan Maglev Bullet geometries (strictly inside halfZ = 5.28, maxY = 3.04)
+    this.galvanHullGeo = regGeo(new THREE.BoxGeometry(1.94, 2.48, 8.1));
+    this.galvanNoseLowerGeo = regGeo(new THREE.BoxGeometry(1.86, 1.48, 1.25));
+    this.galvanNoseUpperGeo = regGeo(new THREE.BoxGeometry(1.80, 0.72, 1.32));
+    this.galvanNoseTipGeo = regGeo(new THREE.BoxGeometry(1.66, 0.68, 0.44));
+    this.galvanFinGeo = regGeo(new THREE.BoxGeometry(0.11, 0.22, 8.6));
+    this.galvanMagRailGeo = regGeo(new THREE.BoxGeometry(0.18, 0.14, 2.2));
+
+    // Plumber Cargo Freight geometries
+    this.plumberHullGeo = regGeo(new THREE.BoxGeometry(1.96, 2.46, 10.2));
+    this.plumberRibGeo = regGeo(new THREE.BoxGeometry(2.06, 2.50, 0.22));
+    this.plumberCanisterGeo = regGeo(new THREE.CylinderGeometry(0.18, 0.18, 2.2, 12));
+    this.plumberCornerPodGeo = regGeo(new THREE.BoxGeometry(0.34, 0.22, 0.68));
+
+    // Sector 10 Reactor Tanker geometries
+    this.tankerBedGeo = regGeo(new THREE.BoxGeometry(1.98, 0.44, 10.36));
+    this.tankerCabGeo = regGeo(new THREE.BoxGeometry(1.94, 2.08, 1.56));
+    this.tankerDrumGeo = regGeo(new THREE.CylinderGeometry(0.90, 0.90, 7.25, 14));
+    this.tankerCradleGeo = regGeo(new THREE.BoxGeometry(1.96, 1.98, 0.24));
+    this.tankerPipeGeo = regGeo(new THREE.CylinderGeometry(0.08, 0.08, 7.1, 10));
+    this.tankerCatwalkGeo = regGeo(new THREE.BoxGeometry(1.56, 0.14, 10.32));
+    this.tankerRailGeo = regGeo(new THREE.BoxGeometry(0.08, 0.10, 10.1));
+    this.tankerBeaconGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 12));
 
     this.railGapVoidGeo = regGeo(new THREE.BoxGeometry(1.94, 0.08, 3.1));
     this.railGapRimGeo = regGeo(new THREE.BoxGeometry(2.04, 0.16, 0.24));
@@ -746,15 +811,52 @@ export class WorldEntityBuilder {
       this.mats.trainFront, // +Z front cab (subway-train-front.svg)
       this.mats.trainFront, // -Z rear cab
     ];
+    this.galvanMaterials = [
+      this.mats.galvanBody,
+      this.mats.galvanBody,
+      this.mats.galvanRoof,
+      this.mats.trainCabHull,
+      this.mats.galvanFront,
+      this.mats.galvanFront,
+    ];
+    this.plumberMaterials = [
+      this.mats.plumberBody,
+      this.mats.plumberBody,
+      this.mats.plumberArmor,
+      this.mats.trainCabHull,
+      this.mats.plumberFront,
+      this.mats.plumberFront,
+    ];
+    this.tankerMaterials = [
+      this.mats.tankerBody,
+      this.mats.tankerBody,
+      this.mats.plumberArmor,
+      this.mats.trainCabHull,
+      this.mats.tankerFront,
+      this.mats.tankerFront,
+    ];
+  }
+
+  private getObstaclePoolKey(kind: ObstacleKind, trainVariant?: TrainVariant): string {
+    if (kind === 'hover_train' || kind === 'moving_train') {
+      return `${kind}:${trainVariant ?? 'metro_classic'}`;
+    }
+    return kind;
   }
 
   public acquireObstacle(
     kind: ObstacleKind,
     lane: number,
     z: number,
-    speedOffset = 0
+    speedOffset = 0,
+    trainVariant?: TrainVariant
   ): ActiveObstacle {
-    const pool = this.obstaclePools.get(kind);
+    const isTrain = kind === 'hover_train' || kind === 'moving_train';
+    const resolvedVariant: TrainVariant | undefined = isTrain
+      ? (trainVariant ?? TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)])
+      : undefined;
+    const poolKey = this.getObstaclePoolKey(kind, resolvedVariant);
+    const pool = this.obstaclePools.get(poolKey);
     if (pool && pool.length > 0) {
       const obs = pool.pop()!;
       const x = LANE_X[lane];
@@ -782,17 +884,19 @@ export class WorldEntityBuilder {
       if (obs.headlightBeam) obs.headlightBeam.visible = true;
       return obs;
     }
-    return this.createObstacle(kind, lane, z, speedOffset);
+    return this.createObstacle(kind, lane, z, speedOffset, resolvedVariant);
   }
 
   public releaseObstacle(obs: ActiveObstacle): void {
     obs.mesh.visible = false;
-    let pool = this.obstaclePools.get(obs.kind);
+    const poolKey = this.getObstaclePoolKey(obs.kind, obs.trainVariant);
+    let pool = this.obstaclePools.get(poolKey);
     if (!pool) {
       pool = [];
-      this.obstaclePools.set(obs.kind, pool);
+      this.obstaclePools.set(poolKey, pool);
     }
-    if (pool.length < 28) {
+    const maxCap = obs.kind === 'hover_train' || obs.kind === 'moving_train' ? 14 : 28;
+    if (pool.length < maxCap) {
       pool.push(obs);
     }
   }
@@ -835,7 +939,13 @@ export class WorldEntityBuilder {
     }
   }
 
-  public createObstacle(kind: ObstacleKind, lane: number, z: number, speedOffset = 0): ActiveObstacle {
+  public createObstacle(
+    kind: ObstacleKind,
+    lane: number,
+    z: number,
+    speedOffset = 0,
+    trainVariant: TrainVariant = 'metro_classic'
+  ): ActiveObstacle {
     const x = LANE_X[lane];
     const group = new THREE.Group();
     group.position.set(x, 0, z);
@@ -923,85 +1033,329 @@ export class WorldEntityBuilder {
     }
 
     if (kind === 'hover_train' || kind === 'moving_train') {
-      // Composite 12-part Bellwood Subway Express Car with standalone SVG textures
-      const body = new THREE.Mesh(this.trainHullGeo, this.trainMaterials);
-      body.position.set(0, 1.70, 0); // Top surface sits cleanly at y = 3.02
-      body.castShadow = true;
-      body.receiveShadow = true;
-      group.add(body);
-
-      // Sloped aerodynamic cab roof visor (+Z & -Z)
-      [5.06, -5.06].forEach((cz, idx) => {
-        const visor = new THREE.Mesh(this.trainCabSlopeGeo, this.mats.trainCabHull);
-        visor.position.set(0, 2.78, cz);
-        visor.rotation.x = idx === 0 ? -0.35 : 0.35;
-        group.add(visor);
-      });
-
-      // Front & Rear reinforced safety bumpers
-      [5.18, -5.18].forEach((bz) => {
-        const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.trainCabHull);
-        bumper.position.set(0, 0.48, bz);
-        group.add(bumper);
-      });
-
-      // Roof HVAC ventilation pods + glowing roof strip (hazard red/amber on oncoming express)
-      [-2.75, 2.75].forEach((pz) => {
-        const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
-        pod.position.set(0, 3.08, pz);
-        group.add(pod);
-      });
-
-      const roofStrip = new THREE.Mesh(
-        this.trainRoofStripeGeo,
-        kind === 'moving_train' ? this.mats.laserBeam : this.mats.omniGlow
-      );
-      roofStrip.position.set(0, 3.03, 0);
-      group.add(roofStrip);
-
-      // Twin warm-yellow Headlights (+Z front), LED cab header strip & red Taillights (-Z rear)
-      const cabHeader = new THREE.Mesh(
-        this.trainLedStripGeo,
-        kind === 'moving_train' ? this.mats.laserBeam : this.mats.omniGlow
-      );
-      cabHeader.position.set(0, 2.74, 5.21);
-      group.add(cabHeader);
-
-      [-0.58, 0.58].forEach((lx) => {
-        const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
-        head.rotation.x = Math.PI / 2;
-        head.position.set(lx, 0.96, 5.21);
-        group.add(head);
-
-        const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
-        tail.rotation.x = Math.PI / 2;
-        tail.position.set(lx, 0.96, -5.21);
-        group.add(tail);
-      });
-
+      const accentMat = kind === 'moving_train' ? this.mats.laserBeam : this.mats.omniGlow;
       let headlightBeam: THREE.Mesh | undefined;
+
+      if (trainVariant === 'galvan_bullet') {
+        // Design 2: Galvan Prime Maglev Bullet Express (aerodynamic tapered noses + hover coils + side fins)
+        const body = new THREE.Mesh(this.galvanHullGeo, this.galvanMaterials);
+        body.position.set(0, 1.78, 0); // Top sits cleanly at y = 3.02
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        [1, -1].forEach((dir) => {
+          const noseLower = new THREE.Mesh(this.galvanNoseLowerGeo, this.galvanMaterials);
+          noseLower.position.set(0, 1.28, dir * 4.52);
+          noseLower.castShadow = true;
+          group.add(noseLower);
+
+          const noseUpper = new THREE.Mesh(this.galvanNoseUpperGeo, this.mats.galvanRoof);
+          noseUpper.position.set(0, 2.38, dir * 4.44);
+          noseUpper.rotation.x = dir * 0.48;
+          group.add(noseUpper);
+
+          const noseTip = new THREE.Mesh(this.galvanNoseTipGeo, this.mats.trainCabHull);
+          noseTip.position.set(0, 0.96, dir * 5.04);
+          group.add(noseTip);
+        });
+
+        // Twin outer plasma stabilizer fins (center roof strip remains flat & clear for running)
+        [-0.89, 0.89].forEach((fx) => {
+          const fin = new THREE.Mesh(this.galvanFinGeo, this.mats.galvanRoof);
+          fin.position.set(fx, 3.05, 0);
+          group.add(fin);
+        });
+
+        const roofStrip = new THREE.Mesh(
+          this.trainRoofStripeGeo,
+          kind === 'moving_train' ? this.mats.laserBeam : this.mats.galvanAccent
+        );
+        roofStrip.position.set(0, 3.03, 0);
+        group.add(roofStrip);
+
+        const browLed = new THREE.Mesh(
+          this.trainLedStripGeo,
+          kind === 'moving_train' ? this.mats.laserBeam : this.mats.galvanAccent
+        );
+        browLed.position.set(0, 2.52, 4.94);
+        group.add(browLed);
+
+        // Glowing maglev levitation induction pods under chassis (no conventional wheels)
+        [-3.0, 3.0].forEach((bz) => {
+          const pod = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
+          pod.position.set(0, 0.40, bz);
+          group.add(pod);
+
+          [-0.78, 0.78].forEach((rx) => {
+            const magRail = new THREE.Mesh(
+              this.galvanMagRailGeo,
+              kind === 'moving_train' ? this.mats.laserBeam : this.mats.galvanAccent
+            );
+            magRail.position.set(rx, 0.24, bz);
+            group.add(magRail);
+          });
+        });
+
+        [-0.56, 0.56].forEach((lx) => {
+          const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
+          head.rotation.x = Math.PI / 2;
+          head.position.set(lx, 1.05, 5.24);
+          group.add(head);
+
+          const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
+          tail.rotation.x = Math.PI / 2;
+          tail.position.set(lx, 1.05, -5.24);
+          group.add(tail);
+        });
+      } else if (trainVariant === 'plumber_cargo') {
+        // Design 3: Plumber Armored Cargo Freight (exoskeletal ribs + side energy canisters + armored prow)
+        const body = new THREE.Mesh(this.plumberHullGeo, this.plumberMaterials);
+        body.position.set(0, 1.79, 0); // Top sits cleanly at y = 3.02
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        // 5 vertical armored exoskeleton ribs wrapping hull & outer roof shoulders
+        [-3.9, -1.95, 0, 1.95, 3.9].forEach((rz) => {
+          const rib = new THREE.Mesh(this.plumberRibGeo, this.mats.trainCabHull);
+          rib.position.set(0, 1.79, rz);
+          group.add(rib);
+        });
+
+        // Side-mounted pressurized Plumber plasma canisters
+        [-0.89, 0.89].forEach((cx) => {
+          [-2.9, 2.9].forEach((cz) => {
+            const canister = new THREE.Mesh(this.plumberCanisterGeo, this.mats.plumberArmor);
+            canister.rotation.x = Math.PI / 2;
+            canister.position.set(cx, 1.36, cz);
+            group.add(canister);
+          });
+        });
+
+        // Front & rear armored corner sensor pods (keep center roof runway clear)
+        [-0.72, 0.72].forEach((px) => {
+          [-4.55, 4.55].forEach((pz) => {
+            const pod = new THREE.Mesh(this.plumberCornerPodGeo, this.mats.trainCabHull);
+            pod.position.set(px, 3.06, pz);
+            group.add(pod);
+          });
+        });
+
+        const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, accentMat);
+        roofStrip.position.set(0, 3.03, 0);
+        group.add(roofStrip);
+
+        [5.14, -5.14].forEach((bz) => {
+          const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.hazardStripe);
+          bumper.position.set(0, 0.44, bz);
+          group.add(bumper);
+        });
+
+        const cabHeader = new THREE.Mesh(this.trainLedStripGeo, accentMat);
+        cabHeader.position.set(0, 2.74, 5.14);
+        group.add(cabHeader);
+
+        [-0.62, -0.34, 0.34, 0.62].forEach((lx) => {
+          const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
+          head.rotation.x = Math.PI / 2;
+          head.scale.setScalar(0.75);
+          head.position.set(lx, 1.12, 5.14);
+          group.add(head);
+        });
+
+        [-0.58, 0.58].forEach((lx) => {
+          const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
+          tail.rotation.x = Math.PI / 2;
+          tail.position.set(lx, 1.12, -5.14);
+          group.add(tail);
+        });
+
+        [-3.25, 3.25].forEach((bz) => {
+          const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
+          bogie.position.set(0, 0.34, bz);
+          group.add(bogie);
+
+          [-0.88, 0.88].forEach((wx) => {
+            [-0.55, 0.55].forEach((wz) => {
+              const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
+              wheel.rotation.z = Math.PI / 2;
+              wheel.position.set(wx, 0.27, bz + wz);
+              group.add(wheel);
+            });
+          });
+        });
+      } else if (trainVariant === 'rust_tanker') {
+        // Design 4: Sector 10 Reactor Tanker (industrial flatbed + reactor tank + full rooftop catwalk)
+        const bed = new THREE.Mesh(this.tankerBedGeo, this.mats.trainCabHull);
+        bed.position.set(0, 0.74, 0);
+        bed.castShadow = true;
+        bed.receiveShadow = true;
+        group.add(bed);
+
+        [-4.40, 4.40].forEach((cz) => {
+          const cab = new THREE.Mesh(this.tankerCabGeo, this.tankerMaterials);
+          cab.position.set(0, 1.98, cz); // Top sits at y = 3.02
+          cab.castShadow = true;
+          cab.receiveShadow = true;
+          group.add(cab);
+        });
+
+        // Central cylindrical reactor pressure tank
+        const drum = new THREE.Mesh(this.tankerDrumGeo, this.mats.tankerDrum);
+        drum.rotation.x = Math.PI / 2;
+        drum.position.set(0, 1.84, 0);
+        drum.castShadow = true;
+        group.add(drum);
+
+        [-2.35, 0, 2.35].forEach((sz) => {
+          const cradle = new THREE.Mesh(this.tankerCradleGeo, this.mats.trainCabHull);
+          cradle.position.set(0, 1.88, sz);
+          group.add(cradle);
+        });
+
+        // External glowing plasma coolant pipes along flanks
+        [-0.90, 0.90].forEach((px) => {
+          const pipe = new THREE.Mesh(this.tankerPipeGeo, accentMat);
+          pipe.rotation.x = Math.PI / 2;
+          pipe.position.set(px, 1.86, 0);
+          group.add(pipe);
+        });
+
+        // Flat top steel catwalk deck at y = 3.02 + side handrails + amber corner beacons
+        const catwalk = new THREE.Mesh(this.tankerCatwalkGeo, this.mats.plumberArmor);
+        catwalk.position.set(0, 2.95, 0);
+        catwalk.receiveShadow = true;
+        group.add(catwalk);
+
+        [-0.82, 0.82].forEach((rx) => {
+          const rail = new THREE.Mesh(this.tankerRailGeo, this.mats.trainCabHull);
+          rail.position.set(rx, 3.04, 0);
+          group.add(rail);
+        });
+
+        const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, accentMat);
+        roofStrip.position.set(0, 3.03, 0);
+        group.add(roofStrip);
+
+        [-0.68, 0.68].forEach((bx) => {
+          [-4.85, 4.85].forEach((bz) => {
+            const beacon = new THREE.Mesh(this.tankerBeaconGeo, this.mats.tankerBeacon);
+            beacon.position.set(bx, 3.08, bz);
+            group.add(beacon);
+          });
+        });
+
+        [5.18, -5.18].forEach((bz) => {
+          const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.hazardStripe);
+          bumper.position.set(0, 0.48, bz);
+          group.add(bumper);
+        });
+
+        const cabHeader = new THREE.Mesh(this.trainLedStripGeo, accentMat);
+        cabHeader.position.set(0, 2.74, 5.19);
+        group.add(cabHeader);
+
+        [-0.58, 0.58].forEach((lx) => {
+          const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
+          head.rotation.x = Math.PI / 2;
+          head.position.set(lx, 1.18, 5.19);
+          group.add(head);
+
+          const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
+          tail.rotation.x = Math.PI / 2;
+          tail.position.set(lx, 1.18, -5.19);
+          group.add(tail);
+        });
+
+        [-3.25, 3.25].forEach((bz) => {
+          const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
+          bogie.position.set(0, 0.34, bz);
+          group.add(bogie);
+
+          [-0.88, 0.88].forEach((wx) => {
+            [-0.55, 0.55].forEach((wz) => {
+              const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
+              wheel.rotation.z = Math.PI / 2;
+              wheel.position.set(wx, 0.27, bz + wz);
+              group.add(wheel);
+            });
+          });
+        });
+      } else {
+        // Design 1 (Previous Train): Composite 12-part Bellwood Subway Express Car
+        const body = new THREE.Mesh(this.trainHullGeo, this.trainMaterials);
+        body.position.set(0, 1.70, 0); // Top surface sits cleanly at y = 3.02
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        // Sloped aerodynamic cab roof visor (+Z & -Z)
+        [5.06, -5.06].forEach((cz, idx) => {
+          const visor = new THREE.Mesh(this.trainCabSlopeGeo, this.mats.trainCabHull);
+          visor.position.set(0, 2.78, cz);
+          visor.rotation.x = idx === 0 ? -0.35 : 0.35;
+          group.add(visor);
+        });
+
+        // Front & Rear reinforced safety bumpers
+        [5.18, -5.18].forEach((bz) => {
+          const bumper = new THREE.Mesh(this.trainBumperGeo, this.mats.trainCabHull);
+          bumper.position.set(0, 0.48, bz);
+          group.add(bumper);
+        });
+
+        // Roof HVAC ventilation pods + glowing roof strip
+        [-2.75, 2.75].forEach((pz) => {
+          const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
+          pod.position.set(0, 3.08, pz);
+          group.add(pod);
+        });
+
+        const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, accentMat);
+        roofStrip.position.set(0, 3.03, 0);
+        group.add(roofStrip);
+
+        // Twin warm-yellow Headlights (+Z front), LED cab header strip & red Taillights (-Z rear)
+        const cabHeader = new THREE.Mesh(this.trainLedStripGeo, accentMat);
+        cabHeader.position.set(0, 2.74, 5.21);
+        group.add(cabHeader);
+
+        [-0.58, 0.58].forEach((lx) => {
+          const head = new THREE.Mesh(this.trainLampGeo, this.mats.headlightGlow);
+          head.rotation.x = Math.PI / 2;
+          head.position.set(lx, 0.96, 5.21);
+          group.add(head);
+
+          const tail = new THREE.Mesh(this.trainLampGeo, this.mats.taillightGlow);
+          tail.rotation.x = Math.PI / 2;
+          tail.position.set(lx, 0.96, -5.21);
+          group.add(tail);
+        });
+
+        // Undercarriage bogie frames & 8 steel subway wheels
+        [-3.25, 3.25].forEach((bz) => {
+          const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
+          bogie.position.set(0, 0.34, bz);
+          group.add(bogie);
+
+          [-0.88, 0.88].forEach((wx) => {
+            [-0.55, 0.55].forEach((wz) => {
+              const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
+              wheel.rotation.z = Math.PI / 2;
+              wheel.position.set(wx, 0.27, bz + wz);
+              group.add(wheel);
+            });
+          });
+        });
+      }
+
       if (kind === 'moving_train') {
         headlightBeam = new THREE.Mesh(this.trainHeadBeamGeo, this.headBeamMat);
         headlightBeam.rotation.x = -Math.PI / 2;
         headlightBeam.position.set(0, 0.85, 7.8);
         group.add(headlightBeam);
       }
-
-      // Undercarriage bogie frames & 8 steel subway wheels
-      [-3.25, 3.25].forEach((bz) => {
-        const bogie = new THREE.Mesh(this.trainBogieGeo, this.mats.trainCabHull);
-        bogie.position.set(0, 0.34, bz);
-        group.add(bogie);
-
-        [-0.88, 0.88].forEach((wx) => {
-          [-0.55, 0.55].forEach((wz) => {
-            const wheel = new THREE.Mesh(this.trainWheelGeo, this.mats.trackRail);
-            wheel.rotation.z = Math.PI / 2;
-            wheel.position.set(wx, 0.27, bz + wz);
-            group.add(wheel);
-          });
-        });
-      });
 
       // Ground contact shadow
       const shadow = new THREE.Mesh(this.trainShadowGeo, this.mats.contactShadow);
@@ -1012,6 +1366,7 @@ export class WorldEntityBuilder {
       return {
         id: this.nextId++,
         kind,
+        trainVariant,
         lane,
         x,
         y: 0,

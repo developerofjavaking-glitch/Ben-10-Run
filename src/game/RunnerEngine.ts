@@ -30,6 +30,7 @@ import {
   SentryBossRig,
   SpeedLinePool,
   TrackChunk,
+  TRAIN_VARIANTS,
   WorldEntityBuilder,
 } from './worldBuilder';
 import {
@@ -665,8 +666,6 @@ export class RunnerEngine {
     const obsKinds: ObstacleKind[] = [
       'low_barrier',
       'laser_gate',
-      'hover_train',
-      'moving_train',
       'ramp',
       'drone',
       'rail_gap',
@@ -687,6 +686,13 @@ export class RunnerEngine {
       const o = this.entityBuilder.acquireObstacle(obsKinds[i], 1, -24, 0);
       this.scene.add(o.mesh);
       tempObs.push(o);
+    }
+    for (let i = 0; i < TRAIN_VARIANTS.length; i++) {
+      const variant = TRAIN_VARIANTS[i];
+      const hoverTrain = this.entityBuilder.acquireObstacle('hover_train', 1, -24, 0, variant);
+      const movingTrain = this.entityBuilder.acquireObstacle('moving_train', 1, -24, 0, variant);
+      this.scene.add(hoverTrain.mesh, movingTrain.mesh);
+      tempObs.push(hoverTrain, movingTrain);
     }
     for (let i = 0; i < colKinds.length; i++) {
       const c = this.entityBuilder.acquireCollectible(colKinds[i], 1, 1.0, -24);
@@ -735,8 +741,8 @@ export class RunnerEngine {
 
   private spawnLobbyTrains(): void {
     this.clearLobbyTrains();
-    const rightTrain = this.entityBuilder.acquireObstacle('hover_train', 2, -3.8, 0);
-    const shuttleTrain = this.entityBuilder.acquireObstacle('hover_train', 0, -48, 0);
+    const rightTrain = this.entityBuilder.acquireObstacle('hover_train', 2, -3.8, 0, 'galvan_bullet');
+    const shuttleTrain = this.entityBuilder.acquireObstacle('hover_train', 0, -48, 0, 'metro_classic');
     const doors = createLobbySlidingDoors(this.mats);
     shuttleTrain.mesh.add(doors.leftDoor, doors.rightDoor);
     this.lobbyShuttleTrain = shuttleTrain;
@@ -1795,8 +1801,8 @@ export class RunnerEngine {
     });
   }
 
-  public reviveRun(): void {
-    if (this.phase !== 'revivePrompt') return;
+  public reviveRun(): boolean {
+    if (this.phase !== 'revivePrompt') return false;
     this.revivesUsedInRun += 1;
     this.reviveCountdown = 0;
     this.invulnTimer = TUNING.REVIVE_INVULN_DURATION;
@@ -1845,6 +1851,7 @@ export class RunnerEngine {
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x39e600, 26, 11);
     this.showNotice('REVIVED!', '#39e600', 1.6);
     this.emitHud();
+    return true;
   }
 
   public declineRevive(): void {
@@ -2030,7 +2037,8 @@ export class RunnerEngine {
       // Clear upcoming obstacles ahead so the 5-second Orb Rush corridor is unobstructed
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
-        if (obs.z < -8) {
+        const cutoffZ = obs.kind === 'hover_train' ? -2.2 : -0.8;
+        if (obs.z + obs.halfZ < cutoffZ) {
           this.removeObstacleAt(i);
         }
       }
@@ -2049,7 +2057,8 @@ export class RunnerEngine {
       soundManager.play('smash');
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
-        if (obs.z < -8) {
+        const cutoffZ = obs.kind === 'hover_train' ? -2.2 : -0.8;
+        if (obs.z + obs.halfZ < cutoffZ) {
           this.removeObstacleAt(i);
         }
       }

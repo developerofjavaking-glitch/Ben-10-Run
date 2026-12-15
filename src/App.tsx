@@ -217,11 +217,17 @@ export default function App() {
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('debug') === '1'
   );
-  const lastArrowAtRef = useRef<Record<ArrowKeyId, number>>({
-    left: 0,
-    right: 0,
-    down: 0,
-    up: 0,
+  const pointerHandledArrowRef = useRef<Record<ArrowKeyId, boolean>>({
+    left: false,
+    right: false,
+    down: false,
+    up: false,
+  });
+  const arrowResetTimersRef = useRef<Record<ArrowKeyId, number | null>>({
+    left: null,
+    right: null,
+    down: null,
+    up: null,
   });
 
   const [progression, setProgression] = useState<ProgressionState>(() => loadProgression());
@@ -270,8 +276,28 @@ export default function App() {
   useEffect(() => {
     if (hud.phase !== 'playing') {
       setPressedArrows({ left: false, right: false, down: false, up: false });
+      (Object.keys(pointerHandledArrowRef.current) as ArrowKeyId[]).forEach((k) => {
+        pointerHandledArrowRef.current[k] = false;
+        const tid = arrowResetTimersRef.current[k];
+        if (tid !== null) {
+          window.clearTimeout(tid);
+          arrowResetTimersRef.current[k] = null;
+        }
+      });
     }
   }, [hud.phase]);
+
+  useEffect(() => {
+    return () => {
+      (Object.keys(arrowResetTimersRef.current) as ArrowKeyId[]).forEach((k) => {
+        const tid = arrowResetTimersRef.current[k];
+        if (tid !== null) {
+          window.clearTimeout(tid);
+          arrowResetTimersRef.current[k] = null;
+        }
+      });
+    };
+  }, []);
 
   // Unlock Web Audio on the very first user gesture, even before the 3D chunk finishes loading
   useEffect(() => {
@@ -498,11 +524,12 @@ export default function App() {
 
   const handleRevive = useCallback(() => {
     soundManager.unlock();
+    if (progressionRef.current.coins < hud.reviveCost) return;
+    if (!engineRef.current?.reviveRun()) return;
     const next = recordRevivePurchase(progressionRef.current, hud.reviveCost);
     if (!next) return;
     progressionRef.current = next;
     setProgression(next);
-    engineRef.current?.reviveRun();
   }, [hud.reviveCost]);
 
   const handleDeclineRevive = useCallback(() => {
@@ -773,13 +800,26 @@ export default function App() {
 
   const triggerArrowAction = useCallback(
     (key: ArrowKeyId, action: () => void, fromPointerDown: boolean) => {
-      const now = performance.now();
       if (fromPointerDown) {
-        lastArrowAtRef.current[key] = now;
+        const existingTimer = arrowResetTimersRef.current[key];
+        if (existingTimer !== null) {
+          window.clearTimeout(existingTimer);
+          arrowResetTimersRef.current[key] = null;
+        }
+        pointerHandledArrowRef.current[key] = true;
         soundManager.unlock();
         setPressedArrows((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
         action();
-      } else if (now - lastArrowAtRef.current[key] > 350) {
+      } else {
+        if (pointerHandledArrowRef.current[key]) {
+          pointerHandledArrowRef.current[key] = false;
+          const existingTimer = arrowResetTimersRef.current[key];
+          if (existingTimer !== null) {
+            window.clearTimeout(existingTimer);
+            arrowResetTimersRef.current[key] = null;
+          }
+          return;
+        }
         soundManager.unlock();
         action();
       }
@@ -789,6 +829,12 @@ export default function App() {
 
   const releaseArrowVisual = useCallback((key: ArrowKeyId) => {
     setPressedArrows((prev) => (!prev[key] ? prev : { ...prev, [key]: false }));
+    if (pointerHandledArrowRef.current[key] && arrowResetTimersRef.current[key] === null) {
+      arrowResetTimersRef.current[key] = window.setTimeout(() => {
+        pointerHandledArrowRef.current[key] = false;
+        arrowResetTimersRef.current[key] = null;
+      }, 80);
+    }
   }, []);
 
   const formMeta = FORM_LABELS[hud.form];
