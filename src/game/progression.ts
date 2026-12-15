@@ -1,7 +1,7 @@
 import { HeroForm } from './characterModels';
 import { safeGetItem, safeSetItem } from './storage';
 
-export type PowerUpUpgradeKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
+export type PowerUpUpgradeKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
 export type BoosterKind = 'headstart' | 'startShield';
 
 export interface HeroStats {
@@ -521,6 +521,7 @@ export function defaultProgressionState(now: Date = new Date()): ProgressionStat
       magnet: 0,
       multiplier: 0,
       shield: 0,
+      jump_shoes: 0,
     },
     boosters: {
       headstart: 1,
@@ -697,6 +698,7 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
         magnet: clampUpgrade(parsed.upgrades?.magnet),
         multiplier: clampUpgrade(parsed.upgrades?.multiplier),
         shield: clampUpgrade(parsed.upgrades?.shield),
+        jump_shoes: clampUpgrade(parsed.upgrades?.jump_shoes),
       },
       boosters: {
         headstart: headstartCount,
@@ -772,6 +774,8 @@ export function getPowerUpDuration(kind: PowerUpUpgradeKind, level: number): num
       return 9.0 + lv * 1.8;
     case 'shield':
       return 14.0 + lv * 2.5;
+    case 'jump_shoes':
+      return 9.5 + lv * 1.8;
   }
 }
 

@@ -59,6 +59,7 @@ export type CollectibleKind =
   | 'magnet'
   | 'multiplier'
   | 'shield'
+  | 'jump_shoes'
   | 'speed_pad';
 
 export interface ActiveCollectible {
@@ -623,6 +624,11 @@ export class WorldEntityBuilder {
   private puMultCoinGeo: THREE.CylinderGeometry;
   private puMultGemGeo: THREE.OctahedronGeometry;
   private puShieldShellGeo: THREE.IcosahedronGeometry;
+  private puShoeBodyGeo: THREE.BoxGeometry;
+  private puShoeCollarGeo: THREE.CylinderGeometry;
+  private puShoeSoleGeo: THREE.BoxGeometry;
+  private puShoeSpringGeo: THREE.TorusGeometry;
+  private puShoeWingGeo: THREE.BoxGeometry;
   private turboPadPlateGeo: THREE.BoxGeometry;
   private turboPadRailGeo: THREE.BoxGeometry;
   private dronePodGeo: THREE.CylinderGeometry;
@@ -634,6 +640,7 @@ export class WorldEntityBuilder {
   private puCyanGlowMat: THREE.MeshStandardMaterial;
   private puGoldMat: THREE.MeshStandardMaterial;
   private puShieldMat: THREE.MeshStandardMaterial;
+  private puShoeMat: THREE.MeshStandardMaterial;
   private puSteelMat: THREE.MeshStandardMaterial;
   private headBeamMat: THREE.MeshBasicMaterial;
   private droneScanMat: THREE.MeshBasicMaterial;
@@ -663,7 +670,7 @@ export class WorldEntityBuilder {
     this.trainHullGeo = regGeo(new THREE.BoxGeometry(1.98, 2.64, 10.4));
     this.trainCabSlopeGeo = regGeo(new THREE.BoxGeometry(1.90, 0.60, 0.48));
     this.trainBumperGeo = regGeo(new THREE.BoxGeometry(2.02, 0.34, 0.34));
-    this.trainRoofPodGeo = regGeo(new THREE.BoxGeometry(1.26, 0.22, 1.85));
+    this.trainRoofPodGeo = regGeo(new THREE.BoxGeometry(0.30, 0.14, 1.85));
     this.trainRoofStripeGeo = regGeo(new THREE.BoxGeometry(0.30, 0.07, 9.6));
     this.trainLampGeo = regGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 14));
     this.trainWheelGeo = regGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.14, 14));
@@ -722,6 +729,11 @@ export class WorldEntityBuilder {
     this.puMultCoinGeo = regGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 18));
     this.puMultGemGeo = regGeo(new THREE.OctahedronGeometry(0.24, 0));
     this.puShieldShellGeo = regGeo(new THREE.IcosahedronGeometry(0.42, 1));
+    this.puShoeBodyGeo = regGeo(new THREE.BoxGeometry(0.18, 0.16, 0.34));
+    this.puShoeCollarGeo = regGeo(new THREE.CylinderGeometry(0.088, 0.095, 0.13, 10));
+    this.puShoeSoleGeo = regGeo(new THREE.BoxGeometry(0.21, 0.075, 0.38));
+    this.puShoeSpringGeo = regGeo(new THREE.TorusGeometry(0.085, 0.024, 8, 16));
+    this.puShoeWingGeo = regGeo(new THREE.BoxGeometry(0.045, 0.095, 0.21));
     this.turboPadPlateGeo = regGeo(new THREE.BoxGeometry(1.74, 0.08, 3.2));
     this.turboPadRailGeo = regGeo(new THREE.BoxGeometry(0.12, 0.14, 3.28));
     this.dronePodGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 8));
@@ -771,6 +783,15 @@ export class WorldEntityBuilder {
         metalness: 0.3,
         transparent: true,
         opacity: 0.78,
+      })
+    );
+    this.puShoeMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa3ff33,
+        emissive: 0x4ade80,
+        emissiveIntensity: 1.1,
+        roughness: 0.2,
+        metalness: 0.35,
       })
     );
     this.puSteelMat = regMat(
@@ -895,7 +916,7 @@ export class WorldEntityBuilder {
       pool = [];
       this.obstaclePools.set(poolKey, pool);
     }
-    const maxCap = obs.kind === 'hover_train' || obs.kind === 'moving_train' ? 14 : 28;
+    const maxCap = obs.kind === 'hover_train' || obs.kind === 'moving_train' ? 20 : 28;
     if (pool.length < maxCap) {
       pool.push(obs);
     }
@@ -1305,11 +1326,13 @@ export class WorldEntityBuilder {
           group.add(bumper);
         });
 
-        // Roof HVAC ventilation pods + glowing roof strip
+        // Twin outer roof HVAC ventilation pods (keep center rooftop runway flush & clear)
         [-2.75, 2.75].forEach((pz) => {
-          const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
-          pod.position.set(0, 3.08, pz);
-          group.add(pod);
+          [-0.68, 0.68].forEach((px) => {
+            const pod = new THREE.Mesh(this.trainRoofPodGeo, this.mats.trainCabHull);
+            pod.position.set(px, 3.06, pz);
+            group.add(pod);
+          });
         });
 
         const roofStrip = new THREE.Mesh(this.trainRoofStripeGeo, accentMat);
@@ -1569,6 +1592,38 @@ export class WorldEntityBuilder {
       group.add(gem);
 
       const halo = new THREE.Mesh(this.puHaloGeo, this.puGoldMat);
+      group.add(halo);
+    } else if (kind === 'jump_shoes') {
+      [-0.17, 0.17].forEach((sx) => {
+        const boot = new THREE.Group();
+        boot.position.set(sx, 0.02, 0);
+        boot.rotation.set(-0.22, sx < 0 ? 0.16 : -0.16, sx < 0 ? 0.12 : -0.12);
+
+        const upper = new THREE.Mesh(this.puShoeBodyGeo, this.puSteelMat);
+        upper.position.set(0, 0.04, 0.03);
+        boot.add(upper);
+
+        const collar = new THREE.Mesh(this.puShoeCollarGeo, this.puSteelMat);
+        collar.position.set(0, 0.15, -0.06);
+        boot.add(collar);
+
+        const sole = new THREE.Mesh(this.puShoeSoleGeo, this.puShoeMat);
+        sole.position.set(0, -0.06, 0.03);
+        boot.add(sole);
+
+        const spring = new THREE.Mesh(this.puShoeSpringGeo, this.puCyanGlowMat);
+        spring.rotation.x = Math.PI / 2;
+        spring.position.set(0, -0.12, 0.03);
+        boot.add(spring);
+
+        const wing = new THREE.Mesh(this.puShoeWingGeo, this.puShoeMat);
+        wing.position.set(sx < 0 ? -0.11 : 0.11, 0.07, -0.02);
+        wing.rotation.x = 0.25;
+        boot.add(wing);
+
+        group.add(boot);
+      });
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puShoeMat);
       group.add(halo);
     } else if (kind === 'speed_pad') {
       const plate = new THREE.Mesh(this.turboPadPlateGeo, this.mats.turboPad);

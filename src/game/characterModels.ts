@@ -35,7 +35,14 @@ export interface HeroSuite {
   activeForm: HeroForm;
   setForm: (form: HeroForm) => void;
   setPowerVisuals: (
-    opts: { jetpack: boolean; magnet: boolean; shield: boolean; multiplier: boolean; overdrive?: boolean },
+    opts: {
+      jetpack: boolean;
+      magnet: boolean;
+      shield: boolean;
+      multiplier: boolean;
+      jumpShoes?: boolean;
+      overdrive?: boolean;
+    },
     elapsed: number
   ) => void;
   updateAnimation: (
@@ -1038,6 +1045,72 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   overdriveRig.add(overdriveRingTilt);
   wrapper.add(overdriveRig);
 
+  // 5b) Worn Cyber Jump Shoes attached to every hero form's feet
+  const jumpShoeBodyGeo = trackRigGeo(makeRoundedBox(0.30, 0.18, 0.46, 0.04));
+  const jumpShoeSoleGeo = trackRigGeo(new THREE.BoxGeometry(0.33, 0.08, 0.49));
+  const jumpShoeSpringGeo = trackRigGeo(new THREE.TorusGeometry(0.135, 0.028, 8, 18));
+  const jumpShoeWingGeo = trackRigGeo(new THREE.BoxGeometry(0.055, 0.11, 0.25));
+  const jumpShoeSoleMat = trackRigMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xa3ff33,
+      emissive: 0x39e600,
+      emissiveIntensity: 1.25,
+      roughness: 0.22,
+      metalness: 0.3,
+    })
+  );
+  const jumpShoeSpringMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.92,
+    })
+  );
+  const jumpShoeRigs: THREE.Group[] = [];
+  const jumpShoeSprings: THREE.Mesh[] = [];
+
+  (Object.entries(forms) as [HeroForm, ArticulatedHero][]).forEach(([formKey, model]) => {
+    const footY =
+      formKey === 'fourarms'
+        ? -0.79
+        : formKey === 'ben' || formKey === 'diamondhead'
+          ? -0.77
+          : -0.76;
+    const bootScale = formKey === 'fourarms' ? 1.15 : formKey === 'diamondhead' ? 1.06 : 1.0;
+
+    [
+      { leg: model.leftLeg, side: -1 },
+      { leg: model.rightLeg, side: 1 },
+    ].forEach(({ leg, side }) => {
+      const boot = new THREE.Group();
+      boot.position.set(0, footY, 0.055);
+      boot.scale.setScalar(bootScale);
+      boot.visible = false;
+
+      const shell = new THREE.Mesh(jumpShoeBodyGeo, jpSteelMat);
+      shell.position.set(0, 0.02, 0);
+      boot.add(shell);
+
+      const sole = new THREE.Mesh(jumpShoeSoleGeo, jumpShoeSoleMat);
+      sole.position.set(0, -0.08, 0);
+      boot.add(sole);
+
+      const spring = new THREE.Mesh(jumpShoeSpringGeo, jumpShoeSpringMat);
+      spring.rotation.x = Math.PI / 2;
+      spring.position.set(0, -0.14, 0);
+      boot.add(spring);
+      jumpShoeSprings.push(spring);
+
+      const fin = new THREE.Mesh(jumpShoeWingGeo, jumpShoeSoleMat);
+      fin.position.set(side * 0.165, 0.05, -0.06);
+      fin.rotation.x = 0.24;
+      boot.add(fin);
+
+      leg.add(boot);
+      jumpShoeRigs.push(boot);
+    });
+  });
+
   // 6) Crash Impact Dual Shockwave Rings
   const deathRingMat = trackRigMat(
     new THREE.MeshBasicMaterial({
@@ -1088,7 +1161,14 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   };
 
   const setPowerVisuals = (
-    opts: { jetpack: boolean; magnet: boolean; shield: boolean; multiplier: boolean; overdrive?: boolean },
+    opts: {
+      jetpack: boolean;
+      magnet: boolean;
+      shield: boolean;
+      multiplier: boolean;
+      jumpShoes?: boolean;
+      overdrive?: boolean;
+    },
     elapsed: number
   ) => {
     jetpackRig.visible = opts.jetpack;
@@ -1118,6 +1198,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       multRig.rotation.z = -elapsed * 3.8;
       const pulse = 1 + Math.sin(elapsed * 7) * 0.08;
       multRig.scale.setScalar(pulse);
+    }
+
+    const shoesActive = Boolean(opts.jumpShoes);
+    const springPulse = 1 + Math.sin(elapsed * 16) * 0.12;
+    for (let i = 0; i < jumpShoeRigs.length; i++) {
+      jumpShoeRigs[i].visible = shoesActive;
+    }
+    if (shoesActive) {
+      for (let i = 0; i < jumpShoeSprings.length; i++) {
+        jumpShoeSprings[i].scale.set(springPulse, springPulse, 1);
+      }
     }
 
     const over = Boolean(opts.overdrive);

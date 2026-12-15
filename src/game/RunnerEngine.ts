@@ -31,11 +31,13 @@ import {
   SpeedLinePool,
   TrackChunk,
   TRAIN_VARIANTS,
+  TrainVariant,
   WorldEntityBuilder,
 } from './worldBuilder';
 import {
   buildWaveSpecs,
   getCandidatePatterns,
+  getWaveZBounds,
   pickNonRepeatingPattern,
   shuffleLanesInto,
   WAVE_TUNING,
@@ -49,7 +51,7 @@ export type GamePhase =
   | 'paused'
   | 'revivePrompt'
   | 'gameover';
-export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
+export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
 
 export interface RunCompletionSummary {
   coinsEarned: number;
@@ -109,6 +111,8 @@ export interface HudSnapshot {
   multiplierDuration: number;
   shieldTimer: number;
   shieldDuration: number;
+  jumpShoesTimer: number;
+  jumpShoesDuration: number;
   turboTimer: number;
   turboDuration: number;
   scoreMultiplier: number;
@@ -142,6 +146,7 @@ export const TUNING = {
   DEFAULT_MAGNET_DURATION: 8.0,
   DEFAULT_MULTIPLIER_DURATION: 9.0,
   DEFAULT_SHIELD_DURATION: 14.0,
+  DEFAULT_JUMP_SHOES_DURATION: 9.5,
   BASE_START_SPEED: 19.5,
   MAX_RAMP_SPEED: 39.0,
   SPEED_RAMP_PER_METER: 0.016,
@@ -247,6 +252,7 @@ const DEFAULT_JETPACK_DURATION = TUNING.DEFAULT_JETPACK_DURATION;
 const DEFAULT_MAGNET_DURATION = TUNING.DEFAULT_MAGNET_DURATION;
 const DEFAULT_MULTIPLIER_DURATION = TUNING.DEFAULT_MULTIPLIER_DURATION;
 const DEFAULT_SHIELD_DURATION = TUNING.DEFAULT_SHIELD_DURATION;
+const DEFAULT_JUMP_SHOES_DURATION = TUNING.DEFAULT_JUMP_SHOES_DURATION;
 
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
@@ -319,7 +325,8 @@ export class RunnerEngine {
   private groundY = 0;
   private isGrounded = true;
   private coyoteTimer = 0;
-  private airJumpsRemaining = 1;
+  private airJumpsRemaining = 0;
+  private minAirJumpDelay = 0;
   private slideTimer = 0;
   private squashY = 1;
   private leanX = 0;
@@ -367,6 +374,7 @@ export class RunnerEngine {
   private bossSalvosRemaining = 0;
   private bossWarningLanes: [boolean, boolean, boolean] = [false, false, false];
   private trainWarningLane: number | null = null;
+  private lastHornElapsed = -10;
   private fourArmsTrainSmashUsed = false;
   private slowMoTimer = 0;
 
@@ -381,6 +389,7 @@ export class RunnerEngine {
     magnet: 0,
     multiplier: 0,
     shield: 0,
+    jump_shoes: 0,
   };
   private armedBoosters: Record<BoosterKind, boolean> = {
     headstart: false,
@@ -392,6 +401,7 @@ export class RunnerEngine {
   private magnetTimer = 0;
   private multiplierTimer = 0;
   private shieldTimer = 0;
+  private jumpShoesTimer = 0;
   private turboTimer = 0;
   private surgeCharge = 0;
   private surgeTimer = 0;
@@ -399,6 +409,7 @@ export class RunnerEngine {
   private magnetDuration: number = DEFAULT_MAGNET_DURATION;
   private multiplierDuration: number = DEFAULT_MULTIPLIER_DURATION;
   private shieldDuration: number = DEFAULT_SHIELD_DURATION;
+  private jumpShoesDuration: number = DEFAULT_JUMP_SHOES_DURATION;
   private postJetpackGrace = 0;
   private jetpackOrbAccum = 0;
   private nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -661,7 +672,7 @@ export class RunnerEngine {
       this.hero.forms[allForms[i]].root.visible = true;
     }
     this.hero.setPowerVisuals(
-      { jetpack: true, magnet: true, shield: true, multiplier: true, overdrive: true },
+      { jetpack: true, magnet: true, shield: true, multiplier: true, jumpShoes: true, overdrive: true },
       0
     );
     this.bossRig.update(true, 0, [true, true, true], true);
@@ -677,6 +688,7 @@ export class RunnerEngine {
       'orb',
       'core',
       'jetpack',
+      'jump_shoes',
       'magnet',
       'multiplier',
       'shield',
@@ -721,6 +733,7 @@ export class RunnerEngine {
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
         multiplier: this.multiplierTimer > 0,
+        jumpShoes: this.jumpShoesTimer > 0,
         overdrive: this.surgeTimer > 0,
       },
       0
@@ -776,10 +789,8 @@ export class RunnerEngine {
 
   private populateInitialWave(startZ: number): void {
     this.nextSpawnZ = startZ;
-    const gap = Math.max(TUNING.WAVE_MIN_GAP, this.currentSpeed * TUNING.WAVE_SPEED_GAP_MULT);
-    while (this.nextSpawnZ > -165) {
-      this.spawnWave(this.nextSpawnZ);
-      this.nextSpawnZ -= gap;
+    while (this.nextSpawnZ > -175) {
+      this.nextSpawnZ = this.spawnWave(this.nextSpawnZ);
     }
   }
 
@@ -859,7 +870,20 @@ export class RunnerEngine {
     }
   }
 
-  private spawnWave(z: number): void {
+  private getMinAheadRearZInLane(lane: number, behindZ: number): number {
+    let minRearZ = Infinity;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.smashed || o.lane !== lane || o.z <= behindZ) continue;
+      const rearZ = o.z - o.halfZ;
+      if (rearZ < minRearZ) {
+        minRearZ = rearZ;
+      }
+    }
+    return minRearZ;
+  }
+
+  private spawnWave(anchorZ: number): number {
     const shuffleLanes = shuffleLanesInto(this.laneScratch);
     const dist = this.distance;
     const candidates = getCandidatePatterns(dist);
@@ -868,13 +892,41 @@ export class RunnerEngine {
     this.lastPatternA = pattern;
 
     const wave = buildWaveSpecs(dist, shuffleLanes, pattern);
+    const { frontZ, backZ } = getWaveZBounds(wave);
+    const waveOriginZ = anchorZ - frontZ;
+
+    // Pick one coherent TrainVariant per lane so multi-car coupled trains match cleanly
+    const laneVariants: [TrainVariant, TrainVariant, TrainVariant] = [
+      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
+      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
+      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
+    ];
+
     for (let i = 0; i < wave.obstacles.length; i++) {
       const spec = wave.obstacles[i];
+      let obsKind = spec.kind;
+      let obsZ = waveOriginZ + spec.zOffset;
+      let obsSpeedOffset = spec.speedOffset;
+
+      // Prevent a moving_train from overtaking & clipping into a stationary obstacle ahead in the same lane
+      if (obsKind === 'moving_train' && obsSpeedOffset > 0) {
+        const surgeDist =
+          obsSpeedOffset * (62 / Math.max(15, this.currentSpeed + obsSpeedOffset)) + 5.0;
+        const minAheadRearZ = this.getMinAheadRearZInLane(spec.lane, obsZ);
+        if (obsZ + 5.28 + surgeDist >= minAheadRearZ) {
+          obsKind = 'hover_train';
+          obsSpeedOffset = 0;
+          obsZ = Math.min(obsZ, minAheadRearZ - 5.28 - 4.0);
+        }
+      }
+
+      const isTrain = obsKind === 'hover_train' || obsKind === 'moving_train';
       const obs = this.entityBuilder.acquireObstacle(
-        spec.kind,
+        obsKind,
         spec.lane,
-        z + spec.zOffset,
-        spec.speedOffset
+        obsZ,
+        obsSpeedOffset,
+        isTrain ? laneVariants[spec.lane] : undefined
       );
       this.obstacles.push(obs);
       this.scene.add(obs.mesh);
@@ -882,10 +934,18 @@ export class RunnerEngine {
 
     for (let i = 0; i < wave.collectibles.length; i++) {
       const spec = wave.collectibles[i];
-      const item = this.entityBuilder.acquireCollectible(spec.kind, spec.lane, spec.y, z + spec.zOffset);
+      const item = this.entityBuilder.acquireCollectible(
+        spec.kind,
+        spec.lane,
+        spec.y,
+        waveOriginZ + spec.zOffset
+      );
       this.collectibles.push(item);
       this.scene.add(item.mesh);
     }
+
+    const corridorGap = Math.max(14, this.currentSpeed * 0.56);
+    return waveOriginZ + backZ - corridorGap;
   }
 
   public setRunCallbacks(callbacks: {
@@ -995,6 +1055,7 @@ export class RunnerEngine {
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
     this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
+    this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
 
     if (this.phase === 'title' && heroChanged) {
       this.previewForm = config.equippedHero;
@@ -1121,7 +1182,8 @@ export class RunnerEngine {
     this.groundY = 0;
     this.isGrounded = true;
     this.coyoteTimer = 0;
-    this.airJumpsRemaining = 1;
+    this.airJumpsRemaining = 0;
+    this.minAirJumpDelay = 0;
     this.slideTimer = 0;
     this.squashY = 1;
     this.leanX = 0;
@@ -1156,6 +1218,7 @@ export class RunnerEngine {
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
     this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
+    this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
 
     this.activeForm = this.equippedHero;
     this.previewForm = this.equippedHero;
@@ -1165,6 +1228,7 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.jumpShoesTimer = 0;
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
@@ -1182,6 +1246,7 @@ export class RunnerEngine {
     this.bossWarningLanes[1] = false;
     this.bossWarningLanes[2] = false;
     this.trainWarningLane = null;
+    this.lastHornElapsed = -10;
     this.fourArmsTrainSmashUsed = false;
     this.slowMoTimer = 0;
     this.bossRig.update(false, 0, this.bossWarningLanes, false);
@@ -1197,7 +1262,7 @@ export class RunnerEngine {
     this.orbComboTimer = 0;
     this.hero.setForm(this.activeForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
       0
     );
     this.hitstopTimer = 0;
@@ -1293,10 +1358,13 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.jumpShoesTimer = 0;
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
-    this.airJumpsRemaining = 1;
+    this.airJumpsRemaining = 0;
+    this.minAirJumpDelay = 0;
+    this.lastHornElapsed = -10;
     this.postJetpackGrace = 0;
     this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
     this.orbRushTimer = 0;
@@ -1329,7 +1397,7 @@ export class RunnerEngine {
     this.orbsAsHeatblast = 0;
     this.hero.setForm(this.previewForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
       0
     );
     this.speedLines?.update(0, 0, 0x84ff4d);
@@ -1540,7 +1608,9 @@ export class RunnerEngine {
           ? this.magnetTimer > 0
           : kind === 'multiplier'
             ? this.multiplierTimer > 0
-            : this.shieldTimer > 0;
+            : kind === 'jump_shoes'
+              ? this.jumpShoesTimer > 0
+              : this.shieldTimer > 0;
 
     if (!fromBooster) {
       soundManager.play('transform');
@@ -1567,6 +1637,12 @@ export class RunnerEngine {
           this.scene.add(orb.mesh);
         }
       }
+    } else if (kind === 'jump_shoes') {
+      this.jumpShoesTimer = this.jumpShoesDuration;
+      this.airJumpsRemaining = 1;
+      this.minAirJumpDelay = 0;
+      this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0xa3ff33, 22, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0x38bdf8, 12, 7.5);
     } else if (kind === 'magnet') {
       this.magnetTimer = this.magnetDuration;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9);
@@ -1780,6 +1856,8 @@ export class RunnerEngine {
       multiplierDuration: this.multiplierDuration,
       shieldTimer: this.shieldTimer,
       shieldDuration: this.shieldDuration,
+      jumpShoesTimer: this.jumpShoesTimer,
+      jumpShoesDuration: this.jumpShoesDuration,
       turboTimer: this.turboTimer,
       turboDuration: 2.2,
       scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
@@ -1821,7 +1899,8 @@ export class RunnerEngine {
     this.slideTimer = 0;
     this.turboTimer = 0;
     this.surgeTimer = 0;
-    this.airJumpsRemaining = 1;
+    this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
+    this.minAirJumpDelay = 0;
     this.velY = 0;
     this.groundY = 0;
     this.playerY = 0;
@@ -1911,6 +1990,12 @@ export class RunnerEngine {
     if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
     if (this.multiplierTimer > 0) this.multiplierTimer = Math.max(0, this.multiplierTimer - dt);
     if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    if (this.jumpShoesTimer > 0) {
+      this.jumpShoesTimer = Math.max(0, this.jumpShoesTimer - dt);
+      if (this.jumpShoesTimer === 0 && !this.isGrounded) {
+        this.airJumpsRemaining = 0;
+      }
+    }
     if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
     if (this.surgeTimer > 0) {
       this.surgeTimer = Math.max(0, this.surgeTimer - dt);
@@ -2157,12 +2242,10 @@ export class RunnerEngine {
         this.pickBossTargetLanes();
       }
     } else {
-      // Advance spawn frontier & generate new waves with speed-scaled reaction gap
+      // Advance spawn frontier & generate new waves with footprint-aware spacing
       this.nextSpawnZ += stepZ;
-      const gap = Math.max(TUNING.WAVE_MIN_GAP, this.currentSpeed * TUNING.WAVE_SPEED_GAP_MULT);
-      while (this.nextSpawnZ > -165) {
-        this.spawnWave(this.nextSpawnZ);
-        this.nextSpawnZ -= gap;
+      while (this.nextSpawnZ > -175) {
+        this.nextSpawnZ = this.spawnWave(this.nextSpawnZ);
       }
     }
 
@@ -2183,12 +2266,28 @@ export class RunnerEngine {
     // STEP 1: Advance all obstacles BEFORE computing ramp/train roof support & collisions
     const prevTrainWarningLane = this.trainWarningLane;
     let nextTrainWarningLane: number | null = null;
+    let bestTrainWarnTime = Infinity;
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       o.prevZ = o.z;
       const activeSpeedOffset =
         o.kind === 'moving_train' && o.z < -56 ? 0 : o.speedOffset;
       o.z += stepZ + activeSpeedOffset * dt;
+
+      // Runtime safety invariant: moving train never clips into any obstacle ahead in its lane
+      if (o.kind === 'moving_train' && !o.smashed && activeSpeedOffset > 0) {
+        for (let j = 0; j < this.obstacles.length; j++) {
+          if (j === i) continue;
+          const ahead = this.obstacles[j];
+          if (ahead.smashed || ahead.lane !== o.lane || ahead.z <= o.z) continue;
+          const maxFrontZ = ahead.z - ahead.halfZ - 0.8;
+          if (o.z + o.halfZ > maxFrontZ) {
+            o.z = maxFrontZ - o.halfZ;
+            o.speedOffset = 0;
+          }
+        }
+      }
+
       o.mesh.position.z = o.z;
 
       if (o.kind === 'drone') {
@@ -2228,9 +2327,13 @@ export class RunnerEngine {
         if (o.z >= -58 && frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
           if (!o.warningFired) {
             o.warningFired = true;
-            soundManager.playHorn();
+            if (elapsed - this.lastHornElapsed > 0.75) {
+              this.lastHornElapsed = elapsed;
+              soundManager.playHorn();
+            }
           }
-          if (o.z - o.halfZ < 0.5) {
+          if (o.z - o.halfZ < 0.5 && timeToImpact < bestTrainWarnTime) {
+            bestTrainWarnTime = timeToImpact;
             nextTrainWarningLane = o.lane;
           }
         }
@@ -2292,56 +2395,75 @@ export class RunnerEngine {
     }
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
-      if (o.smashed || o.kind !== 'hover_train') continue;
+      if (o.smashed || (o.kind !== 'hover_train' && o.kind !== 'moving_train')) continue;
       if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
-        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
+        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.18 && o.prevZ - o.halfZ <= playerHalfZ + 0.18;
         if (!onZ) continue;
         // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
-        const rampBridge = onRampNow && rampLane === o.lane && supportY >= 2.25;
-        if (this.playerY >= o.maxY - 0.34 || rampBridge) {
+        const rampBridge =
+          o.kind === 'hover_train' && onRampNow && rampLane === o.lane && supportY >= 2.25;
+        if (this.playerY >= o.maxY - 0.36 || rampBridge) {
           supportY = Math.max(supportY, o.maxY);
         }
       }
     }
     this.groundY = supportY;
 
-    // Coyote time, double-hop air jump & jump/slide buffers (suppressed while flying with jetpack)
+    // Coyote time, Jump Shoes Super-Jump + Double-Jump & jump/slide buffers (suppressed while flying with jetpack)
+    const hasJumpShoes = this.jumpShoesTimer > 0;
     if (isFlying) {
       this.jumpBuffer = 0;
       this.slideBuffer = 0;
       this.slideTimer = 0;
       this.coyoteTimer = 0;
-      this.airJumpsRemaining = 1;
+      this.airJumpsRemaining = 0;
+      this.minAirJumpDelay = 0;
       this.velY = 0;
       this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, 8, dt);
       this.isGrounded = false;
     } else {
       if (this.isGrounded) {
         this.coyoteTimer = 0.095;
-        this.airJumpsRemaining = 1;
+        this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+        this.minAirJumpDelay = 0;
       } else {
         this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+        this.minAirJumpDelay = Math.max(0, this.minAirJumpDelay - dt);
       }
 
       if (this.jumpBuffer > 0) {
         this.jumpBuffer -= dt;
         if (this.coyoteTimer > 0) {
-          this.velY = 14.5;
+          this.velY = hasJumpShoes ? 17.5 : 14.5;
           this.isGrounded = false;
           this.coyoteTimer = 0;
           this.jumpBuffer = 0;
           this.slideTimer = 0;
-          this.squashY = 1.26;
+          this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+          this.minAirJumpDelay = 0.1;
+          this.squashY = hasJumpShoes ? 1.32 : 1.26;
           soundManager.play('jump');
-          this.particles.spawn(this.playerX, this.playerY + 0.15, 0, 0x86efac, 8, 5);
-        } else if (this.airJumpsRemaining > 0) {
-          this.velY = 12.8;
+          this.particles.spawn(
+            this.playerX,
+            this.playerY + 0.15,
+            0,
+            hasJumpShoes ? 0xa3ff33 : 0x86efac,
+            hasJumpShoes ? 12 : 8,
+            hasJumpShoes ? 6.5 : 5
+          );
+        } else if (
+          hasJumpShoes &&
+          this.airJumpsRemaining > 0 &&
+          this.minAirJumpDelay <= 0
+        ) {
+          this.velY = 14.4;
           this.airJumpsRemaining = 0;
           this.jumpBuffer = 0;
           this.slideTimer = 0;
-          this.squashY = 1.24;
+          this.squashY = 1.28;
           soundManager.play('jump');
           this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
+          this.particles.spawn(this.playerX, this.playerY + 0.12, 0, 0xa3ff33, 8, 5.5);
         }
       }
 
@@ -2383,7 +2505,8 @@ export class RunnerEngine {
         this.playerY = this.groundY;
         this.velY = 0;
         this.isGrounded = true;
-        this.airJumpsRemaining = 1;
+        this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+        this.minAirJumpDelay = 0;
       } else {
         this.isGrounded = false;
       }
@@ -2419,7 +2542,7 @@ export class RunnerEngine {
 
       const isTrain = o.kind === 'hover_train' || o.kind === 'moving_train';
       const roofClearance = isTrain
-        ? 0.30
+        ? 0.36
         : o.kind === 'drone'
           ? 0.22
           : o.kind === 'rail_gap'
@@ -2733,6 +2856,7 @@ export class RunnerEngine {
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
         multiplier: this.multiplierTimer > 0,
+        jumpShoes: this.jumpShoesTimer > 0,
         overdrive: isSurging,
       },
       elapsed
@@ -2777,6 +2901,8 @@ export class RunnerEngine {
         this.particles.spawn(this.playerX, this.playerY + 0.9, 0.45, 0xfacc15, 2, 4.5);
       } else if (isFlying && Math.random() < dt * 36) {
         this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
+      } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
+        this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
       } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
         this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
       } else if (this.activeForm === 'heatblast' && Math.random() < dt * 28) {
@@ -2828,13 +2954,14 @@ export class RunnerEngine {
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
+    this.jumpShoesTimer = 0;
     this.turboTimer = 0;
     this.surgeTimer = 0;
     this.slideTimer = 0;
     this.invulnTimer = 0;
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, overdrive: false },
+      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
       this.clock.elapsedTime
     );
     this.hero.wrapper.visible = true;
@@ -3110,6 +3237,7 @@ export class RunnerEngine {
         magnet: this.magnetTimer > 0,
         shield: this.shieldTimer > 0,
         multiplier: this.multiplierTimer > 0,
+        jumpShoes: this.jumpShoesTimer > 0,
         overdrive: false,
       },
       elapsed

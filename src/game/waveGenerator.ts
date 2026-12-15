@@ -14,6 +14,7 @@ export type WaveCollectibleKind =
   | 'magnet'
   | 'multiplier'
   | 'shield'
+  | 'jump_shoes'
   | 'speed_pad';
 
 export interface WaveObstacleSpec {
@@ -39,12 +40,45 @@ export interface GeneratedWave {
 export const LANE_COUNT = 3;
 
 export const WAVE_TUNING = {
-  EASY_MAX_DIST: 200, // 0-200m: easy patterns only
-  MID_MAX_DIST: 600, // 200-600m: slalom, laser gates, rail gaps, moving trains (400m+)
-  MOVING_TRAIN_MIN_DIST: 400, // Moving trains never appear before 400m
-  HIGH_WEIGHT_DIST: 1200, // 1200m+: heavier blockade & combo waves
+  EASY_MAX_DIST: 200, // 0-200m: easy patterns (barriers, standing trains, ramps, pickups)
+  MID_MAX_DIST: 600, // 200-600m: moving trains, roof transfers, slalom, laser gates, rail gaps
+  MOVING_TRAIN_MIN_DIST: 200, // Moving trains appear starting at 200m
+  HIGH_WEIGHT_DIST: 1200, // 1200m+: heavier blockade & multi-train express waves
   MOVING_TRAIN_SPEED_OFFSET: 14.0, // Extra closing speed (m/s) toward the player
+  CAR_SPACING_Z: 10.65, // Center-to-center spacing for coupled multi-car trains (halfZ=5.28 -> 0.09m gap)
 } as const;
+
+export function getObstacleHalfZ(kind: WaveObstacleKind): number {
+  if (kind === 'hover_train' || kind === 'moving_train') return 5.28;
+  if (kind === 'ramp') return 2.02;
+  if (kind === 'rail_gap') return 1.55;
+  if (kind === 'drone') return 0.28;
+  return 0.26;
+}
+
+export function getWaveZBounds(wave: GeneratedWave): { frontZ: number; backZ: number } {
+  let frontZ = -Infinity;
+  let backZ = Infinity;
+
+  for (let i = 0; i < wave.obstacles.length; i++) {
+    const o = wave.obstacles[i];
+    const hz = getObstacleHalfZ(o.kind);
+    if (o.zOffset + hz > frontZ) frontZ = o.zOffset + hz;
+    if (o.zOffset - hz < backZ) backZ = o.zOffset - hz;
+  }
+
+  for (let i = 0; i < wave.collectibles.length; i++) {
+    const c = wave.collectibles[i];
+    const hz = c.kind === 'speed_pad' ? 1.6 : 0.6;
+    if (c.zOffset + hz > frontZ) frontZ = c.zOffset + hz;
+    if (c.zOffset - hz < backZ) backZ = c.zOffset - hz;
+  }
+
+  if (!Number.isFinite(frontZ) || !Number.isFinite(backZ)) {
+    return { frontZ: 4, backZ: -4 };
+  }
+  return { frontZ, backZ };
+}
 
 export function shuffleLanesInto(
   out: [number, number, number],
@@ -64,18 +98,19 @@ export function shuffleLanesInto(
 
 export function getCandidatePatterns(dist: number): readonly number[] {
   if (dist < WAVE_TUNING.EASY_MAX_DIST) {
-    return [0, 0, 1, 2];
+    // Easy intro packed with standing trains & climbable ramps alongside basic barriers
+    return [0, 1, 1, 2, 9];
   }
-  if (dist < WAVE_TUNING.MOVING_TRAIN_MIN_DIST) {
-    return [0, 1, 2, 3, 3, 4, 4, 8];
+  if (dist < 450) {
+    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9];
   }
   if (dist < WAVE_TUNING.MID_MAX_DIST) {
-    return [0, 1, 2, 3, 4, 4, 7, 7, 8, 8];
+    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9, 10];
   }
   if (dist < WAVE_TUNING.HIGH_WEIGHT_DIST) {
-    return [0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8];
+    return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10];
   }
-  return [1, 2, 3, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8, 8];
+  return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 10];
 }
 
 export function pickNonRepeatingPattern(
@@ -106,6 +141,7 @@ export function buildWaveSpecs(
 ): GeneratedWave {
   const obstacles: WaveObstacleSpec[] = [];
   const collectibles: WaveCollectibleSpec[] = [];
+  const carStep = WAVE_TUNING.CAR_SPACING_Z;
 
   if (pattern === 0) {
     // Single low barrier + jump orb + open-lane orb line
@@ -118,47 +154,77 @@ export function buildWaveSpecs(
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.2 });
     }
   } else if (pattern === 1) {
-    // Ramp flush with Hover-Train nose + roof orb trail
+    // Ramp flush with Hover-Train nose + multi-car roof sprint (2 cars at 140m+)
     const trainLane = lanes[0];
     obstacles.push({ kind: 'ramp', lane: trainLane, zOffset: 7.28, speedOffset: 0 });
     obstacles.push({ kind: 'hover_train', lane: trainLane, zOffset: 0, speedOffset: 0 });
-
     for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: trainLane, y: 3.65, zOffset: 3.2 - i * 2.2 });
+    }
+
+    if (dist >= 140) {
+      obstacles.push({ kind: 'hover_train', lane: trainLane, zOffset: -carStep, speedOffset: 0 });
+      for (let i = 0; i < 4; i++) {
+        collectibles.push({
+          kind: 'orb',
+          lane: trainLane,
+          y: 3.65,
+          zOffset: -carStep + 3.2 - i * 2.2,
+        });
+      }
     }
 
     if (dist >= WAVE_TUNING.EASY_MAX_DIST) {
       obstacles.push({ kind: 'low_barrier', lane: lanes[1], zOffset: 0, speedOffset: 0 });
     }
   } else if (pattern === 2) {
-    // Omnitrix Core or Power-Up + guaranteed passable side obstacles
+    // Omnitrix Core or Power-Up + standing train / side obstacle
     const puLane = lanes[0];
     const puRoll = rng();
     const pickupKind: WaveCollectibleKind =
-      puRoll < 0.34
+      puRoll < 0.30
         ? 'core'
-        : puRoll < 0.52
+        : puRoll < 0.44
           ? 'jetpack'
-          : puRoll < 0.68
-            ? 'magnet'
-            : puRoll < 0.84
-              ? 'multiplier'
-              : 'shield';
+          : puRoll < 0.58
+            ? 'jump_shoes'
+            : puRoll < 0.72
+              ? 'magnet'
+              : puRoll < 0.86
+                ? 'multiplier'
+                : 'shield';
     collectibles.push({ kind: pickupKind, lane: puLane, y: 1.15, zOffset: 0 });
 
-    if (dist >= WAVE_TUNING.EASY_MAX_DIST) {
+    if (dist >= 100) {
       obstacles.push({ kind: 'hover_train', lane: lanes[1], zOffset: -2, speedOffset: 0 });
-      obstacles.push({ kind: 'laser_gate', lane: lanes[2], zOffset: 2, speedOffset: 0 });
+      if (dist >= WAVE_TUNING.EASY_MAX_DIST) {
+        obstacles.push({ kind: 'laser_gate', lane: lanes[2], zOffset: 2, speedOffset: 0 });
+      }
     } else {
       obstacles.push({ kind: 'low_barrier', lane: lanes[1], zOffset: 0, speedOffset: 0 });
     }
   } else if (pattern === 3) {
-    // Slalom barriers + laser gate (or drone at 600m+) leaving lanes[2] open
-    obstacles.push({ kind: 'low_barrier', lane: lanes[0], zOffset: 2, speedOffset: 0 });
-    const midKind: WaveObstacleKind = dist >= WAVE_TUNING.MID_MAX_DIST ? 'drone' : 'laser_gate';
-    obstacles.push({ kind: midKind, lane: lanes[1], zOffset: -4.5, speedOffset: 0 });
+    // Side-by-Side Roof Transfer: ramp onto Lane A train, switch roofs sideways onto adjacent Lane B train
+    obstacles.push({ kind: 'ramp', lane: lanes[0], zOffset: 7.28, speedOffset: 0 });
+    obstacles.push({ kind: 'hover_train', lane: lanes[0], zOffset: 0, speedOffset: 0 });
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: lanes[0], y: 3.65, zOffset: 3.2 - i * 2.2 });
+    }
 
-    for (let i = 0; i < 3; i++) {
+    obstacles.push({ kind: 'hover_train', lane: lanes[1], zOffset: -carStep, speedOffset: 0 });
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({
+        kind: 'orb',
+        lane: lanes[1],
+        y: 3.65,
+        zOffset: -carStep + 3.2 - i * 2.2,
+      });
+    }
+    if (dist >= 500) {
+      obstacles.push({ kind: 'hover_train', lane: lanes[1], zOffset: -carStep * 2, speedOffset: 0 });
+    }
+
+    for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: lanes[2], y: 0.9, zOffset: 3 - i * 2.4 });
     }
   } else if (pattern === 4) {
@@ -173,10 +239,24 @@ export function buildWaveSpecs(
       collectibles.push({ kind: 'orb', lane: lanes[2], y: 0.68, zOffset: -9.5 });
     }
   } else if (pattern === 5) {
-    // Two-lane Hover-Train blockade leaving lanes[0] completely open
+    // Two-lane Standing Train Canyon (with climbable ramp at 300m+ & 2-car trains at 600m+)
     const openLane = lanes[0];
+    if (dist >= 300) {
+      obstacles.push({ kind: 'ramp', lane: lanes[1], zOffset: 5.78, speedOffset: 0 });
+      for (let i = 0; i < 3; i++) {
+        collectibles.push({ kind: 'orb', lane: lanes[1], y: 3.65, zOffset: 1.5 - i * 2.2 });
+      }
+    }
     obstacles.push({ kind: 'hover_train', lane: lanes[1], zOffset: -1.5, speedOffset: 0 });
     obstacles.push({ kind: 'hover_train', lane: lanes[2], zOffset: -2.5, speedOffset: 0 });
+    if (dist >= WAVE_TUNING.MID_MAX_DIST) {
+      obstacles.push({
+        kind: 'hover_train',
+        lane: lanes[1],
+        zOffset: -1.5 - carStep,
+        speedOffset: 0,
+      });
+    }
     for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
     }
@@ -194,7 +274,7 @@ export function buildWaveSpecs(
       }
     }
   } else if (pattern === 7) {
-    // Moving Train oncoming express (400m+ only, guaranteed >=1 completely open lane)
+    // Running Express Train + Standing Train / Ramp combo (200m+ only, guaranteed open lane)
     const openLane = lanes[0];
     const trainLane = lanes[1];
     obstacles.push({
@@ -203,13 +283,21 @@ export function buildWaveSpecs(
       zOffset: -18,
       speedOffset: WAVE_TUNING.MOVING_TRAIN_SPEED_OFFSET,
     });
-    if (dist >= WAVE_TUNING.MID_MAX_DIST) {
+    if (dist >= 320) {
+      if (dist >= 500) {
+        obstacles.push({ kind: 'ramp', lane: lanes[2], zOffset: 5.78, speedOffset: 0 });
+        for (let i = 0; i < 3; i++) {
+          collectibles.push({ kind: 'orb', lane: lanes[2], y: 3.65, zOffset: 1.5 - i * 2.2 });
+        }
+      }
+      obstacles.push({ kind: 'hover_train', lane: lanes[2], zOffset: -1.5, speedOffset: 0 });
+    } else {
       obstacles.push({ kind: 'low_barrier', lane: lanes[2], zOffset: 1.5, speedOffset: 0 });
     }
     for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
     }
-  } else {
+  } else if (pattern === 8) {
     // Pattern 8: Rail Gap pit (1 lane <600m, 1-2 lanes >=600m, never with overhead obstacles, >=1 open solid lane)
     const openLane = lanes[0];
     obstacles.push({ kind: 'rail_gap', lane: lanes[1], zOffset: 0, speedOffset: 0 });
@@ -223,6 +311,53 @@ export function buildWaveSpecs(
     for (let i = 0; i < 3; i++) {
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 2.5 - i * 2.2 });
     }
+  } else if (pattern === 9) {
+    // Station Yard Express: Ramp -> 2-to-3 Car Standing Train Roof Run + Side Standing Train
+    const roofLane = lanes[0];
+    const openLane = lanes[1];
+    const sideTrainLane = lanes[2];
+
+    obstacles.push({ kind: 'ramp', lane: roofLane, zOffset: 7.28, speedOffset: 0 });
+    const carCount = dist >= 450 ? 3 : 2;
+    for (let c = 0; c < carCount; c++) {
+      const cz = -c * carStep;
+      obstacles.push({ kind: 'hover_train', lane: roofLane, zOffset: cz, speedOffset: 0 });
+      for (let i = 0; i < 4; i++) {
+        collectibles.push({ kind: 'orb', lane: roofLane, y: 3.65, zOffset: cz + 3.2 - i * 2.2 });
+      }
+    }
+
+    obstacles.push({ kind: 'hover_train', lane: sideTrainLane, zOffset: -5.5, speedOffset: 0 });
+    if (dist >= 700) {
+      obstacles.push({
+        kind: 'hover_train',
+        lane: sideTrainLane,
+        zOffset: -5.5 - carStep,
+        speedOffset: 0,
+      });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
+    }
+  } else {
+    // Pattern 10: Dual Running Express Trains (450m+, guaranteed open lane)
+    const openLane = lanes[0];
+    obstacles.push({
+      kind: 'moving_train',
+      lane: lanes[1],
+      zOffset: -18,
+      speedOffset: WAVE_TUNING.MOVING_TRAIN_SPEED_OFFSET,
+    });
+    obstacles.push({
+      kind: 'moving_train',
+      lane: lanes[2],
+      zOffset: -30,
+      speedOffset: WAVE_TUNING.MOVING_TRAIN_SPEED_OFFSET,
+    });
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
+    }
   }
 
   // Bonus chance for a power-up or track turbo pad on a guaranteed clear lane in non-pickup waves
@@ -235,21 +370,33 @@ export function buildWaveSpecs(
           : pattern === 4
             ? dist < WAVE_TUNING.MID_MAX_DIST
               ? lanes[2]
-              : lanes[0]
-            : lanes[0];
-    const roll = rng();
-    if (roll < 0.22) {
-      const kinds: readonly WaveCollectibleKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
-      const chosen = kinds[Math.floor(rng() * kinds.length)];
-      collectibles.push({ kind: chosen, lane: safeBonusLane, y: 1.15, zOffset: -12 });
-    } else if (
-      pattern !== 1 &&
-      pattern !== 8 &&
-      !(pattern === 4 && dist >= WAVE_TUNING.MID_MAX_DIST) &&
-      roll < 0.42
-    ) {
-      // Safe open-lane Track Turbo Pad
-      collectibles.push({ kind: 'speed_pad', lane: safeBonusLane, y: 0.04, zOffset: -9 });
+              : -1
+            : pattern === 9
+              ? lanes[1]
+              : lanes[0];
+    if (safeBonusLane >= 0) {
+      const roll = rng();
+      if (roll < 0.24) {
+        const kinds: readonly WaveCollectibleKind[] = [
+          'jetpack',
+          'jump_shoes',
+          'magnet',
+          'multiplier',
+          'shield',
+        ];
+        const chosen = kinds[Math.floor(rng() * kinds.length)];
+        collectibles.push({ kind: chosen, lane: safeBonusLane, y: 1.15, zOffset: -12 });
+      } else if (
+        pattern !== 1 &&
+        pattern !== 3 &&
+        pattern !== 8 &&
+        pattern !== 9 &&
+        !(pattern === 4 && dist >= WAVE_TUNING.MID_MAX_DIST) &&
+        roll < 0.42
+      ) {
+        // Safe open-lane Track Turbo Pad
+        collectibles.push({ kind: 'speed_pad', lane: safeBonusLane, y: 0.04, zOffset: -9 });
+      }
     }
   }
 

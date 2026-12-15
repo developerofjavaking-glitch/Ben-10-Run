@@ -4,20 +4,14 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Award,
   Check,
   ChevronUp,
-  Gift,
   Pause,
   Play,
   RotateCcw,
-  Settings,
   Share2,
-  Sparkles,
-  Trophy,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { AnimatedIcon, AnimatedIconName } from './components/AnimatedIcon';
@@ -97,6 +91,8 @@ const INITIAL_HUD: HudSnapshot = {
   multiplierDuration: 9,
   shieldTimer: 0,
   shieldDuration: 14,
+  jumpShoesTimer: 0,
+  jumpShoesDuration: 9.5,
   turboTimer: 0,
   turboDuration: 2.2,
   scoreMultiplier: 1,
@@ -194,6 +190,13 @@ const POWERUP_META: Record<
     desc: 'Crash Guard',
     icon: 'shield',
     accent: '#2dd4bf',
+  },
+  jump_shoes: {
+    label: 'Jump Shoes',
+    shortLabel: 'Shoes',
+    desc: 'Double Jump + High Leap',
+    icon: 'jump_shoes',
+    accent: '#a3ff33',
   },
   turbo: {
     label: 'Turbo Boost',
@@ -884,6 +887,13 @@ export default function App() {
   if (hud.shieldTimer > 0) {
     activePowerUps.push({ kind: 'shield', timer: hud.shieldTimer, duration: hud.shieldDuration });
   }
+  if (hud.jumpShoesTimer > 0) {
+    activePowerUps.push({
+      kind: 'jump_shoes',
+      timer: hud.jumpShoesTimer,
+      duration: hud.jumpShoesDuration,
+    });
+  }
   if (hud.turboTimer > 0) {
     activePowerUps.push({ kind: 'turbo', timer: hud.turboTimer, duration: hud.turboDuration });
   }
@@ -1071,7 +1081,12 @@ export default function App() {
                     aria-label="Open Top 5 Best Runs"
                     className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-amber-300 font-semibold cursor-pointer transition-colors"
                   >
-                    <Trophy className="w-3.5 h-3.5 shrink-0" />
+                    <AnimatedIcon
+                      name="trophy"
+                      alt=""
+                      lazy={false}
+                      className="w-4 h-4 shrink-0 object-contain"
+                    />
                     <span>{hud.bestScore > 0 ? hud.bestScore.toLocaleString() : 'Top 5'}</span>
                   </button>
                   <span aria-hidden="true" className="text-slate-600">·</span>
@@ -1082,7 +1097,12 @@ export default function App() {
                     aria-label="Open Achievements"
                     className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-slate-200 font-semibold cursor-pointer transition-colors"
                   >
-                    <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <AnimatedIcon
+                      name="badge"
+                      alt=""
+                      lazy={false}
+                      className="w-4 h-4 shrink-0 object-contain"
+                    />
                     <span className="font-display text-xs">
                       Badges
                       {claimableAchievementsCount > 0 && (
@@ -1127,7 +1147,12 @@ export default function App() {
                   aria-label="Open station settings"
                   className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/95 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
                 >
-                  <Settings className="w-5 h-5" />
+                  <AnimatedIcon
+                    name="settings"
+                    alt=""
+                    lazy={false}
+                    className="w-6 h-6 object-contain"
+                  />
                 </button>
 
                 <button
@@ -1159,8 +1184,13 @@ export default function App() {
               {streakStatus.canClaim && (
                 <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#102419]/95 border border-[#39e600]/60 px-3 py-2 shadow-lg">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#173624] border border-[#39e600]/45 flex items-center justify-center text-[#84ff4d] shrink-0">
-                      <Gift className="w-4 h-4" />
+                    <div className="w-8 h-8 rounded-lg bg-[#173624] border border-[#39e600]/45 flex items-center justify-center shrink-0">
+                      <AnimatedIcon
+                        name="gift"
+                        alt=""
+                        lazy={false}
+                        className="w-6 h-6 object-contain"
+                      />
                     </div>
                     <div className="min-w-0 leading-tight">
                       <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
@@ -1486,8 +1516,13 @@ export default function App() {
                 {hud.surgeActive ? (
                   <div className="w-[104px] sm:w-[116px] rounded-lg bg-[#182811]/92 border border-amber-300/60 px-2 py-1">
                     <div className="flex items-center justify-between text-[10px] font-display font-bold text-amber-300 leading-none">
-                      <span className="inline-flex items-center gap-0.5">
-                        <Zap className="w-2.5 h-2.5 fill-current" />
+                      <span className="inline-flex items-center gap-1">
+                        <AnimatedIcon
+                          name="surge"
+                          alt=""
+                          lazy={false}
+                          className="w-3.5 h-3.5 shrink-0 object-contain"
+                        />
                         <span>SURGE</span>
                       </span>
                       <span className="font-mono-num">{hud.surgeTimer.toFixed(1)}s</span>
@@ -1506,16 +1541,26 @@ export default function App() {
                     type="button"
                     data-no-swipe
                     onClick={() => engineRef.current?.triggerOverdrive()}
-                    className="pointer-events-auto touch-none inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[40px] px-2.5 py-1 rounded-lg bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-[10px] sm:text-[11px] tracking-wide cursor-pointer whitespace-nowrap"
+                    className="pointer-events-auto touch-none inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[40px] px-2.5 py-1 rounded-lg bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-[10px] sm:text-[11px] tracking-wide cursor-pointer whitespace-nowrap"
                   >
-                    <Zap className="w-3 h-3 fill-current shrink-0" />
+                    <AnimatedIcon
+                      name="surge"
+                      alt=""
+                      lazy={false}
+                      className="w-4 h-4 shrink-0 object-contain"
+                    />
                     <span>SURGE [E]</span>
                   </button>
                 ) : (
                   <div className="w-[104px] sm:w-[116px] rounded-lg bg-[#081018]/88 border border-white/10 px-2 py-1">
                     <div className="flex items-center justify-between text-[10px] font-display font-bold text-slate-300 leading-none">
-                      <span className="inline-flex items-center gap-0.5 text-[#84ff4d]">
-                        <Zap className="w-2.5 h-2.5" />
+                      <span className="inline-flex items-center gap-1 text-[#84ff4d]">
+                        <AnimatedIcon
+                          name="surge"
+                          alt=""
+                          lazy={false}
+                          className="w-3.5 h-3.5 shrink-0 object-contain"
+                        />
                         <span>SURGE</span>
                       </span>
                       <span className="font-mono-num text-slate-300">{hud.surgeCharge}%</span>
@@ -1732,10 +1777,10 @@ export default function App() {
                             : 'Swipe Left or Right (or tap arrows) to change lanes'
                         : tutorialStep === 1
                           ? settings.controlMode === 'arrows'
-                            ? 'Tap Jump (tap again mid-air to Double-Hop)'
+                            ? 'Tap Jump to leap obstacles (Jump Shoes grant Double Jump)'
                             : settings.controlMode === 'swipe'
-                              ? 'Swipe Up to Jump (swipe again mid-air to Double-Hop)'
-                              : 'Swipe Up (or tap Jump · tap again mid-air to Double-Hop)'
+                              ? 'Swipe Up to Jump (Jump Shoes grant Double Jump)'
+                              : 'Swipe Up or tap Jump (Jump Shoes grant Double Jump)'
                           : settings.controlMode === 'arrows'
                             ? 'Tap Slide to duck under laser gates'
                             : settings.controlMode === 'swipe'
@@ -2065,7 +2110,12 @@ export default function App() {
                   onClick={openSettings}
                   className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
                 >
-                  <Settings className="w-4 h-4" />
+                  <AnimatedIcon
+                    name="settings"
+                    alt=""
+                    lazy
+                    className="w-5 h-5 shrink-0 object-contain"
+                  />
                   <span>Settings</span>
                 </button>
                 <button
@@ -2371,7 +2421,12 @@ export default function App() {
                     className="w-full flex items-center justify-between gap-3 rounded-xl bg-[#132c1d] hover:bg-[#193a27] border border-[#39e600]/65 px-3.5 py-2.5 cursor-pointer transition-colors text-left"
                   >
                     <span className="inline-flex items-center gap-2 text-xs font-display font-bold text-[#84ff4d] min-w-0">
-                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <AnimatedIcon
+                        name="sparkle"
+                        alt=""
+                        lazy
+                        className="w-5 h-5 shrink-0 object-contain"
+                      />
                       <span className="truncate">
                         {claimableMissionsCount} Daily Mission{claimableMissionsCount > 1 ? 's' : ''} Ready!
                       </span>

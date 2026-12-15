@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import {
   buildWaveSpecs,
   getCandidatePatterns,
+  getObstacleHalfZ,
+  getWaveZBounds,
   pickNonRepeatingPattern,
   shuffleLanesInto,
+  WAVE_TUNING,
 } from '../src/game/waveGenerator.ts';
 
 const RUNS = 2000;
@@ -41,26 +44,32 @@ for (let run = 0; run < RUNS; run++) {
     lastA = pattern;
 
     const wave = buildWaveSpecs(dist, laneScratch, pattern);
+    const bounds = getWaveZBounds(wave);
+    assert.ok(bounds.frontZ > bounds.backZ, `Pattern ${pattern} produced invalid Z bounds`);
+
     const bucket = stats.get(bucketKey(dist));
     bucket.set(pattern, (bucket.get(pattern) ?? 0) + 1);
 
     // 1. Distance constraints
-    if (dist < 200) {
-      assert.ok(pattern <= 2, `Easy zone spawned pattern ${pattern}`);
+    if (dist < WAVE_TUNING.EASY_MAX_DIST) {
+      assert.ok([0, 1, 2, 9].includes(pattern), `Easy zone spawned pattern ${pattern}`);
       for (const o of wave.obstacles) {
         assert.notEqual(o.kind, 'drone', 'Drone spawned < 200m');
         assert.notEqual(o.kind, 'moving_train', 'Moving train spawned < 200m');
         assert.notEqual(o.kind, 'rail_gap', 'Rail gap spawned < 200m');
       }
     }
-    if (dist < 400) {
+    if (dist < WAVE_TUNING.MOVING_TRAIN_MIN_DIST) {
       for (const o of wave.obstacles) {
-        assert.notEqual(o.kind, 'moving_train', 'Moving train spawned < 400m');
+        assert.notEqual(
+          o.kind,
+          'moving_train',
+          `Moving train spawned < ${WAVE_TUNING.MOVING_TRAIN_MIN_DIST}m`
+        );
       }
     }
 
-    // 2. Check passability: at every Z slice, either a lane is completely free or passable (jump/slide)
-    // Specifically, in every single wave, verify >= 1 lane has zero full-height blocking obstacles (hover_train / moving_train)
+    // 2. Check passability: in every single wave, verify >= 1 lane has zero full-height blocking obstacles
     const trainBlockedLanes = new Set();
     const overheadLanes = new Set();
     const gapLanes = new Set();
@@ -90,7 +99,7 @@ for (let run = 0; run < RUNS; run++) {
       );
     }
 
-    // 4. For single-slice waves (non-stair), ensure at least 1 lane has zero obstacles at all
+    // 4. For non-stair/non-trio waves, ensure at least 1 lane has zero obstacles at all
     if (pattern !== 6 && pattern !== 4) {
       const anyBlocked = new Set(wave.obstacles.map((o) => o.lane));
       assert.ok(
@@ -99,19 +108,26 @@ for (let run = 0; run < RUNS; run++) {
       );
     }
 
-    // 5. Verify bonus power-ups and turbo pads never overlap obstacles in the same lane
+    // 5. Verify obstacles in the same lane never overlap each other in Z (including coupled train cars & ramps)
+    for (let i = 0; i < wave.obstacles.length; i++) {
+      for (let j = i + 1; j < wave.obstacles.length; j++) {
+        const a = wave.obstacles[i];
+        const b = wave.obstacles[j];
+        if (a.lane !== b.lane) continue;
+        const minGap = getObstacleHalfZ(a.kind) + getObstacleHalfZ(b.kind) - 0.05;
+        assert.ok(
+          Math.abs(a.zOffset - b.zOffset) >= minGap,
+          `Pattern ${pattern} overlapped ${a.kind} (${a.zOffset}) and ${b.kind} (${b.zOffset}) in lane ${a.lane}`
+        );
+      }
+    }
+
+    // 6. Verify bonus power-ups and turbo pads never overlap obstacles in the same lane
     for (const c of wave.collectibles) {
       if (c.kind === 'orb') continue;
       for (const o of wave.obstacles) {
         if (o.lane !== c.lane) continue;
-        const obsHalfZ =
-          o.kind === 'hover_train' || o.kind === 'moving_train'
-            ? 5.3
-            : o.kind === 'ramp'
-              ? 2.1
-              : o.kind === 'rail_gap'
-                ? 1.6
-                : 0.4;
+        const obsHalfZ = getObstacleHalfZ(o.kind);
         const cHalfZ = c.kind === 'speed_pad' ? 1.6 : 0.6;
         assert.ok(
           Math.abs(c.zOffset - o.zOffset) > obsHalfZ + cHalfZ + 0.5,

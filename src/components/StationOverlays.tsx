@@ -1,4 +1,4 @@
-import { Award, Check, Eye, Hand, Lock, Settings, Sparkles, Trophy, Volume2, X } from 'lucide-react';
+import { Check, Eye, Hand, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import { memo, useMemo, useRef } from 'react';
 import { HeroForm } from '../game/characterModels';
@@ -59,6 +59,12 @@ const UPGRADE_META: Record<
     desc: 'Extends crash-blocking forcefield timer.',
     icon: 'shield',
     accent: '#2dd4bf',
+  },
+  jump_shoes: {
+    name: 'Omni Jump Shoes',
+    desc: 'Extends Double-Jump & Super-Leap sneaker duration.',
+    icon: 'jump_shoes',
+    accent: '#a3ff33',
   },
 };
 
@@ -263,7 +269,7 @@ export const ShopModal = memo(function ShopModal({
                                 <span>· Unlocked</span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-amber-300">
-                                  · <Lock className="w-3 h-3 inline" /> {hero.price} Orbs
+                                  · <AnimatedIcon name="lock" alt="" lazy className="w-3.5 h-3.5 inline-block object-contain" /> {hero.price} Orbs
                                 </span>
                               )}
                             </span>
@@ -321,7 +327,7 @@ export const ShopModal = memo(function ShopModal({
                 })}
 
               {activeTab === 'upgrades' &&
-                (['jetpack', 'magnet', 'multiplier', 'shield'] as const).map((kind) => {
+                (['jetpack', 'jump_shoes', 'magnet', 'multiplier', 'shield'] as const).map((kind) => {
                   const meta = UPGRADE_META[kind];
                   const level = progression.upgrades[kind];
                   const maxed = level >= MAX_UPGRADE_LEVEL;
@@ -461,7 +467,14 @@ export const ShopModal = memo(function ShopModal({
                                 : 'bg-[#111e2b] hover:bg-[#192b3d] border-white/15 text-slate-200'
                             }`}
                           >
-                            {armed ? 'Armed ✓' : 'Arm Run'}
+                            {armed ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Armed</span>
+                              </span>
+                            ) : (
+                              'Arm Run'
+                            )}
                           </button>
                         )}
                         <button
@@ -633,7 +646,7 @@ export const MissionsModal = memo(function MissionsModal({
                           onClick={() => onClaimMission(mission.id)}
                           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm cursor-pointer animate-cta-glow"
                         >
-                          <Sparkles className="w-4 h-4" />
+                          <AnimatedIcon name="sparkle" alt="" lazy className="w-4 h-4 object-contain" />
                           <span>Claim +{mission.reward}</span>
                         </button>
                       ) : (
@@ -907,7 +920,16 @@ export const LoadoutDrawer = memo(function LoadoutDrawer({
                           armed ? 'text-[#84ff4d]' : owned > 0 ? 'text-slate-300' : 'text-amber-300'
                         }`}
                       >
-                        {armed ? 'ARMED ✓' : owned > 0 ? `x${owned}` : `Buy ${meta.price}`}
+                        {armed ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Check className="w-3 h-3" />
+                            <span>ARMED</span>
+                          </span>
+                        ) : owned > 0 ? (
+                          `x${owned}`
+                        ) : (
+                          `Buy ${meta.price}`
+                        )}
                       </span>
                     </button>
                   );
@@ -970,8 +992,8 @@ export const SettingsModal = memo(function SettingsModal({
           >
             <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 shrink-0 rounded-xl bg-[#111e2b] border border-white/12 flex items-center justify-center text-[#84ff4d]">
-                  <Settings className="w-5 h-5" />
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-[#111e2b] border border-white/12 flex items-center justify-center">
+                  <AnimatedIcon name="settings" alt="" lazy className="w-7 h-7 object-contain" />
                 </div>
                 <div className="min-w-0">
                   <h2 id="settings-modal-title" className="font-display text-lg font-bold text-white truncate">
@@ -1256,8 +1278,8 @@ export const AchievementsModal = memo(function AchievementsModal({
           >
             <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
-                  <Award className="w-5 h-5" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center">
+                  <AnimatedIcon name="badge" alt="" lazy className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
                 </div>
                 <div className="min-w-0">
                   <h2
@@ -1329,7 +1351,7 @@ export const AchievementsModal = memo(function AchievementsModal({
                           onClick={() => onClaimAchievement(ach.id)}
                           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm cursor-pointer animate-cta-glow"
                         >
-                          <Sparkles className="w-4 h-4" />
+                          <AnimatedIcon name="sparkle" alt="" lazy className="w-4 h-4 object-contain" />
                           <span>Claim +{ach.reward}</span>
                         </button>
                       ) : (
@@ -1393,8 +1415,8 @@ export const BestRunsModal = memo(function BestRunsModal({
           >
             <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
-                  <Trophy className="w-5 h-5" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center">
+                  <AnimatedIcon name="trophy" alt="" lazy className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
                 </div>
                 <div className="min-w-0">
                   <h2

@@ -8,6 +8,7 @@ import {
   defaultProgressionState,
   getAchievementList,
   getDailyStreakStatus,
+  getPowerUpDuration,
   loadProgression,
   MAX_BEST_RUNS,
   migrateProgression,
@@ -30,6 +31,7 @@ import {
   LANE_COUNT,
   pickNonRepeatingPattern,
   shuffleLanesInto,
+  WAVE_TUNING,
 } from '../waveGenerator';
 
 const originalWindow = globalThis.window;
@@ -257,12 +259,13 @@ describe('resilient storage & wave passability invariants', () => {
     unsubscribe();
   });
 
-  it('never generates moving_train below 400m and always leaves at least one open lane', () => {
+  it('never generates moving_train below MOVING_TRAIN_MIN_DIST and always leaves at least one open lane', () => {
     const scratch: [number, number, number] = [0, 1, 2];
     for (const dist of [0, 150, 350, 500, 1200]) {
       const candidates = getCandidatePatterns(dist);
-      if (dist < 400) {
+      if (dist < WAVE_TUNING.MOVING_TRAIN_MIN_DIST) {
         expect(candidates).not.toContain(7);
+        expect(candidates).not.toContain(10);
       }
       for (let i = 0; i < 40; i++) {
         const pattern = pickNonRepeatingPattern(candidates, -1, -1);
@@ -273,5 +276,9 @@ describe('resilient storage & wave passability invariants', () => {
         expect(lanesAtZero.size).toBeLessThan(LANE_COUNT);
       }
     }
+    expect(getPowerUpDuration('jump_shoes', 0)).toBeGreaterThan(0);
+    expect(getPowerUpDuration('jump_shoes', 2)).toBeGreaterThan(
+      getPowerUpDuration('jump_shoes', 0)
+    );
   });
 });
