@@ -26,7 +26,14 @@ import {
   WorldEntityBuilder,
 } from './worldBuilder';
 
-export type GamePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'revivePrompt' | 'gameover';
+export type GamePhase =
+  | 'title'
+  | 'countdown'
+  | 'playing'
+  | 'dying'
+  | 'paused'
+  | 'revivePrompt'
+  | 'gameover';
 export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
 
 export interface RunCompletionSummary {
@@ -121,6 +128,7 @@ export const TUNING = {
   REVIVE_INVULN_DURATION: 2.5,
   REVIVE_SLOW_DURATION: 2.0,
   REVIVE_SPEED_MULT: 0.85,
+  DEATH_ANIM_DURATION: 0.95,
   ZONE_INTERVAL_METERS: 500,
   ZONE_TRANSITION_SEC: 2.0,
 } as const;
@@ -314,6 +322,12 @@ export class RunnerEngine {
   private reviveCountdown = 0;
   private reviveSlowTimer = 0;
   private reviveHudAccum = 0;
+  private deathElapsed = 0;
+  private deathFallDir = 1;
+  private deathSlamDone = false;
+  private deathKnockZ = 0;
+  private deathStartY = 0;
+  private deathSparkAccum = 0;
   private pickupSeq = 1;
   private noticeSeq = 1;
   private closeSeq = 1;
@@ -856,6 +870,7 @@ export class RunnerEngine {
     const fromGameOver = this.phase === 'gameover';
     if (
       this.phase === 'playing' ||
+      this.phase === 'dying' ||
       this.phase === 'paused' ||
       this.phase === 'revivePrompt' ||
       this.phase === 'countdown'
@@ -890,6 +905,12 @@ export class RunnerEngine {
     this.mats.omniGlow.emissiveIntensity = 1.35;
     this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.rotation.y = 0;
+    this.hero.resetDeathPose();
+    this.deathElapsed = 0;
+    this.deathSlamDone = false;
+    this.deathKnockZ = 0;
+    this.deathStartY = 0;
+    this.deathSparkAccum = 0;
 
     this.runRecorded = false;
     this.bestScoreAtRunStart = this.bestScore;
@@ -913,6 +934,7 @@ export class RunnerEngine {
     this.sideBounceCooldown = 0;
     this.invulnTimer = 0;
     this.hero.wrapper.visible = true;
+    this.hero.wrapper.position.set(0, 0, 0);
 
     this.jumpBuffer = 0;
     this.slideBuffer = 0;
@@ -1011,6 +1033,7 @@ export class RunnerEngine {
     this.saveRecords();
     if (
       this.phase === 'playing' ||
+      this.phase === 'dying' ||
       this.phase === 'paused' ||
       this.phase === 'revivePrompt' ||
       this.phase === 'countdown'
@@ -1026,7 +1049,15 @@ export class RunnerEngine {
     this.lobbyPoseTimer = 0;
     this.formFlashTimer = 0;
     this.applyZoneImmediate(0);
+    this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.rotation.y = 0;
+    this.hero.resetDeathPose();
+    this.deathElapsed = 0;
+    this.deathSlamDone = false;
+    this.deathKnockZ = 0;
+    this.deathStartY = 0;
+    this.deathSparkAccum = 0;
     this.revivesUsedInRun = 0;
     this.reviveCountdown = 0;
     this.reviveSlowTimer = 0;
@@ -1432,6 +1463,13 @@ export class RunnerEngine {
     this.slideTimer = 0;
     this.velY = 0;
     this.playerY = this.groundY;
+    this.deathElapsed = 0;
+    this.deathSlamDone = false;
+    this.deathKnockZ = 0;
+    this.deathSparkAccum = 0;
+    this.hero.resetDeathPose();
+    this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
     this.hero.wrapper.visible = true;
 
@@ -2118,23 +2156,109 @@ export class RunnerEngine {
   private triggerCrash(): void {
     this.orbComboCount = 0;
     this.orbComboTimer = 0;
+    this.jetpackTimer = 0;
+    this.magnetTimer = 0;
+    this.multiplierTimer = 0;
+    this.shieldTimer = 0;
+    this.slideTimer = 0;
+    this.invulnTimer = 0;
+    this.hero.setPowerVisuals(
+      { jetpack: false, magnet: false, shield: false, multiplier: false },
+      this.clock.elapsedTime
+    );
     this.hero.wrapper.visible = true;
-    this.hitstopTimer = 0.06;
-    this.shakeIntensity = 0.55;
+    this.hitstopTimer = 0.075;
+    this.shakeIntensity = 0.68;
+    this.phase = 'dying';
+    this.deathElapsed = 0;
+    this.deathFallDir = this.lane === 0 ? 1 : this.lane === 2 ? -1 : Math.random() < 0.5 ? -1 : 1;
+    this.deathSlamDone = false;
+    this.deathKnockZ = 0;
+    this.deathStartY = this.playerY;
+    this.deathSparkAccum = 0;
     soundManager.play('crash');
     soundManager.setMusicContext('none');
     this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 28, 12);
+    this.particles.spawn(this.playerX, this.playerY + 0.9, 0, 0xfacc15, 12, 8);
     this.saveRecords();
+    this.emitHud();
+  }
 
-    if (this.revivesUsedInRun < TUNING.MAX_REVIVES_PER_RUN) {
-      this.phase = 'revivePrompt';
-      this.reviveCountdown = TUNING.REVIVE_COUNTDOWN_SEC;
-      this.reviveHudAccum = 0;
-      this.emitHud();
+  private updateDying(dt: number, elapsed: number): void {
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= dt;
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 0.8);
       return;
     }
 
-    this.finalizeGameOver();
+    this.deathElapsed += dt;
+    const p = Math.min(1, this.deathElapsed / TUNING.DEATH_ANIM_DURATION);
+
+    // Knockback slide along +Z (pulls hero cleanly out of train/obstacle face) & gravity drop to ground
+    const knockEase = 1 - Math.pow(1 - p, 2.5);
+    this.deathKnockZ = 2.35 * knockEase;
+    const fallT = Math.min(1, p / 0.48);
+    const currentY = THREE.MathUtils.lerp(this.deathStartY, 0, fallT * fallT);
+    this.playerY = currentY;
+    this.hero.wrapper.position.set(this.playerX, currentY, this.deathKnockZ);
+
+    this.hero.updateDeathAnimation(
+      this.deathElapsed,
+      TUNING.DEATH_ANIM_DURATION,
+      this.deathFallDir,
+      elapsed
+    );
+
+    // Ground slam dust & spark burst at impact moment
+    if (!this.deathSlamDone && p >= 0.48) {
+      this.deathSlamDone = true;
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+      this.particles.spawn(this.playerX, 0.22, this.deathKnockZ, 0x94a3b8, 18, 7.5);
+      this.particles.spawn(this.playerX, 0.35, this.deathKnockZ, 0xef4444, 14, 9.0);
+    }
+
+    // Omnitrix power-down glitch & dim
+    if (p > 0.32) {
+      const dim = Math.max(0.18, 1 - (p - 0.32) / 0.68);
+      const glitch = p < 0.72 && Math.sin(elapsed * 55) > 0.5 ? 0.55 : 0;
+      this.mats.omniGlow.emissiveIntensity = 1.35 * dim + glitch;
+      this.mats.omnitrixDial.emissiveIntensity = 0.85 * dim + glitch;
+    }
+
+    // Occasional Omnitrix short-circuit spark
+    this.deathSparkAccum += dt;
+    if (this.deathSparkAccum >= 0.16) {
+      this.deathSparkAccum = 0;
+      this.particles.spawn(this.playerX, 0.35, this.deathKnockZ, 0x65ff2e, 3, 4.2);
+    }
+
+    // Cinematic low-angle crash camera
+    this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.45);
+    const sx = (Math.random() - 0.5) * this.shakeIntensity;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity;
+    _camTarget.set(
+      this.playerX * 0.68 + this.deathFallDir * 1.45 + sx,
+      2.55 + sy,
+      6.4 + this.deathKnockZ * 0.55
+    );
+    this.camera.position.lerp(_camTarget, 1 - Math.exp(-9 * dt));
+    _lookTarget.set(this.playerX, 0.45 + currentY * 0.35, this.deathKnockZ - 0.35);
+    this.camera.lookAt(_lookTarget);
+    if (Math.abs(this.camera.fov - 56) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 56, 6, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    if (this.deathElapsed >= TUNING.DEATH_ANIM_DURATION) {
+      if (this.revivesUsedInRun < TUNING.MAX_REVIVES_PER_RUN) {
+        this.phase = 'revivePrompt';
+        this.reviveCountdown = TUNING.REVIVE_COUNTDOWN_SEC;
+        this.reviveHudAccum = 0;
+        this.emitHud();
+      } else {
+        this.finalizeGameOver();
+      }
+    }
   }
 
   private finalizeGameOver(): void {
@@ -2304,11 +2428,20 @@ export class RunnerEngine {
 
     if (this.phase === 'playing') {
       this.updatePlaying(dt, elapsed);
+    } else if (this.phase === 'dying') {
+      this.updateDying(dt, elapsed);
     } else if (this.phase === 'countdown') {
       this.updateCountdown(dt, elapsed);
     } else if (this.phase === 'title') {
       this.updateTitleCamera(dt, elapsed);
     } else if (this.phase === 'revivePrompt') {
+      this.deathElapsed += dt;
+      this.hero.updateDeathAnimation(
+        this.deathElapsed,
+        TUNING.DEATH_ANIM_DURATION,
+        this.deathFallDir,
+        elapsed
+      );
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.6);
       this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
       this.reviveHudAccum += dt;
@@ -2319,10 +2452,28 @@ export class RunnerEngine {
         this.emitHud();
       }
     } else if (this.phase === 'gameover') {
-      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
-      if (this.shakeIntensity > 0.01) {
-        this.camera.position.x += (Math.random() - 0.5) * this.shakeIntensity * 0.4;
+      this.deathElapsed += dt;
+      this.hero.updateDeathAnimation(
+        this.deathElapsed,
+        TUNING.DEATH_ANIM_DURATION,
+        this.deathFallDir,
+        elapsed
+      );
+      this.deathSparkAccum += dt;
+      if (this.deathSparkAccum >= 0.55) {
+        this.deathSparkAccum = 0;
+        this.particles.spawn(this.playerX, 0.3, this.deathKnockZ, 0x65ff2e, 2, 3.0);
       }
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
+      const sx = (Math.random() - 0.5) * this.shakeIntensity * 0.4;
+      _camTarget.set(
+        this.playerX * 0.65 + this.deathFallDir * 1.4 + Math.sin(elapsed * 0.45) * 0.65 + sx,
+        2.5,
+        6.5 + this.deathKnockZ * 0.55
+      );
+      this.camera.position.lerp(_camTarget, 1 - Math.exp(-3.5 * dt));
+      _lookTarget.set(this.playerX, 0.45, this.deathKnockZ - 0.35);
+      this.camera.lookAt(_lookTarget);
     }
 
     this.particles.update(dt);

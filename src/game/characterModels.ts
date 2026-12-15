@@ -41,6 +41,13 @@ export interface HeroSuite {
     isFlying?: boolean,
     idlePoseTimer?: number
   ) => void;
+  updateDeathAnimation: (
+    deathElapsed: number,
+    duration: number,
+    fallDir: number,
+    elapsed: number
+  ) => void;
+  resetDeathPose: () => void;
   dispose: () => void;
 }
 
@@ -940,6 +947,25 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   multRig.visible = false;
   wrapper.add(multRig);
 
+  // 5) Crash Impact Shockwave Ring
+  const deathRingMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff453a,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const deathRing = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.45, 0.72, 28)),
+    deathRingMat
+  );
+  deathRing.rotation.x = -Math.PI / 2;
+  deathRing.position.set(0, 0.08, 0);
+  deathRing.visible = false;
+  wrapper.add(deathRing);
+
   let activeForm: HeroForm = 'ben';
   let runPhase = 0;
 
@@ -1105,6 +1131,128 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     hero.bodyPivot.scale.set(invXZ, squashY, invXZ);
   };
 
+  const resetDeathPose = () => {
+    deathRing.visible = false;
+    deathRing.scale.setScalar(1);
+    deathRingMat.opacity = 0;
+    const hero = forms[activeForm];
+    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
+    hero.bodyPivot.position.set(0, baseHeight, 0);
+    hero.bodyPivot.rotation.set(0, Math.PI, 0);
+    hero.bodyPivot.scale.set(1, 1, 1);
+    hero.headGroup.rotation.set(0, 0, 0);
+    hero.leftArm.rotation.set(0, 0, 0);
+    hero.rightArm.rotation.set(0, 0, 0);
+    hero.leftLeg.rotation.set(0, 0, 0);
+    hero.rightLeg.rotation.set(0, 0, 0);
+    if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0, 0, 0);
+    if (hero.extraRightArm) hero.extraRightArm.rotation.set(0, 0, 0);
+    if (hero.tailGroup) hero.tailGroup.rotation.set(0, 0, 0);
+    if (hero.flameParts) {
+      hero.flameParts.forEach((p) => p.scale.setScalar(1));
+    }
+    hero.contactShadow.visible = true;
+    hero.contactShadow.scale.set(1, 1, 1);
+  };
+
+  const updateDeathAnimation = (
+    deathElapsed: number,
+    duration: number,
+    fallDir: number,
+    elapsed: number
+  ) => {
+    const hero = forms[activeForm];
+    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
+    const p = Math.min(1, Math.max(0, deathElapsed / Math.max(0.1, duration)));
+
+    hero.contactShadow.visible = true;
+
+    // Expanding ground shockwave ring on impact
+    if (p < 0.65) {
+      const rp = p / 0.65;
+      const ringEase = 1 - Math.pow(1 - rp, 2.4);
+      deathRing.visible = true;
+      deathRing.scale.setScalar(0.5 + ringEase * 3.4);
+      deathRingMat.opacity = (1 - rp) * 0.85;
+    } else {
+      deathRing.visible = false;
+    }
+
+    if (p < 0.48) {
+      // Stage 1: Impact recoil launch & backward tumble onto track
+      const t = p / 0.48;
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      const arcY = Math.sin(t * Math.PI) * 0.92;
+      hero.bodyPivot.position.y = THREE.MathUtils.lerp(baseHeight, 0.24, t * t) + arcY;
+      hero.bodyPivot.rotation.set(
+        THREE.MathUtils.lerp(-0.15, Math.PI * 0.48, easeOut),
+        Math.PI + fallDir * 0.34 * easeOut,
+        fallDir * 0.26 * Math.sin(t * Math.PI * 0.7)
+      );
+      hero.leftArm.rotation.set(-1.35 * (1 - t) - 0.32 * t, 0, -0.22 - 1.08 * easeOut);
+      hero.rightArm.rotation.set(-1.1 * (1 - t) - 0.24 * t, 0, 0.22 + 1.08 * easeOut);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 * t, 0, -0.35 - 0.72 * easeOut);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 * t, 0, 0.35 + 0.72 * easeOut);
+      hero.leftLeg.rotation.set(-0.62 * Math.sin(t * Math.PI) + 0.16 * t, 0, -0.22 * easeOut);
+      hero.rightLeg.rotation.set(0.54 * Math.sin(t * Math.PI) + 0.1 * t, 0, 0.22 * easeOut);
+      hero.headGroup.rotation.set(-0.42 * easeOut, fallDir * 0.24 * easeOut, 0);
+      if (hero.tailGroup) {
+        hero.tailGroup.rotation.set(0.45 * easeOut, fallDir * 0.45 * Math.sin(t * Math.PI), 0);
+      }
+      hero.bodyPivot.scale.set(1, 1, 1);
+      hero.contactShadow.scale.setScalar(0.85 + 0.45 * t);
+    } else if (p < 0.75) {
+      // Stage 2: Hard ground slam + elastic rebound + squash
+      const bt = (p - 0.48) / 0.27;
+      const bounce = Math.sin(bt * Math.PI) * 0.2 * (1 - bt);
+      const limbBounce = Math.sin(bt * Math.PI) * 0.24;
+      hero.bodyPivot.position.y = 0.24 + bounce;
+      hero.bodyPivot.rotation.set(
+        Math.PI * 0.48 - Math.sin(bt * Math.PI) * 0.14,
+        Math.PI + fallDir * 0.34,
+        fallDir * 0.14 * (1 - bt)
+      );
+      hero.leftArm.rotation.set(-0.32 + limbBounce, 0, -1.3 + limbBounce * 0.5);
+      hero.rightArm.rotation.set(-0.24 + limbBounce, 0, 1.3 - limbBounce * 0.5);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 + limbBounce * 0.6, 0, -1.07);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 + limbBounce * 0.6, 0, 1.07);
+      hero.leftLeg.rotation.set(0.16 - limbBounce * 0.6, 0, -0.22);
+      hero.rightLeg.rotation.set(0.1 - limbBounce * 0.6, 0, 0.22);
+      hero.headGroup.rotation.set(-0.42 + limbBounce * 0.5, fallDir * 0.24, 0);
+      if (hero.tailGroup) {
+        hero.tailGroup.rotation.set(0.12, fallDir * 0.25, 0);
+      }
+      const squash = bt < 0.35 ? Math.sin((bt / 0.35) * Math.PI) * 0.12 : 0;
+      hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.8, 1 + squash * 0.6);
+      hero.contactShadow.scale.setScalar(1.3);
+    } else {
+      // Stage 3: Knocked-out settle with subtle exhausted motion
+      const twitch = Math.sin(elapsed * 2.2) * 0.025;
+      hero.bodyPivot.position.y = 0.24;
+      hero.bodyPivot.rotation.set(Math.PI * 0.48, Math.PI + fallDir * 0.34, 0);
+      hero.leftArm.rotation.set(-0.32 + twitch, 0, -1.3);
+      hero.rightArm.rotation.set(-0.24 - twitch, 0, 1.3);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45, 0, -1.07);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45, 0, 1.07);
+      hero.leftLeg.rotation.set(0.16, 0, -0.22);
+      hero.rightLeg.rotation.set(0.1, 0, 0.22);
+      hero.headGroup.rotation.set(-0.42, fallDir * 0.24 + twitch * 0.8, 0);
+      if (hero.tailGroup) {
+        hero.tailGroup.rotation.set(0.08, fallDir * 0.22, 0);
+      }
+      hero.bodyPivot.scale.set(1, 1, 1);
+      hero.contactShadow.scale.setScalar(1.32);
+    }
+
+    // Sputtering embers for Heatblast during crash/KO
+    if (hero.flameParts) {
+      const emberScale = Math.max(0.32, 0.95 - p * 0.63);
+      hero.flameParts.forEach((fp, idx) => {
+        fp.scale.setScalar(emberScale + Math.sin(elapsed * 14 + idx * 1.4) * 0.06);
+      });
+    }
+  };
+
   const dispose = () => {
     geos.forEach((g) => g.dispose());
     localMats.forEach((m) => m.dispose());
@@ -1119,6 +1267,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     setForm,
     setPowerVisuals,
     updateAnimation,
+    updateDeathAnimation,
+    resetDeathPose,
     dispose,
   };
 }

@@ -837,6 +837,20 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* CRASH IMPACT VIGNETTE DURING DEATH ANIMATION */}
+      <AnimatePresence>
+        {hud.phase === 'dying' && (
+          <motion.div
+            key="death-impact-vignette"
+            initial={{ opacity: 0.85 }}
+            animate={{ opacity: 0.25 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+            className="absolute inset-0 z-20 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_38%,rgba(239,68,68,0.72)_100%)]"
+          />
+        )}
+      </AnimatePresence>
+
       {/* LOADOUT DRAWER, SETTINGS, SHOP & DAILY MISSIONS MODALS */}
       <LoadoutDrawer
         open={hud.phase === 'title' && loadoutOpen}
