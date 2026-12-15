@@ -193,6 +193,7 @@ class SoundManager {
   }
 
   public setSfxVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
     this.sfxVolume = Math.max(0, Math.min(1, volume));
     this.refreshPoolVolumes();
   }
@@ -202,6 +203,7 @@ class SoundManager {
   }
 
   public setMusicVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
     this.musicVolume = Math.max(0, Math.min(1, volume));
     this.restartMusicLoop();
   }
@@ -227,11 +229,17 @@ class SoundManager {
           primer.pause();
           primer.src = '';
         }).catch(() => {
-          this.unlocked = false;
+          if (!this.musicCtx || this.musicCtx.state !== 'running') {
+            this.unlocked = false;
+            this.restartMusicLoop();
+          }
         });
       }
     } catch {
-      this.unlocked = false;
+      if (!this.musicCtx || this.musicCtx.state !== 'running') {
+        this.unlocked = false;
+        this.restartMusicLoop();
+      }
     }
   }
 
@@ -271,7 +279,7 @@ class SoundManager {
     this.poolIdx.set(key, (idx + 1) % pool.length);
 
     try {
-      audio.playbackRate = playbackRate;
+      audio.playbackRate = Number.isFinite(playbackRate) ? playbackRate : 1.0;
       audio.currentTime = 0;
       const p = audio.play();
       if (p && typeof p.catch === 'function') {

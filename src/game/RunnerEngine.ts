@@ -298,6 +298,8 @@ export class RunnerEngine {
   private phase: GamePhase = 'title';
   private uiBlocked = false;
   private rafId = 0;
+  private timerId = 0;
+  private pendingSync: WebGLSync | null = null;
   private clock = new THREE.Clock();
   private disposed = false;
 
@@ -1294,7 +1296,7 @@ export class RunnerEngine {
     soundManager.unlock();
     this.surgeCharge = 0;
     this.surgeTimer = TUNING.SURGE_DURATION;
-    this.invulnTimer = Math.max(this.invulnTimer, TUNING.SURGE_DURATION);
+    this.invulnTimer = Math.max(this.invulnTimer, 0.35);
     this.squashY = 1.28;
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
     soundManager.play('transform');
@@ -1803,10 +1805,9 @@ export class RunnerEngine {
     }
     if (this.invulnTimer > 0) {
       this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-      this.hero.wrapper.visible = Math.floor(elapsed * 22) % 2 === 0;
-    } else {
-      this.hero.wrapper.visible = true;
     }
+    this.hero.wrapper.visible =
+      this.invulnTimer > 0 && !isSurging ? Math.floor(elapsed * 22) % 2 === 0 : true;
 
     // Process queued lane changes (supports rapid double-taps / swipes)
     if (this.laneBufferTimer > 0) {
@@ -2077,20 +2078,28 @@ export class RunnerEngine {
           supportY = Math.max(supportY, rampH);
           onRampNow = true;
           rampLane = o.lane;
-        } else if (
-          this.sideBounceCooldown <= 0 &&
-          this.lane !== this.prevLane &&
-          rampH > 1.35 &&
-          Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
-        ) {
-          // Side-glance bounce if switching sideways into the tall flank of a ramp
-          const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
-          this.lane = this.prevLane;
-          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
-          this.sideBounceCooldown = 0.28;
-          this.shakeIntensity = 0.22;
-          soundManager.play('smash');
-          this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
+        } else {
+          const pushDir = this.playerX < o.x ? -1 : 1;
+          const bounceLane = o.lane + pushDir;
+          if (
+            this.sideBounceCooldown <= 0 &&
+            bounceLane >= 0 &&
+            bounceLane <= 2 &&
+            (this.lane !== this.prevLane || Math.abs(this.playerX - LANE_X[this.lane]) > 0.35) &&
+            rampH > 1.35 &&
+            Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
+          ) {
+            // Side-glance bounce if switching sideways into the tall flank of a ramp
+            this.lane = bounceLane;
+            this.prevLane = bounceLane;
+            this.laneQueue = [];
+            this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
+            this.hero.wrapper.position.x = this.playerX;
+            this.sideBounceCooldown = 0.28;
+            this.shakeIntensity = 0.22;
+            soundManager.play('smash');
+            this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
+          }
         }
       }
     }
@@ -2316,15 +2325,19 @@ export class RunnerEngine {
         }
 
         // Side-glance bounce if switching sideways into the flank of an active train
+        const pushDir = this.playerX < o.x ? -1 : 1;
+        const bounceLane = o.lane + pushDir;
         if (
           isTrain &&
           this.sideBounceCooldown <= 0 &&
-          this.lane !== this.prevLane &&
+          bounceLane >= 0 &&
+          bounceLane <= 2 &&
+          (this.lane !== this.prevLane || Math.abs(this.playerX - LANE_X[this.lane]) > 0.35) &&
           o.prevZ + o.halfZ > -playerHalfZ + 0.35 &&
           Math.abs(this.playerX - o.x) > o.halfW * 0.42
         ) {
-          const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
-          this.lane = this.prevLane;
+          this.lane = bounceLane;
+          this.prevLane = bounceLane;
           this.laneQueue = [];
           this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
           this.hero.wrapper.position.x = this.playerX;
@@ -2739,6 +2752,16 @@ export class RunnerEngine {
     const p = 1 - this.countdownTimer / Math.max(0.1, this.countdownDuration);
 
     this.hero.wrapper.rotation.y = THREE.MathUtils.damp(this.hero.wrapper.rotation.y, 0, 14, dt);
+    this.hero.setPowerVisuals(
+      {
+        jetpack: false,
+        magnet: this.magnetTimer > 0,
+        shield: this.shieldTimer > 0,
+        multiplier: this.multiplierTimer > 0,
+        overdrive: false,
+      },
+      elapsed
+    );
     const jogSpeed = 10 + p * 12;
     this.hero.updateAnimation(dt, elapsed, jogSpeed, true, false, false, 1, 0);
 
@@ -2891,19 +2914,29 @@ export class RunnerEngine {
 
   private afterDraw(cb: () => void): void {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (this.pendingSync) {
+      gl.deleteSync?.(this.pendingSync);
+      this.pendingSync = null;
+    }
+    const sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+    if (!sync) {
+      this.timerId = window.setTimeout(cb, 80);
+      return;
+    }
+    this.pendingSync = sync;
     gl.flush();
     const poll = () => {
       if (this.disposed) return;
-      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
       if (state === gl.UNSIGNALED) {
-        this.rafId = window.setTimeout(poll, 5);
+        this.timerId = window.setTimeout(poll, 5);
       } else {
-        if (sync) gl.deleteSync(sync);
-        this.rafId = window.setTimeout(cb, 80);
+        gl.deleteSync(sync);
+        if (this.pendingSync === sync) this.pendingSync = null;
+        this.timerId = window.setTimeout(cb, 80);
       }
     };
-    this.rafId = window.setTimeout(poll, 5);
+    this.timerId = window.setTimeout(poll, 5);
   }
 
   private tick = (): void => {
@@ -3014,7 +3047,12 @@ export class RunnerEngine {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
-    clearTimeout(this.rafId);
+    clearTimeout(this.timerId);
+    if (this.pendingSync) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      gl.deleteSync?.(this.pendingSync);
+      this.pendingSync = null;
+    }
     this.reducedMotionQuery?.removeEventListener('change', this.handleReducedMotionChange);
     this.unbindEvents();
     this.clearLobbyTrains();

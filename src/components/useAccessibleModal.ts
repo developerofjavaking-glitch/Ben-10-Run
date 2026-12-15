@@ -9,6 +9,8 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+const activeModalStack: symbol[] = [];
+
 export function useAccessibleModal(
   open: boolean,
   containerRef: RefObject<HTMLElement | null>,
@@ -20,10 +22,14 @@ export function useAccessibleModal(
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
 
+    const modalId = Symbol('accessible-modal');
+    activeModalStack.push(modalId);
+
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const focusFirstElement = () => {
+      if (activeModalStack[activeModalStack.length - 1] !== modalId) return;
       const root = containerRef.current;
       if (!root) return;
       root.scrollTop = 0;
@@ -38,6 +44,7 @@ export function useAccessibleModal(
     const timerId = window.setTimeout(focusFirstElement, 20);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (activeModalStack[activeModalStack.length - 1] !== modalId) return;
       const root = containerRef.current;
       if (!root) return;
 
@@ -74,9 +81,15 @@ export function useAccessibleModal(
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
+      const idx = activeModalStack.lastIndexOf(modalId);
+      if (idx !== -1) activeModalStack.splice(idx, 1);
       window.clearTimeout(timerId);
       window.removeEventListener('keydown', handleKeyDown, true);
-      if (previousFocus && typeof previousFocus.focus === 'function') {
+      if (
+        previousFocus &&
+        previousFocus.isConnected &&
+        typeof previousFocus.focus === 'function'
+      ) {
         previousFocus.focus({ preventScroll: true });
       }
     };

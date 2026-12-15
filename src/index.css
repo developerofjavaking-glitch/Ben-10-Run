@@ -26,9 +26,13 @@
     touch-action: none;
   }
 
-  button,
   canvas {
     touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 

@@ -886,44 +886,46 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100 touch-none select-none">
-      <OfflineIndicator />
+      <div className="fixed top-2.5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-max max-w-[92vw] pointer-events-none">
+        <OfflineIndicator inline />
+        {autoQualityToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-no-swipe
+            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0a131c]/96 border border-sky-400/55 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-2xl max-w-full"
+          >
+            <span>Switched to Low graphics for smoother play</span>
+            <button
+              type="button"
+              onClick={() => setAutoQualityToast(false)}
+              aria-label="Dismiss graphics notice"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
+        {storageNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-no-swipe
+            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#1f1708]/96 border border-amber-400/65 px-3.5 py-2 text-xs font-semibold text-amber-200 shadow-2xl max-w-full"
+          >
+            <span>{storageNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStorageNotice(null)}
+              aria-label="Dismiss storage notice"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
+      </div>
       <PWAUpdateToast />
-      {autoQualityToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-no-swipe
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#0a131c]/96 border border-sky-400/55 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-2xl"
-        >
-          <span>Switched to Low graphics for smoother play</span>
-          <button
-            type="button"
-            onClick={() => setAutoQualityToast(false)}
-            aria-label="Dismiss graphics notice"
-            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-          >
-            OK
-          </button>
-        </div>
-      )}
-      {storageNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-no-swipe
-          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#1f1708]/96 border border-amber-400/65 px-3.5 py-2 text-xs font-semibold text-amber-200 shadow-2xl max-w-[92vw]"
-        >
-          <span>{storageNotice}</span>
-          <button
-            type="button"
-            onClick={() => setStorageNotice(null)}
-            aria-label="Dismiss storage notice"
-            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
-          >
-            OK
-          </button>
-        </div>
-      )}
       {debugEnabled && <DebugOverlay getStats={getDebugStats} />}
       {/* Isolated WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
@@ -953,22 +955,22 @@ export default function App() {
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                className="max-w-md pointer-events-auto min-w-0"
+                className="flex-1 max-w-md pointer-events-auto min-w-0"
               >
-                <div className="flex items-center gap-2 sm:gap-3 animate-title-float">
+                <div className="flex items-center gap-1.5 sm:gap-3 animate-title-float min-w-0">
                   <AnimatedIcon
                     name="omnitrix"
                     alt="Omnitrix Core"
                     lazy={false}
-                    className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
+                    className="w-9 h-9 sm:w-14 sm:h-14 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
                   />
-                  <div className="max-w-[155px] sm:max-w-[260px]">
+                  <div className="min-w-0 flex-1 max-w-[138px] sm:max-w-[260px]">
                     <Ben10TitleLockup />
                   </div>
                 </div>
 
                 {/* Unboxed Station Telemetry Strip */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono-num">
+                <div className="mt-1 sm:mt-1.5 flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono-num">
                   <div className="inline-flex items-center gap-2 py-1 pr-1">
                     <span className="font-display font-bold text-[#84ff4d]">
                       Lv.{levelInfo.level}
@@ -1068,7 +1070,7 @@ export default function App() {
               transition={{ duration: 0.36, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-2 max-w-2xl w-full mx-auto pb-[env(safe-area-inset-bottom,2px)]"
             >
-              <div className="text-center text-[11px] font-medium tracking-wide text-slate-300/75">
+              <div className="hidden [@media(min-height:500px)]:block text-center text-[11px] font-medium tracking-wide text-slate-300/75">
                 Drag hero to inspect · Tap to pose
               </div>
 
@@ -1294,16 +1296,16 @@ export default function App() {
           <div className="flex flex-col gap-1.5">
             <div className="flex items-start justify-between gap-2 sm:gap-3">
               {/* Top-Left Score, Hero Icon, Distance, Speed & Zone */}
-              <div className="flex items-center gap-2.5 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 min-w-0 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 min-w-0">
                 <AnimatedIcon
                   name={formMeta.icon}
                   alt={formMeta.name}
                   lazy
-                  className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 object-contain"
+                  className="w-8 h-8 sm:w-11 sm:h-11 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-num text-xl sm:text-2xl md:text-3xl font-bold leading-none text-white">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <span className="font-mono-num text-lg sm:text-2xl md:text-3xl font-bold leading-none text-white truncate">
                       {hud.score.toLocaleString()}
                     </span>
                     {hud.scoreMultiplier > 1 && (
@@ -1644,10 +1646,22 @@ export default function App() {
                     </span>
                     <span className="font-semibold text-white">
                       {tutorialStep === 0
-                        ? 'Swipe Left or Right (or tap arrows) to change lanes'
+                        ? settings.controlMode === 'arrows'
+                          ? 'Tap Left or Right arrows to change lanes'
+                          : settings.controlMode === 'swipe'
+                            ? 'Swipe Left or Right to change lanes'
+                            : 'Swipe Left or Right (or tap arrows) to change lanes'
                         : tutorialStep === 1
-                          ? 'Swipe Up (or tap Jump · tap again mid-air to Double-Hop)'
-                          : 'Swipe Down (or tap Slide) under laser gates'}
+                          ? settings.controlMode === 'arrows'
+                            ? 'Tap Jump (tap again mid-air to Double-Hop)'
+                            : settings.controlMode === 'swipe'
+                              ? 'Swipe Up to Jump (swipe again mid-air to Double-Hop)'
+                              : 'Swipe Up (or tap Jump · tap again mid-air to Double-Hop)'
+                          : settings.controlMode === 'arrows'
+                            ? 'Tap Slide to duck under laser gates'
+                            : settings.controlMode === 'swipe'
+                              ? 'Swipe Down to slide under laser gates'
+                              : 'Swipe Down (or tap Slide) under laser gates'}
                     </span>
                   </div>
                   <button
@@ -1683,13 +1697,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.left
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowLeft className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <ArrowLeft className="w-6 h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 [@media(min-height:520px)]:sm:w-8 [@media(min-height:520px)]:sm:h-8" />
                       <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                         Left
                       </span>
@@ -1710,13 +1724,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.right
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <ArrowRight className="w-6 h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 [@media(min-height:520px)]:sm:w-8 [@media(min-height:520px)]:sm:h-8" />
                       <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                         Right
                       </span>
@@ -1740,13 +1754,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.down
                           ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowDown className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <ArrowDown className="w-6 h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 [@media(min-height:520px)]:sm:w-8 [@media(min-height:520px)]:sm:h-8" />
                       <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                         Slide
                       </span>
@@ -1767,13 +1781,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.up
                           ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a] shadow-[0_0_22px_rgba(57,230,0,0.6)]'
                           : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
                       }`}
                     >
-                      <ArrowUp className="w-7 h-7 sm:w-8 sm:h-8" />
+                      <ArrowUp className="w-6 h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 [@media(min-height:520px)]:sm:w-8 [@media(min-height:520px)]:sm:h-8" />
                       <span
                         className={`text-[9px] font-bold uppercase tracking-wider ${
                           pressedArrows.up ? 'text-[#07110a]' : 'text-[#84ff4d]/90'
@@ -1792,7 +1806,7 @@ export default function App() {
                 >
                   <div
                     data-no-swipe
-                    className="pointer-events-auto grid grid-cols-3 gap-2"
+                    className="pointer-events-auto grid grid-cols-3 gap-1.5 [@media(min-height:520px)]:gap-2"
                   >
                     <div />
                     <button
@@ -1810,13 +1824,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.up
                           ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a]'
                           : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
                       }`}
                     >
-                      <ArrowUp className="w-6 h-6" />
+                      <ArrowUp className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6" />
                       <span className="text-[8px] font-bold uppercase">Jump</span>
                     </button>
                     <div />
@@ -1836,13 +1850,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.left
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowLeft className="w-6 h-6" />
+                      <ArrowLeft className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6" />
                       <span className="text-[8px] font-bold uppercase text-slate-400">Left</span>
                     </button>
 
@@ -1861,13 +1875,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.down
                           ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowDown className="w-6 h-6" />
+                      <ArrowDown className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6" />
                       <span className="text-[8px] font-bold uppercase text-slate-400">Slide</span>
                     </button>
 
@@ -1886,13 +1900,13 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.right
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
                       }`}
                     >
-                      <ArrowRight className="w-6 h-6" />
+                      <ArrowRight className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6" />
                       <span className="text-[8px] font-bold uppercase text-slate-400">Right</span>
                     </button>
                   </div>
@@ -2019,7 +2033,7 @@ export default function App() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-sm rounded-2xl bg-[#09121b] border border-[#39e600]/45 p-6 shadow-2xl text-center"
+              className="w-full max-w-sm max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-[#39e600]/45 p-5 sm:p-6 shadow-2xl text-center"
             >
               {/* 5-second Countdown Ring */}
               <div className="mx-auto relative w-24 h-24 flex items-center justify-center">

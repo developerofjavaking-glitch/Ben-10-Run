@@ -1111,6 +1111,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     idlePoseTimer = 0
   ) => {
     const hero = forms[activeForm];
+    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed;
     runPhase += dt * strideFreq;
 
@@ -1122,7 +1123,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const posing = idlePoseTimer > 0;
       const poseWave = posing ? Math.sin(Math.min(1, idlePoseTimer / 0.85) * Math.PI) : 0;
       const bob = Math.sin(elapsed * 2.4) * 0.04 + poseWave * 0.1;
-      hero.bodyPivot.position.y = 0.88 + bob;
+      hero.bodyPivot.position.y = baseHeight + bob;
       hero.bodyPivot.rotation.set(poseWave * -0.08, Math.PI + Math.sin(elapsed * 0.8) * 0.14, 0);
       hero.leftArm.rotation.set(-0.45 - poseWave * 1.15, 0, -0.2 - poseWave * 0.35);
       hero.rightArm.rotation.set(0.15 - poseWave * 0.75, 0, 0.15 + poseWave * 0.35);
@@ -1178,7 +1179,6 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       return;
     }
 
-    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     if (!isGrounded) {
       // Dynamic mid-air tuck
       hero.bodyPivot.position.y = baseHeight;
@@ -1225,24 +1225,26 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     deathRing.visible = false;
     deathRing.scale.setScalar(1);
     deathRingMat.opacity = 0;
-    const hero = forms[activeForm];
-    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
-    hero.bodyPivot.position.set(0, baseHeight, 0);
-    hero.bodyPivot.rotation.set(0, Math.PI, 0);
-    hero.bodyPivot.scale.set(1, 1, 1);
-    hero.headGroup.rotation.set(0, 0, 0);
-    hero.leftArm.rotation.set(0, 0, 0);
-    hero.rightArm.rotation.set(0, 0, 0);
-    hero.leftLeg.rotation.set(0, 0, 0);
-    hero.rightLeg.rotation.set(0, 0, 0);
-    if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0, 0, 0);
-    if (hero.extraRightArm) hero.extraRightArm.rotation.set(0, 0, 0);
-    if (hero.tailGroup) hero.tailGroup.rotation.set(0, 0, 0);
-    if (hero.flameParts) {
-      hero.flameParts.forEach((p) => p.scale.setScalar(1));
-    }
-    hero.contactShadow.visible = true;
-    hero.contactShadow.scale.set(1, 1, 1);
+    (Object.keys(forms) as HeroForm[]).forEach((formKey) => {
+      const hero = forms[formKey];
+      const baseHeight = formKey === 'ben' ? 0.88 : formKey === 'fourarms' ? 0.98 : 0.94;
+      hero.bodyPivot.position.set(0, baseHeight, 0);
+      hero.bodyPivot.rotation.set(0, Math.PI, 0);
+      hero.bodyPivot.scale.set(1, 1, 1);
+      hero.headGroup.rotation.set(0, 0, 0);
+      hero.leftArm.rotation.set(0, 0, 0);
+      hero.rightArm.rotation.set(0, 0, 0);
+      hero.leftLeg.rotation.set(0, 0, 0);
+      hero.rightLeg.rotation.set(0, 0, 0);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0, 0, 0);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0, 0, 0);
+      if (hero.tailGroup) hero.tailGroup.rotation.set(0, 0, 0);
+      if (hero.flameParts) {
+        hero.flameParts.forEach((p) => p.scale.setScalar(1));
+      }
+      hero.contactShadow.visible = true;
+      hero.contactShadow.scale.set(1, 1, 1);
+    });
   };
 
   const updateDeathAnimation = (

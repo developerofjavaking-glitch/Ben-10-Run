@@ -137,31 +137,31 @@ export function ShopModal({
             className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <AnimatedIcon
                   name="shop"
                   alt="Station Shop"
                   lazy
-                  className="w-10 h-10 shrink-0 object-contain"
+                  className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
                   <h2
                     id="shop-modal-title"
-                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                    className="font-display text-base sm:text-xl font-bold text-white truncate"
                   >
                     Bellwood Station Armory
                   </h2>
-                  <p className="text-xs text-slate-400 truncate">
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                     Unlock alien runners · Upgrade core gear · Arm boosters
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-3 py-1.5 min-h-[42px]">
-                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-5 h-5 object-contain" />
-                  <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-2.5 sm:px-3 py-1.5 min-h-[42px]">
+                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0" />
+                  <span className="font-mono-num text-xs sm:text-base font-bold text-[#84ff4d]">
                     {progression.coins.toLocaleString()}
                   </span>
                 </div>
@@ -170,7 +170,7 @@ export function ShopModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close shop"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -178,7 +178,7 @@ export function ShopModal({
             </div>
 
             {/* Category Tabs */}
-            <div className="grid grid-cols-3 gap-2 px-4 sm:px-6 py-3 bg-[#070e16]/80 border-b border-white/10">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#070e16]/80 border-b border-white/10 shrink-0">
               {(
                 [
                   { id: 'heroes', label: 'Heroes', icon: 'omnitrix' as AnimatedIconName },
@@ -192,7 +192,7 @@ export function ShopModal({
                     key={tab.id}
                     type="button"
                     onClick={() => onTabChange(tab.id)}
-                    className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1 sm:gap-2 min-h-[44px] px-1.5 sm:px-3 py-2 rounded-xl border text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       selected
                         ? 'bg-[#122b1b] border-[#39e600]/80 text-[#84ff4d]'
                         : 'bg-[#0b1622] hover:bg-[#132232] border-white/10 text-slate-300'
@@ -202,7 +202,7 @@ export function ShopModal({
                       name={tab.icon}
                       alt=""
                       lazy
-                      className="w-5 h-5 object-contain shrink-0"
+                      className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
                     />
                     <span>{tab.label}</span>
                   </button>
@@ -531,31 +531,31 @@ export function MissionsModal({
             data-no-swipe
             className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <AnimatedIcon
                   name="mission"
                   alt="Daily Missions"
                   lazy
-                  className="w-10 h-10 shrink-0 object-contain"
+                  className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
                   <h2
                     id="missions-modal-title"
-                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                    className="font-display text-base sm:text-xl font-bold text-white truncate"
                   >
                     Daily Missions
                   </h2>
-                  <p className="text-xs text-slate-400 truncate">
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                     {completedCount}/{progression.missions.length} completed today · Resets at midnight
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-3 py-1.5 min-h-[42px]">
-                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-5 h-5 object-contain" />
-                  <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-2.5 sm:px-3 py-1.5 min-h-[42px]">
+                  <AnimatedIcon name="orb" alt="Orb Coins" lazy className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0" />
+                  <span className="font-mono-num text-xs sm:text-base font-bold text-[#84ff4d]">
                     {progression.coins.toLocaleString()}
                   </span>
                 </div>
@@ -564,7 +564,7 @@ export function MissionsModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close daily missions"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -737,9 +737,10 @@ export function LoadoutDrawer({
                 </div>
                 <button
                   type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={onClose}
                   aria-label="Close loadout drawer"
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -963,31 +964,31 @@ export function SettingsModal({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
             data-no-swipe
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#070e16]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#111e2b] border border-white/12 flex items-center justify-center text-[#84ff4d]">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-[#111e2b] border border-white/12 flex items-center justify-center text-[#84ff4d]">
                   <Settings className="w-5 h-5" />
                 </div>
-                <div>
-                  <h2 id="settings-modal-title" className="font-display text-lg font-bold text-white">
+                <div className="min-w-0">
+                  <h2 id="settings-modal-title" className="font-display text-lg font-bold text-white truncate">
                     Station Settings
                   </h2>
-                  <p className="text-xs text-slate-400">Audio · Graphics · Reachability</p>
+                  <p className="text-xs text-slate-400 truncate">Audio · Graphics · Reachability</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close settings"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-5 space-y-5">
+            <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-5 space-y-5">
               {/* Music & SFX Sliders */}
               <div className="space-y-4">
                 <label className="block">
@@ -1122,9 +1123,16 @@ export function SettingsModal({
 
               {/* One-Hand Mode */}
               <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 mb-2">
-                  <Hand className="w-3.5 h-3.5 text-sky-400" />
-                  <span>One-Hand Button Layout</span>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-semibold text-slate-200 mb-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hand className="w-3.5 h-3.5 text-sky-400" />
+                    <span>One-Hand Button Layout</span>
+                  </span>
+                  {settings.controlMode === 'swipe' && (
+                    <span className="text-[11px] font-normal text-amber-300/90">
+                      Buttons hidden in Swipe Only
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {(
@@ -1238,19 +1246,19 @@ export function AchievementsModal({
             data-no-swipe
             className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
                   <Award className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="achievements-modal-title"
-                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                    className="font-display text-base sm:text-xl font-bold text-white truncate"
                   >
                     Station Badges
                   </h2>
-                  <p className="text-xs text-slate-400 truncate">
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                     {completedCount}/{items.length} unlocked · Permanent career rewards
                   </p>
                 </div>
@@ -1260,7 +1268,7 @@ export function AchievementsModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close achievements"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1372,19 +1380,19 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
             data-no-swipe
             className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#070e16]">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center text-amber-300">
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="bestruns-modal-title"
-                    className="font-display text-lg sm:text-xl font-bold text-white truncate"
+                    className="font-display text-base sm:text-xl font-bold text-white truncate"
                   >
                     Top 5 Station Runs
                   </h2>
-                  <p className="text-xs text-slate-400 truncate">
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                     Local Bellwood Express Hall of Fame
                   </p>
                 </div>
@@ -1394,7 +1402,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                 type="button"
                 onClick={onClose}
                 aria-label="Close best runs"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>

@@ -180,7 +180,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   return null;
 }
 
-export function OfflineIndicator() {
+export function OfflineIndicator({ inline = false }: { inline?: boolean }) {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
 
@@ -188,10 +188,14 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-none inline-flex items-center gap-2 rounded-xl bg-[#1f1708]/95 border border-amber-400/65 px-3 py-1.5 text-xs font-semibold text-amber-200 shadow-lg"
+      className={
+        inline
+          ? 'pointer-events-none inline-flex items-center gap-2 rounded-xl bg-[#1f1708]/95 border border-amber-400/65 px-3 py-1.5 text-xs font-semibold text-amber-200 shadow-lg max-w-full'
+          : 'fixed top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-none inline-flex items-center gap-2 rounded-xl bg-[#1f1708]/95 border border-amber-400/65 px-3 py-1.5 text-xs font-semibold text-amber-200 shadow-lg'
+      }
     >
       <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-      <span>Offline Mode — Playing from cache</span>
+      <span className="truncate">Offline Mode — Playing from cache</span>
     </div>
   );
 }

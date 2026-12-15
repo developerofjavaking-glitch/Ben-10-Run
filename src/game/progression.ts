@@ -275,7 +275,7 @@ export interface LevelInfo {
 }
 
 export function getLevelInfo(xp: number): LevelInfo {
-  const safeXp = Math.max(0, Math.floor(xp));
+  const safeXp = typeof xp === 'number' && Number.isFinite(xp) ? Math.max(0, Math.floor(xp)) : 0;
   let level = 1;
   let threshold = 0;
   while (true) {
@@ -550,26 +550,34 @@ export function defaultProgressionState(now: Date = new Date()): ProgressionStat
   };
 }
 
+function toSafeNonNegInt(val: unknown, fallback = 0): number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0
+    ? Math.floor(val)
+    : fallback;
+}
+
 export function migrateProgression(
   raw: Partial<ProgressionState> & Record<string, unknown>
 ): Partial<ProgressionState> {
-  const version = typeof raw.version === 'number' ? raw.version : 1;
+  const version =
+    typeof raw.version === 'number' && Number.isFinite(raw.version) ? raw.version : 1;
   const migrated: Partial<ProgressionState> = { ...raw };
+  migrated.coins = toSafeNonNegInt(raw.coins, 0);
+  migrated.totalRuns = toSafeNonNegInt(raw.totalRuns, 0);
   if (version < 2) {
     migrated.version = 2;
   }
   if (version < 3) {
-    migrated.totalRevives =
-      typeof raw.totalRevives === 'number' ? Math.max(0, Math.floor(raw.totalRevives)) : 0;
+    migrated.totalRevives = toSafeNonNegInt(raw.totalRevives, 0);
     migrated.version = 3;
   }
   if (version < 4) {
-    const runs = typeof raw.totalRuns === 'number' ? Math.max(0, Math.floor(raw.totalRuns)) : 0;
-    migrated.xp = typeof raw.xp === 'number' ? Math.max(0, Math.floor(raw.xp)) : runs * 40;
-    migrated.streakDay =
-      typeof raw.streakDay === 'number'
-        ? Math.max(0, Math.min(7, Math.floor(raw.streakDay)))
-        : 0;
+    const runs = toSafeNonNegInt(raw.totalRuns, 0);
+    migrated.xp =
+      typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0
+        ? Math.floor(raw.xp)
+        : runs * 40;
+    migrated.streakDay = Math.min(7, toSafeNonNegInt(raw.streakDay, 0));
     migrated.lastStreakClaimDate =
       typeof raw.lastStreakClaimDate === 'string' ? raw.lastStreakClaimDate : null;
     migrated.tutorialCompleted =
@@ -580,25 +588,22 @@ export function migrateProgression(
     migrated.version = 5;
   }
   if (version < 6) {
-    migrated.totalDistance =
-      typeof raw.totalDistance === 'number' ? Math.max(0, Math.floor(raw.totalDistance)) : 0;
-    migrated.totalOrbs =
-      typeof raw.totalOrbs === 'number' ? Math.max(0, Math.floor(raw.totalOrbs)) : 0;
-    migrated.totalSmashes =
-      typeof raw.totalSmashes === 'number' ? Math.max(0, Math.floor(raw.totalSmashes)) : 0;
-    migrated.totalNearMisses =
-      typeof raw.totalNearMisses === 'number' ? Math.max(0, Math.floor(raw.totalNearMisses)) : 0;
-    migrated.bestDistance =
-      typeof raw.bestDistance === 'number' ? Math.max(0, Math.floor(raw.bestDistance)) : 0;
-    migrated.bestScore =
-      typeof raw.bestScore === 'number' ? Math.max(0, Math.floor(raw.bestScore)) : 0;
-    migrated.bestCombo =
-      typeof raw.bestCombo === 'number' ? Math.max(0, Math.floor(raw.bestCombo)) : 0;
-    migrated.bossesDefeated =
-      typeof raw.bossesDefeated === 'number' ? Math.max(0, Math.floor(raw.bossesDefeated)) : 0;
+    migrated.xp = toSafeNonNegInt(migrated.xp, 0);
+    migrated.totalDistance = toSafeNonNegInt(raw.totalDistance, 0);
+    migrated.totalOrbs = toSafeNonNegInt(raw.totalOrbs, 0);
+    migrated.totalSmashes = toSafeNonNegInt(raw.totalSmashes, 0);
+    migrated.totalNearMisses = toSafeNonNegInt(raw.totalNearMisses, 0);
+    migrated.bestDistance = toSafeNonNegInt(raw.bestDistance, 0);
+    migrated.bestScore = toSafeNonNegInt(raw.bestScore, 0);
+    migrated.bestCombo = toSafeNonNegInt(raw.bestCombo, 0);
+    migrated.bossesDefeated = toSafeNonNegInt(raw.bossesDefeated, 0);
     migrated.achievementsClaimed = Array.isArray(raw.achievementsClaimed)
-      ? raw.achievementsClaimed.filter((id): id is AchievementId =>
-          VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+      ? Array.from(
+          new Set(
+            raw.achievementsClaimed.filter((id): id is AchievementId =>
+              VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+            )
+          )
         )
       : [];
     migrated.bestRuns = Array.isArray(raw.bestRuns) ? raw.bestRuns.slice(0, MAX_BEST_RUNS) : [];
@@ -615,14 +620,16 @@ function sanitizeBestRuns(raw: unknown): BestRunRecord[] {
         Boolean(r) &&
         typeof r === 'object' &&
         typeof (r as BestRunRecord).score === 'number' &&
-        typeof (r as BestRunRecord).distance === 'number'
+        Number.isFinite((r as BestRunRecord).score) &&
+        typeof (r as BestRunRecord).distance === 'number' &&
+        Number.isFinite((r as BestRunRecord).distance)
     )
     .map((r, idx) => ({
       id: typeof r.id === 'string' ? r.id : `run-${idx}`,
       score: Math.max(0, Math.floor(r.score)),
       distance: Math.max(0, Math.floor(r.distance)),
       hero: VALID_HERO_FORMS.has(r.hero) ? r.hero : 'ben',
-      coins: typeof r.coins === 'number' ? Math.max(0, Math.floor(r.coins)) : 0,
+      coins: toSafeNonNegInt(r.coins, 0),
       date: typeof r.date === 'string' ? r.date : '',
     }))
     .sort((a, b) => b.score - a.score)
@@ -640,33 +647,48 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
     }
     const rawParsed = JSON.parse(raw) as Partial<ProgressionState> & Record<string, unknown>;
     const needsMigration =
-      typeof rawParsed.version !== 'number' || rawParsed.version < PROGRESSION_VERSION;
+      typeof rawParsed.version !== 'number' ||
+      !Number.isFinite(rawParsed.version) ||
+      rawParsed.version < PROGRESSION_VERSION;
     const parsed = migrateProgression(rawParsed);
     const base = defaultProgressionState(now);
     const unlocked =
       Array.isArray(parsed.unlockedHeroes) && parsed.unlockedHeroes.length > 0
-        ? parsed.unlockedHeroes.filter((h): h is HeroForm => VALID_HERO_FORMS.has(h))
-        : base.unlockedHeroes;
+        ? Array.from(
+            new Set(parsed.unlockedHeroes.filter((h): h is HeroForm => VALID_HERO_FORMS.has(h)))
+          )
+        : [...base.unlockedHeroes];
     if (!unlocked.includes('ben')) unlocked.unshift('ben');
 
     const equipped: HeroForm =
       parsed.equippedHero && unlocked.includes(parsed.equippedHero) ? parsed.equippedHero : 'ben';
 
-    const xp = typeof parsed.xp === 'number' && parsed.xp >= 0 ? Math.floor(parsed.xp) : base.xp;
+    const xp = toSafeNonNegInt(parsed.xp, base.xp);
     const playerLevel = getLevelInfo(xp).level;
 
     const validMissions =
       parsed.missionDate === today &&
       Array.isArray(parsed.missions) &&
       parsed.missions.length === 4 &&
-      parsed.missions.every((m) => m && VALID_MISSION_IDS.has(m.id as MissionId));
+      parsed.missions.every(
+        (m) =>
+          m &&
+          VALID_MISSION_IDS.has(m.id as MissionId) &&
+          typeof m.target === 'number' &&
+          Number.isFinite(m.target) &&
+          m.target > 0 &&
+          typeof m.progress === 'number' &&
+          Number.isFinite(m.progress) &&
+          typeof m.reward === 'number' &&
+          Number.isFinite(m.reward)
+      );
+
+    const headstartCount = toSafeNonNegInt(parsed.boosters?.headstart, 0);
+    const startShieldCount = toSafeNonNegInt(parsed.boosters?.startShield, 0);
 
     const merged: ProgressionState = {
       version: PROGRESSION_VERSION,
-      coins:
-        typeof parsed.coins === 'number' && parsed.coins >= 0
-          ? Math.floor(parsed.coins)
-          : base.coins,
+      coins: toSafeNonNegInt(parsed.coins, base.coins),
       xp,
       unlockedHeroes: unlocked,
       equippedHero: equipped,
@@ -677,36 +699,44 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
         shield: clampUpgrade(parsed.upgrades?.shield),
       },
       boosters: {
-        headstart: Math.max(0, Math.floor(parsed.boosters?.headstart ?? 0)),
-        startShield: Math.max(0, Math.floor(parsed.boosters?.startShield ?? 0)),
+        headstart: headstartCount,
+        startShield: startShieldCount,
       },
       armedBoosters: {
-        headstart:
-          Boolean(parsed.armedBoosters?.headstart) && (parsed.boosters?.headstart ?? 0) > 0,
-        startShield:
-          Boolean(parsed.armedBoosters?.startShield) && (parsed.boosters?.startShield ?? 0) > 0,
+        headstart: Boolean(parsed.armedBoosters?.headstart) && headstartCount > 0,
+        startShield: Boolean(parsed.armedBoosters?.startShield) && startShieldCount > 0,
       },
       missionDate: today,
       missions: validMissions
-        ? (parsed.missions as DailyMission[])
+        ? (parsed.missions as DailyMission[]).map((m) => ({
+            ...m,
+            target: Math.max(1, Math.floor(m.target)),
+            progress: Math.max(0, Math.floor(m.progress)),
+            reward: Math.max(0, Math.floor(m.reward)),
+            claimed: Boolean(m.claimed),
+          }))
         : createDailyMissions(today, playerLevel),
-      totalRuns: Math.max(0, Math.floor(parsed.totalRuns ?? 0)),
-      totalRevives: Math.max(0, Math.floor(parsed.totalRevives ?? 0)),
-      totalDistance: Math.max(0, Math.floor(parsed.totalDistance ?? 0)),
-      totalOrbs: Math.max(0, Math.floor(parsed.totalOrbs ?? 0)),
-      totalSmashes: Math.max(0, Math.floor(parsed.totalSmashes ?? 0)),
-      totalNearMisses: Math.max(0, Math.floor(parsed.totalNearMisses ?? 0)),
-      bestDistance: Math.max(0, Math.floor(parsed.bestDistance ?? 0)),
-      bestScore: Math.max(0, Math.floor(parsed.bestScore ?? 0)),
-      bestCombo: Math.max(0, Math.floor(parsed.bestCombo ?? 0)),
-      bossesDefeated: Math.max(0, Math.floor(parsed.bossesDefeated ?? 0)),
+      totalRuns: toSafeNonNegInt(parsed.totalRuns, 0),
+      totalRevives: toSafeNonNegInt(parsed.totalRevives, 0),
+      totalDistance: toSafeNonNegInt(parsed.totalDistance, 0),
+      totalOrbs: toSafeNonNegInt(parsed.totalOrbs, 0),
+      totalSmashes: toSafeNonNegInt(parsed.totalSmashes, 0),
+      totalNearMisses: toSafeNonNegInt(parsed.totalNearMisses, 0),
+      bestDistance: toSafeNonNegInt(parsed.bestDistance, 0),
+      bestScore: toSafeNonNegInt(parsed.bestScore, 0),
+      bestCombo: toSafeNonNegInt(parsed.bestCombo, 0),
+      bossesDefeated: toSafeNonNegInt(parsed.bossesDefeated, 0),
       achievementsClaimed: Array.isArray(parsed.achievementsClaimed)
-        ? parsed.achievementsClaimed.filter((id): id is AchievementId =>
-            VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+        ? Array.from(
+            new Set(
+              parsed.achievementsClaimed.filter((id): id is AchievementId =>
+                VALID_ACHIEVEMENT_IDS.has(id as AchievementId)
+              )
+            )
           )
         : [],
       bestRuns: sanitizeBestRuns(parsed.bestRuns),
-      streakDay: Math.max(0, Math.min(7, Math.floor(parsed.streakDay ?? 0))),
+      streakDay: Math.min(DAILY_STREAK_REWARDS.length, toSafeNonNegInt(parsed.streakDay, 0)),
       lastStreakClaimDate:
         typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
@@ -719,7 +749,7 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
 }
 
 function clampUpgrade(val: unknown): number {
-  const n = typeof val === 'number' ? Math.floor(val) : 0;
+  const n = typeof val === 'number' && Number.isFinite(val) ? Math.floor(val) : 0;
   return Math.max(0, Math.min(MAX_UPGRADE_LEVEL, n));
 }
 
@@ -759,7 +789,7 @@ export function getDailyStreakStatus(
   const today = getTodayDateKey(now);
   const yesterday = getYesterdayDateKey(now);
   if (state.lastStreakClaimDate === today) {
-    const day = Math.max(1, state.streakDay);
+    const day = Math.max(1, Math.min(DAILY_STREAK_REWARDS.length, Math.floor(state.streakDay)));
     return {
       canClaim: false,
       nextDay: day,
@@ -768,12 +798,13 @@ export function getDailyStreakStatus(
     };
   }
   const consecutive = state.lastStreakClaimDate === yesterday && state.streakDay > 0;
-  const nextDay = consecutive ? (state.streakDay % 7) + 1 : 1;
+  const clampedStreak = Math.max(0, Math.min(DAILY_STREAK_REWARDS.length, Math.floor(state.streakDay)));
+  const nextDay = consecutive ? (clampedStreak % DAILY_STREAK_REWARDS.length) + 1 : 1;
   return {
     canClaim: true,
     nextDay,
     reward: DAILY_STREAK_REWARDS[nextDay - 1],
-    currentStreak: consecutive ? state.streakDay : 0,
+    currentStreak: consecutive ? clampedStreak : 0,
   };
 }
 
@@ -872,7 +903,7 @@ export function recordRevivePurchase(
   cost: number,
   now: Date = new Date()
 ): ProgressionState | null {
-  if (current.coins < cost) return null;
+  if (!Number.isFinite(cost) || cost < 0 || current.coins < cost) return null;
   const today = getTodayDateKey(now);
   const level = getLevelInfo(current.xp).level;
   const missionsBase =
