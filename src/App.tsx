@@ -984,6 +984,80 @@ export default function App() {
     );
   };
 
+  const renderHazardWarning = (slotId: string, visibilityClass = 'inline-flex') => {
+    const active = hud.trainWarningLane !== null || hud.bossActive;
+    const laneNames = ['Left', 'Center', 'Right'] as const;
+    const dangerSummary = hud.bossActive
+      ? hud.bossFiring
+        ? 'Sentry Laser Firing'
+        : 'Sentry Boss targeting lanes'
+      : hud.trainWarningLane !== null
+        ? `Express train incoming in ${laneNames[hud.trainWarningLane]} lane`
+        : '';
+
+    return (
+      <AnimatePresence>
+        {active && (
+          <motion.div
+            key={`${slotId}-${hud.bossActive ? 'boss-warn' : 'train-warn'}`}
+            initial={{ opacity: 0, y: -4, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.96 }}
+            transition={{ duration: 0.14 }}
+            role="status"
+            aria-live="assertive"
+            aria-label={dangerSummary}
+            className={`${visibilityClass} pointer-events-none items-center gap-1.5 sm:gap-2 w-auto max-w-full rounded-lg px-2 sm:px-2.5 py-1 shadow-lg border backdrop-blur-xs ${
+              settings.colorblindMode
+                ? 'bg-[#1a1106]/88 border-orange-400/85'
+                : 'bg-[#1a0b0e]/88 border-red-500/75'
+            }`}
+          >
+            <span
+              className={`font-display text-[10px] sm:text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
+              }`}
+            >
+              {hud.bossActive
+                ? hud.bossFiring
+                  ? 'LASER FIRE!'
+                  : 'BOSS LOCK'
+                : 'EXPRESS'}
+            </span>
+            <div className="flex items-center gap-1 text-[10px] font-display font-bold leading-none shrink-0">
+              {([0, 1, 2] as const).map((laneIdx) => {
+                const danger = hud.bossActive
+                  ? hud.bossWarningLanes[laneIdx]
+                  : hud.trainWarningLane === laneIdx;
+                const shortLabel = laneIdx === 0 ? 'L' : laneIdx === 1 ? 'C' : 'R';
+                return (
+                  <span
+                    key={laneIdx}
+                    className={`inline-flex items-center justify-center min-w-[24px] sm:min-w-[28px] px-1 py-0.5 rounded border ${
+                      settings.colorblindMode
+                        ? danger
+                          ? 'bg-orange-500/40 border-orange-400 text-orange-100'
+                          : 'bg-sky-500/20 border-sky-400/60 text-sky-100'
+                        : danger
+                          ? 'bg-red-500/40 border-red-400 text-red-50'
+                          : 'bg-emerald-500/18 border-emerald-400/45 text-emerald-200'
+                    }`}
+                  >
+                    {danger
+                      ? `▲${shortLabel}`
+                      : settings.colorblindMode
+                        ? `●${shortLabel}`
+                        : shortLabel}
+                  </span>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  };
+
   return (
     <MotionConfig reducedMotion="user">
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100 touch-none select-none">
@@ -1474,8 +1548,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Desktop/Tablet Top-Center Power-Up & Event Toast (0px Extra Vertical Height) */}
-              <div className="hidden md:flex flex-1 justify-center items-start min-w-0 px-2 pt-0.5">
+              {/* Desktop/Tablet Top-Center Hazard Alert & Power-Up/Event Toast (0px Extra Vertical Height) */}
+              <div className="hidden md:flex flex-1 flex-col items-center gap-1 min-w-0 px-2 pt-0.5">
+                {renderHazardWarning('desk')}
                 {renderHudNotifications('desk')}
               </div>
 
@@ -1597,6 +1672,9 @@ export default function App() {
               </div>
             </div>
 
+            {/* Mobile Compact Single-Line Express Train / Sentry Boss Warning (Pinned in upper sky well above track horizon) */}
+            {renderHazardWarning('mob', 'inline-flex md:hidden mx-auto')}
+
             {/* Compact Horizontal Active Power-Ups Row (Left) + Near-Miss Callout (Right) */}
             {(activePowerUps.length > 0 || hud.closeCall) && (
               <div className="flex items-start justify-between gap-2">
@@ -1668,66 +1746,6 @@ export default function App() {
                 </div>
               </div>
             )}
-
-            {/* Critical Express Train / Sentry Boss Warning (Placed BEFORE mobile toast so pickups never make hazard warnings jump) */}
-            <AnimatePresence>
-              {(hud.trainWarningLane !== null || hud.bossActive) && (
-                <motion.div
-                  key={hud.bossActive ? 'boss-warn' : `train-warn-${hud.trainWarningLane}`}
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.15 }}
-                  role="status"
-                  aria-live="assertive"
-                  className={`mx-auto w-full max-w-[290px] sm:max-w-xs rounded-xl px-2.5 py-1.5 shadow-xl border ${
-                    settings.colorblindMode
-                      ? 'bg-[#1a1106]/95 border-orange-400/85'
-                      : 'bg-[#1a0b0e]/95 border-red-500/75'
-                  }`}
-                >
-                  <div
-                    className={`text-center font-display text-[10px] sm:text-xs font-bold uppercase tracking-wider ${
-                      settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
-                    }`}
-                  >
-                    {hud.bossActive
-                      ? hud.bossFiring
-                        ? 'Sentry Laser Firing!'
-                        : 'Sentry Boss Lock — Pick Safe Lane'
-                      : 'Express Train Incoming!'}
-                  </div>
-                  <div className="mt-1 grid grid-cols-3 gap-1.5 text-center text-[10px] font-display font-bold">
-                    {([0, 1, 2] as const).map((laneIdx) => {
-                      const danger = hud.bossActive
-                        ? hud.bossWarningLanes[laneIdx]
-                        : hud.trainWarningLane === laneIdx;
-                      const label = laneIdx === 0 ? 'LEFT' : laneIdx === 1 ? 'CENTER' : 'RIGHT';
-                      return (
-                        <div
-                          key={laneIdx}
-                          className={`rounded-md py-0.5 border ${
-                            settings.colorblindMode
-                              ? danger
-                                ? 'bg-orange-500/35 border-orange-400 text-orange-100'
-                                : 'bg-sky-500/25 border-sky-400 text-sky-100'
-                              : danger
-                                ? 'bg-red-500/35 border-red-400 text-red-100'
-                                : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                          }`}
-                        >
-                          {danger
-                            ? `▲ ${label}`
-                            : settings.colorblindMode
-                              ? `● SAFE`
-                              : `✓ SAFE`}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
             {/* Mobile Top-Perimeter Power-Up & Event Toast (Stays cleanly in upper tunnel ceiling above track horizon) */}
             <div className="flex md:hidden justify-center">
