@@ -2077,22 +2077,26 @@ export default function App() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-md max-h-[92dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#09121b] border border-white/15 p-5 sm:p-7 shadow-2xl"
+              className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+              {/* Pinned Header (Never clips on small viewports) */}
+              <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <AnimatedIcon
                     name={hud.isNewBest ? 'trophy' : 'omnitrix'}
                     alt="Run Summary"
                     lazy
-                    className="w-11 h-11 shrink-0 object-contain"
+                    className="w-10 h-10 shrink-0 object-contain"
                   />
-                  <div>
-                    <h2 id="gameover-modal-title" className="font-display text-2xl font-bold text-white">
+                  <div className="min-w-0">
+                    <h2
+                      id="gameover-modal-title"
+                      className="font-display text-xl sm:text-2xl font-bold text-white leading-tight truncate"
+                    >
                       Run Ended
                     </h2>
                     <p
-                      className={`text-xs font-semibold ${
+                      className={`text-xs font-semibold truncate ${
                         hud.isNewBest
                           ? 'animate-gold-shimmer'
                           : 'text-slate-400'
@@ -2105,7 +2109,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/45 px-2.5 py-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#102418] border border-[#39e600]/45 px-2.5 py-1.5 shrink-0">
                   <AnimatedIcon
                     name="orb"
                     alt="Bank"
@@ -2118,147 +2122,159 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <AnimatedIcon
-                      name="omnitrix"
-                      alt="Score"
-                      lazy
-                      className="w-4 h-4 object-contain"
-                    />
-                    <span>Final Score</span>
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div className="rounded-xl bg-[#070e16] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <AnimatedIcon
+                        name="omnitrix"
+                        alt="Score"
+                        lazy
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span>Final Score</span>
+                    </div>
+                    <div className="mt-1 font-mono-num text-xl sm:text-2xl font-bold animate-text-shimmer">
+                      {hud.score.toLocaleString()}
+                    </div>
                   </div>
-                  <div className="mt-1 font-mono-num text-2xl font-bold animate-text-shimmer">
-                    {hud.score.toLocaleString()}
+
+                  <div className="rounded-xl bg-[#070e16] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <AnimatedIcon
+                        name="speed"
+                        alt="Distance"
+                        lazy
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span>Distance</span>
+                    </div>
+                    <div className="mt-1 font-mono-num text-xl sm:text-2xl font-bold text-white">
+                      {hud.distance.toLocaleString()}m
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#070e16] border border-[#39e600]/30 p-3">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <AnimatedIcon
+                        name="orb"
+                        alt="Coins Banked"
+                        lazy
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span>Coins Banked</span>
+                    </div>
+                    <div className="mt-1 font-mono-num text-lg sm:text-xl font-bold text-[#84ff4d]">
+                      +{(hud.coinsEarned + hud.distanceBonusCoins).toLocaleString()}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-mono-num text-slate-300">
+                      Distance bonus +{hud.distanceBonusCoins}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#070e16] border border-white/10 p-3">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <AnimatedIcon
+                        name="trophy"
+                        alt="Best Score"
+                        lazy
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span>Best Score</span>
+                    </div>
+                    <div className="mt-1 font-mono-num text-lg sm:text-xl font-bold text-amber-300">
+                      {hud.bestScore.toLocaleString()}
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <AnimatedIcon
-                      name="speed"
-                      alt="Distance"
-                      lazy
-                      className="w-4 h-4 object-contain"
-                    />
-                    <span>Distance</span>
-                  </div>
-                  <div className="mt-1 font-mono-num text-2xl font-bold text-white">
-                    {hud.distance.toLocaleString()}m
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-[#081018] border border-[#39e600]/30 p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <AnimatedIcon
-                      name="orb"
-                      alt="Coins Banked"
-                      lazy
-                      className="w-4 h-4 object-contain"
-                    />
-                    <span>Coins Banked</span>
-                  </div>
-                  <div className="mt-1 font-mono-num text-xl font-bold text-[#84ff4d]">
-                    +{(hud.coinsEarned + hud.distanceBonusCoins).toLocaleString()}
-                  </div>
-                  <div className="mt-1 text-[11px] font-mono-num text-slate-300">
-                    Distance bonus +{hud.distanceBonusCoins}
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-[#081018] border border-white/10 p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <AnimatedIcon
-                      name="trophy"
-                      alt="Best Score"
-                      lazy
-                      className="w-4 h-4 object-contain"
-                    />
-                    <span>Best Score</span>
-                  </div>
-                  <div className="mt-1 font-mono-num text-xl font-bold text-amber-300">
-                    {hud.bestScore.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              {hud.smashedCount > 0 && (
-                <div className="mt-3 flex items-center justify-between rounded-xl bg-[#081018] border border-white/10 px-3.5 py-2.5">
-                  <span className="inline-flex items-center gap-2 text-xs text-slate-300">
-                    <AnimatedIcon
-                      name="smash"
-                      alt="Smashes"
-                      lazy
-                      className="w-4 h-4 object-contain"
-                    />
-                    <span>Obstacles Smashed</span>
-                  </span>
-                  <span className="font-mono-num text-sm font-bold text-teal-300">
-                    {hud.smashedCount}
-                  </span>
-                </div>
-              )}
-
-              {claimableMissionsCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleReturnTitle();
-                    openMissions();
-                  }}
-                  className="mt-3 w-full flex items-center justify-between rounded-xl bg-[#132c1d] hover:bg-[#193a27] border border-[#39e600]/65 px-3.5 py-2.5 cursor-pointer transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2 text-xs font-display font-bold text-[#84ff4d]">
-                    <Sparkles className="w-4 h-4" />
-                    <span>
-                      {claimableMissionsCount} Daily Mission{claimableMissionsCount > 1 ? 's' : ''} Ready to Claim!
+                {hud.smashedCount > 0 && (
+                  <div className="flex items-center justify-between rounded-xl bg-[#070e16] border border-white/10 px-3.5 py-2.5">
+                    <span className="inline-flex items-center gap-2 text-xs text-slate-300">
+                      <AnimatedIcon
+                        name="smash"
+                        alt="Smashes"
+                        lazy
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span>Obstacles Smashed</span>
                     </span>
-                  </span>
-                  <span className="text-xs font-bold text-white">Claim →</span>
-                </button>
-              )}
+                    <span className="font-mono-num text-sm font-bold text-teal-300">
+                      {hud.smashedCount}
+                    </span>
+                  </div>
+                )}
 
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleStart}
-                  className="flex-1 min-w-[140px] min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-base transition-transform cursor-pointer animate-cta-glow whitespace-nowrap"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Play Again</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleShareScore()}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-1.5 py-3 px-3.5 rounded-xl bg-[#112638] hover:bg-[#19354d] active:scale-[0.98] border border-sky-400/35 text-sky-200 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
-                >
-                  {shareCopied ? <Check className="w-4 h-4 text-[#84ff4d]" /> : <Share2 className="w-4 h-4" />}
-                  <span>{shareCopied ? 'Copied!' : 'Share Score'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleReturnTitle();
-                    openShop('heroes');
-                  }}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-1.5 py-3 px-3.5 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
-                >
-                  <AnimatedIcon
-                    name="shop"
-                    alt=""
-                    lazy
-                    className="w-4 h-4 object-contain"
-                  />
-                  <span>Shop</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReturnTitle}
-                  className="min-h-[48px] py-3 px-3.5 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-200 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
-                >
-                  Station
-                </button>
+                {claimableMissionsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleReturnTitle();
+                      openMissions();
+                    }}
+                    className="w-full flex items-center justify-between gap-3 rounded-xl bg-[#132c1d] hover:bg-[#193a27] border border-[#39e600]/65 px-3.5 py-2.5 cursor-pointer transition-colors text-left"
+                  >
+                    <span className="inline-flex items-center gap-2 text-xs font-display font-bold text-[#84ff4d] min-w-0">
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        {claimableMissionsCount} Daily Mission{claimableMissionsCount > 1 ? 's' : ''} Ready!
+                      </span>
+                    </span>
+                    <span className="text-xs font-bold text-white shrink-0 whitespace-nowrap">
+                      Claim →
+                    </span>
+                  </button>
+                )}
+
+                <div className="pt-1 space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleStart}
+                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-base transition-transform cursor-pointer animate-cta-glow whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Play Again</span>
+                  </button>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleShareScore()}
+                      className="min-h-[46px] inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-[#112638] hover:bg-[#19354d] active:scale-[0.98] border border-sky-400/35 text-sky-200 font-medium text-xs sm:text-sm transition-transform cursor-pointer whitespace-nowrap"
+                    >
+                      {shareCopied ? (
+                        <Check className="w-4 h-4 text-[#84ff4d] shrink-0" />
+                      ) : (
+                        <Share2 className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{shareCopied ? 'Copied!' : 'Share'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleReturnTitle();
+                        openShop('heroes');
+                      }}
+                      className="min-h-[46px] inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-xs sm:text-sm transition-transform cursor-pointer whitespace-nowrap"
+                    >
+                      <AnimatedIcon
+                        name="shop"
+                        alt=""
+                        lazy
+                        className="w-4 h-4 object-contain shrink-0"
+                      />
+                      <span>Shop</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleReturnTitle}
+                      className="min-h-[46px] inline-flex items-center justify-center py-2.5 px-2 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-200 font-medium text-xs sm:text-sm transition-transform cursor-pointer whitespace-nowrap"
+                    >
+                      Station
+                    </button>
+                  </div>
+                </div>
               </div>
             </motion.div>
           </motion.div>

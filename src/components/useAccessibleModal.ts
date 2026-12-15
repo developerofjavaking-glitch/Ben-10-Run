@@ -23,11 +23,12 @@ export function useAccessibleModal(
     const focusFirstElement = () => {
       const root = containerRef.current;
       if (!root) return;
+      root.scrollTop = 0;
       const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
       if (focusables.length > 0) {
-        focusables[0].focus();
+        focusables[0].focus({ preventScroll: true });
       } else {
-        root.focus();
+        root.focus({ preventScroll: true });
       }
     };
 
