@@ -57,11 +57,17 @@ class SoundManager {
   private musicContext: MusicContext = 'none';
   private musicTimer: number | null = null;
   private musicStep = 0;
+  private currentMusicIntervalMs = 235;
+  private musicSpeedRatio = 0;
+  private musicBossActive = false;
+  private musicOverdrive = false;
+  private hapticsEnabled = true;
 
   constructor() {
     const settings = loadSettings();
     this.sfxVolume = settings.sfxVolume;
     this.musicVolume = settings.musicVolume;
+    this.hapticsEnabled = settings.hapticsEnabled;
     const saved = safeGetItem('ben10run_muted');
     if (saved === 'true') this.muted = true;
   }
@@ -177,8 +183,10 @@ class SoundManager {
     if (!ctx || !gain || ctx.state !== 'running') return;
 
     const isRun = this.musicContext === 'run';
+    const step = this.musicStep;
     const pattern = isRun ? RUN_PATTERN : LOBBY_PATTERN;
-    const freq = pattern[this.musicStep % pattern.length];
+    const baseFreq = pattern[step % pattern.length];
+    const freq = isRun && this.musicBossActive && step % 4 === 2 ? baseFreq * 0.94387 : baseFreq;
     this.musicStep += 1;
 
     const now = ctx.currentTime;
@@ -186,13 +194,16 @@ class SoundManager {
     const filter = ctx.createBiquadFilter();
     const noteGain = ctx.createGain();
 
-    osc.type = isRun ? 'sawtooth' : 'triangle';
+    osc.type = isRun ? (this.musicBossActive ? 'square' : 'sawtooth') : 'triangle';
     osc.frequency.setValueAtTime(freq, now);
 
+    const cutoff = isRun
+      ? 860 + this.musicSpeedRatio * 520 + (this.musicBossActive ? 340 : 0) + (this.musicOverdrive ? 260 : 0)
+      : 620;
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(isRun ? 920 : 620, now);
+    filter.frequency.setValueAtTime(cutoff, now);
 
-    const dur = isRun ? 0.2 : 0.36;
+    const dur = isRun ? Math.max(0.14, 0.2 - this.musicSpeedRatio * 0.04) : 0.36;
     noteGain.gain.setValueAtTime(0.001, now);
     noteGain.gain.exponentialRampToValueAtTime(1.0, now + 0.025);
     noteGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
@@ -203,7 +214,34 @@ class SoundManager {
 
     osc.start(now);
     osc.stop(now + dur + 0.03);
+
+    // Dynamic bass / overdrive pulse layer during fast runs, overdrive, or boss fights
+    if (isRun && (this.musicSpeedRatio > 0.35 || this.musicBossActive || this.musicOverdrive) && step % 2 === 0) {
+      const subOsc = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      subOsc.type = this.musicBossActive ? 'sawtooth' : 'triangle';
+      subOsc.frequency.setValueAtTime(baseFreq * 0.5, now);
+      const subPeak = this.musicBossActive ? 0.52 : this.musicOverdrive ? 0.45 : 0.32;
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.exponentialRampToValueAtTime(subPeak, now + 0.015);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.95);
+      subOsc.connect(filter);
+      subOsc.connect(subGain);
+      subGain.connect(gain);
+      subOsc.start(now);
+      subOsc.stop(now + dur + 0.03);
+    }
   };
+
+  private computeTargetMusicIntervalMs(): number {
+    if (this.musicContext !== 'run') return 440;
+    const raw =
+      235 -
+      this.musicSpeedRatio * 48 -
+      (this.musicBossActive ? 22 : 0) -
+      (this.musicOverdrive ? 18 : 0);
+    return Math.max(155, Math.min(245, Math.round(raw)));
+  }
 
   private restartMusicLoop(): void {
     if (this.musicTimer !== null) {
@@ -215,15 +253,50 @@ class SoundManager {
       return;
     }
     this.ensureAudioNodes();
-    const intervalMs = this.musicContext === 'run' ? 235 : 440;
-    this.musicTimer = window.setInterval(this.scheduleMusicTick, intervalMs);
+    this.currentMusicIntervalMs = this.computeTargetMusicIntervalMs();
+    this.musicTimer = window.setInterval(this.scheduleMusicTick, this.currentMusicIntervalMs);
   }
 
   public setMusicContext(context: MusicContext): void {
     if (this.musicContext === context) return;
     this.musicContext = context;
     this.musicStep = 0;
+    if (context !== 'run') {
+      this.musicSpeedRatio = 0;
+      this.musicBossActive = false;
+      this.musicOverdrive = false;
+    }
     this.restartMusicLoop();
+  }
+
+  public setMusicIntensity(opts: {
+    speedRatio: number;
+    bossActive: boolean;
+    overdrive: boolean;
+  }): void {
+    const clampedRatio = Math.max(0, Math.min(1, Number.isFinite(opts.speedRatio) ? opts.speedRatio : 0));
+    this.musicSpeedRatio = clampedRatio;
+    this.musicBossActive = opts.bossActive;
+    this.musicOverdrive = opts.overdrive;
+    if (this.musicContext !== 'run' || this.musicTimer === null) return;
+    const nextInterval = this.computeTargetMusicIntervalMs();
+    if (Math.abs(nextInterval - this.currentMusicIntervalMs) >= 12) {
+      this.restartMusicLoop();
+    }
+  }
+
+  public setHapticsEnabled(enabled: boolean): void {
+    this.hapticsEnabled = Boolean(enabled);
+  }
+
+  public triggerHaptic(pattern: number | number[]): void {
+    if (!this.hapticsEnabled) return;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // ignore unsupported or blocked vibration calls
+    }
   }
 
   public getSfxVolume(): number {

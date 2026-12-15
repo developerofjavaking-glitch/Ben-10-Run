@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { GameMaterialLibrary } from './materials';
 
-export type HeroForm = 'ben' | 'xlr8' | 'diamondhead' | 'heatblast' | 'fourarms';
+export type HeroForm =
+  | 'ben'
+  | 'xlr8'
+  | 'diamondhead'
+  | 'heatblast'
+  | 'fourarms'
+  | 'stinkfly'
+  | 'ghostfreak'
+  | 'upgrade'
+  | 'wildmutt';
 
 export type DeathCause =
   | 'hover_train'
@@ -24,6 +33,7 @@ export interface ArticulatedHero {
   extraRightArm?: THREE.Group;
   flameParts?: THREE.Object3D[];
   tailGroup?: THREE.Group;
+  wingsGroup?: THREE.Group;
   omniRing?: THREE.Mesh;
   contactShadow: THREE.Mesh;
   dispose: () => void;
@@ -918,6 +928,508 @@ function buildFourArmsModel(
   };
 }
 
+function buildStinkflyModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const chitinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.48, metalness: 0.12 }));
+  const suitMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.2 }));
+  const wingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd9f99d,
+      emissive: 0x65a30d,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.2,
+      side: THREE.DoubleSide,
+    })
+  );
+  const eyeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 1.25 })
+  );
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.94;
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.54, 0.74, 0.38, 0.08)), chitinMat);
+  torso.position.y = 0.34;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.72, 0.4)), suitMat);
+  stripe.position.set(0, 0.34, 0);
+  bodyPivot.add(stripe);
+
+  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)), mats.omnitrixDial);
+  chestDial.rotation.x = Math.PI / 2;
+  chestDial.position.set(0, 0.42, 0.22);
+  bodyPivot.add(chestDial);
+
+  const wingsGroup = new THREE.Group();
+  wingsGroup.position.set(0, 0.56, -0.2);
+  [-1, 1].forEach((side) => {
+    const upperWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.04, 0.34)), wingMat);
+    upperWing.position.set(side * 0.55, 0.12, -0.18);
+    upperWing.rotation.set(-0.22, side * -0.28, side * 0.25);
+    wingsGroup.add(upperWing);
+    const lowerWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.7, 0.035, 0.24)), wingMat);
+    lowerWing.position.set(side * 0.42, -0.06, -0.16);
+    lowerWing.rotation.set(-0.18, side * -0.22, side * -0.15);
+    wingsGroup.add(lowerWing);
+  });
+  bodyPivot.add(wingsGroup);
+
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.08, -0.22);
+  const stinger = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.12, 0.78, 10)), suitMat);
+  stinger.rotation.x = -Math.PI * 0.62;
+  stinger.position.set(0, 0.05, -0.32);
+  tailGroup.add(stinger);
+  bodyPivot.add(tailGroup);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.86, 0.05);
+  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 14, 12)), chitinMat);
+  headMesh.scale.set(0.95, 0.88, 1.25);
+  headGroup.add(headMesh);
+  [-0.18, -0.09, 0.09, 0.18].forEach((ex, i) => {
+    const stalk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 8)), chitinMat);
+    stalk.position.set(ex, 0.16 + (i === 1 || i === 2 ? 0.04 : 0), 0.14);
+    stalk.rotation.z = -ex * 1.4;
+    headGroup.add(stalk);
+    const optic = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.062, 10, 10)), eyeMat);
+    optic.position.set(ex * 1.15, 0.23 + (i === 1 || i === 2 ? 0.05 : 0), 0.18);
+    headGroup.add(optic);
+  });
+  bodyPivot.add(headGroup);
+
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.065, 0.56, 10));
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.34, 0.62, 0);
+  const lArmM = new THREE.Mesh(armGeo, chitinMat);
+  lArmM.position.y = -0.26;
+  leftArm.add(lArmM);
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.34, 0.62, 0);
+  const rArmM = new THREE.Mesh(armGeo, chitinMat);
+  rArmM.position.y = -0.26;
+  rightArm.add(rArmM);
+  bodyPivot.add(rightArm);
+
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.075, 0.72, 10));
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.17, 0.02, 0);
+  const lLegM = new THREE.Mesh(legGeo, suitMat);
+  lLegM.position.y = -0.36;
+  leftLeg.add(lLegM);
+  bodyPivot.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.17, 0.02, 0);
+  const rLegM = new THREE.Mesh(legGeo, suitMat);
+  rLegM.position.y = -0.36;
+  rightLeg.add(rLegM);
+  bodyPivot.add(rightLeg);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    wingsGroup,
+    tailGroup,
+    omniRing: chestDial,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
+function buildGhostfreakModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const shroudMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      emissive: 0x3b0764,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.86,
+      roughness: 0.55,
+    })
+  );
+  const seamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45 }));
+  const eyeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xc026d3, emissiveIntensity: 1.8 })
+  );
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.94;
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.38, 0.78, 14)), shroudMat);
+  torso.position.y = 0.34;
+  bodyPivot.add(torso);
+
+  const seamLine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.76, 0.42)), seamMat);
+  seamLine.position.set(0.06, 0.34, 0.04);
+  bodyPivot.add(seamLine);
+
+  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16)), mats.omnitrixDial);
+  chestDial.rotation.x = Math.PI / 2;
+  chestDial.position.set(-0.08, 0.38, 0.25);
+  bodyPivot.add(chestDial);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.88, 0.04);
+  const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.25, 14, 14)), shroudMat);
+  skull.scale.set(0.95, 1.15, 1.05);
+  headGroup.add(skull);
+  const eyeTrack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.07, 0.08)), seamMat);
+  eyeTrack.position.set(0, 0.02, 0.21);
+  eyeTrack.rotation.z = 0.22;
+  headGroup.add(eyeTrack);
+  const singleEye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 10, 10)), eyeMat);
+  singleEye.position.set(0.05, 0.03, 0.24);
+  headGroup.add(singleEye);
+  bodyPivot.add(headGroup);
+
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, -0.05, -0.05);
+  const wisp = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.26, 0.76, 12)), shroudMat);
+  wisp.rotation.x = Math.PI * 0.9;
+  wisp.position.set(0, -0.28, -0.14);
+  tailGroup.add(wisp);
+  bodyPivot.add(tailGroup);
+
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.045, 0.62, 10));
+  const clawGeo = trackGeo(new THREE.ConeGeometry(0.045, 0.18, 6));
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.36, 0.62, 0);
+  const lArmM = new THREE.Mesh(armGeo, shroudMat);
+  lArmM.position.y = -0.28;
+  leftArm.add(lArmM);
+  const lClaw = new THREE.Mesh(clawGeo, seamMat);
+  lClaw.rotation.x = Math.PI;
+  lClaw.position.y = -0.64;
+  leftArm.add(lClaw);
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.36, 0.62, 0);
+  const rArmM = new THREE.Mesh(armGeo, shroudMat);
+  rArmM.position.y = -0.28;
+  rightArm.add(rArmM);
+  const rClaw = new THREE.Mesh(clawGeo, seamMat);
+  rClaw.rotation.x = Math.PI;
+  rClaw.position.y = -0.64;
+  rightArm.add(rClaw);
+  bodyPivot.add(rightArm);
+
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.05, 0.65, 10));
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.14, 0.02, 0);
+  const lLegM = new THREE.Mesh(legGeo, shroudMat);
+  lLegM.position.y = -0.32;
+  leftLeg.add(lLegM);
+  bodyPivot.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.14, 0.02, 0);
+  const rLegM = new THREE.Mesh(legGeo, shroudMat);
+  rLegM.position.y = -0.32;
+  rightLeg.add(rLegM);
+  bodyPivot.add(rightLeg);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.3, 1.3)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    tailGroup,
+    omniRing: chestDial,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
+function buildUpgradeModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const mechBlack = trackMat(new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.25, metalness: 0.72 }));
+  const circuitGreen = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x4ade80,
+      emissive: 0x22c55e,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+    })
+  );
+  const coreWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.94;
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.58, 0.76, 0.34, 0.07)), mechBlack);
+  torso.position.y = 0.34;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const circuitV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.1, 0.36)), circuitGreen);
+  circuitV.position.set(0, 0.44, 0);
+  bodyPivot.add(circuitV);
+
+  const bellyPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.44, 0.05)), coreWhite);
+  bellyPlate.position.set(0, 0.24, 0.18);
+  bodyPivot.add(bellyPlate);
+
+  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)), mats.omnitrixDial);
+  chestDial.rotation.x = Math.PI / 2;
+  chestDial.position.set(0, 0.44, 0.22);
+  bodyPivot.add(chestDial);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.88, 0);
+  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 16, 14)), mechBlack);
+  headMesh.scale.set(0.95, 1.05, 0.95);
+  headGroup.add(headMesh);
+  const eyeRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.11, 0.032, 8, 22)), circuitGreen);
+  eyeRing.position.set(0, 0.02, 0.21);
+  headGroup.add(eyeRing);
+  bodyPivot.add(headGroup);
+
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.085, 0.62, 10));
+  const bandGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.02, 8, 16));
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.39, 0.62, 0);
+  const lArmM = new THREE.Mesh(armGeo, mechBlack);
+  lArmM.position.y = -0.28;
+  leftArm.add(lArmM);
+  const lBand = new THREE.Mesh(bandGeo, circuitGreen);
+  lBand.rotation.x = Math.PI / 2;
+  lBand.position.y = -0.4;
+  leftArm.add(lBand);
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.39, 0.62, 0);
+  const rArmM = new THREE.Mesh(armGeo, mechBlack);
+  rArmM.position.y = -0.28;
+  rightArm.add(rArmM);
+  const rBand = new THREE.Mesh(bandGeo, circuitGreen);
+  rBand.rotation.x = Math.PI / 2;
+  rBand.position.y = -0.4;
+  rightArm.add(rBand);
+  bodyPivot.add(rightArm);
+
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.09, 0.74, 10));
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.18, 0.02, 0);
+  const lLegM = new THREE.Mesh(legGeo, mechBlack);
+  lLegM.position.y = -0.36;
+  leftLeg.add(lLegM);
+  const lLegStripe = new THREE.Mesh(bandGeo, circuitGreen);
+  lLegStripe.rotation.x = Math.PI / 2;
+  lLegStripe.position.y = -0.42;
+  leftLeg.add(lLegStripe);
+  bodyPivot.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.18, 0.02, 0);
+  const rLegM = new THREE.Mesh(legGeo, mechBlack);
+  rLegM.position.y = -0.36;
+  rightLeg.add(rLegM);
+  const rLegStripe = new THREE.Mesh(bandGeo, circuitGreen);
+  rLegStripe.rotation.x = Math.PI / 2;
+  rLegStripe.position.y = -0.42;
+  rightLeg.add(rLegStripe);
+  bodyPivot.add(rightLeg);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    omniRing: chestDial,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
+function buildWildmuttModel(
+  mats: GameMaterialLibrary,
+  geos: THREE.BufferGeometry[],
+  localMats: THREE.Material[]
+): ArticulatedHero {
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const furMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78, metalness: 0.06 }));
+  const maneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.85 }));
+  const cuffMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.65 }));
+  const fangMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.94;
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.76, 0.72, 0.48, 0.1)), furMat);
+  torso.position.y = 0.34;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const mane = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.36, 0.5)), maneMat);
+  mane.position.set(0, 0.62, 0);
+  bodyPivot.add(mane);
+
+  const collarBadge = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16)), mats.omnitrixDial);
+  collarBadge.rotation.z = Math.PI / 2;
+  collarBadge.position.set(-0.4, 0.56, 0.05);
+  bodyPivot.add(collarBadge);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.82, 0.18);
+  const snout = new THREE.Mesh(trackGeo(makeRoundedBox(0.46, 0.34, 0.54, 0.09)), furMat);
+  headGroup.add(snout);
+  [-0.24, 0.24].forEach((gx) => {
+    for (let g = 0; g < 3; g++) {
+      const gill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.14, 0.06)), maneMat);
+      gill.position.set(gx, -0.02, -0.04 + g * 0.09);
+      headGroup.add(gill);
+    }
+  });
+  [-0.14, 0.14].forEach((fx) => {
+    const fang = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.035, 0.11, 6)), fangMat);
+    fang.position.set(fx, -0.14, 0.24);
+    headGroup.add(fang);
+  });
+  bodyPivot.add(headGroup);
+
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.72, 10));
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.46, 0.58, 0.05);
+  const lArmM = new THREE.Mesh(armGeo, furMat);
+  lArmM.position.y = -0.34;
+  leftArm.add(lArmM);
+  const lCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.16, 12)), cuffMat);
+  lCuff.position.y = -0.58;
+  leftArm.add(lCuff);
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.46, 0.58, 0.05);
+  const rArmM = new THREE.Mesh(armGeo, furMat);
+  rArmM.position.y = -0.34;
+  rightArm.add(rArmM);
+  const rCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.16, 12)), cuffMat);
+  rCuff.position.y = -0.58;
+  rightArm.add(rCuff);
+  bodyPivot.add(rightArm);
+
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.105, 0.7, 10));
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.22, 0.02, -0.04);
+  const lLegM = new THREE.Mesh(legGeo, furMat);
+  lLegM.position.y = -0.34;
+  leftLeg.add(lLegM);
+  bodyPivot.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.22, 0.02, -0.04);
+  const rLegM = new THREE.Mesh(legGeo, furMat);
+  rLegM.position.y = -0.34;
+  rightLeg.add(rLegM);
+  bodyPivot.add(rightLeg);
+
+  const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.75, 1.75)), mats.contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.02;
+  root.add(contactShadow);
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    omniRing: collarBadge,
+    contactShadow,
+    dispose: () => {},
+  };
+}
+
 export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   const geos: THREE.BufferGeometry[] = [];
   const localMats: THREE.Material[] = [];
@@ -929,6 +1441,10 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     diamondhead: buildDiamondheadModel(mats, geos, localMats),
     heatblast: buildHeatblastModel(mats, geos, localMats),
     fourarms: buildFourArmsModel(mats, geos, localMats),
+    stinkfly: buildStinkflyModel(mats, geos, localMats),
+    ghostfreak: buildGhostfreakModel(mats, geos, localMats),
+    upgrade: buildUpgradeModel(mats, geos, localMats),
+    wildmutt: buildWildmuttModel(mats, geos, localMats),
   };
 
   Object.entries(forms).forEach(([key, model]) => {
@@ -1183,7 +1699,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   wrapper.add(koStarsRig);
   const _koHeadPos = new THREE.Vector3();
 
-  const FORM_KEYS: readonly HeroForm[] = ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'];
+  const FORM_KEYS: readonly HeroForm[] = [
+    'ben',
+    'xlr8',
+    'diamondhead',
+    'heatblast',
+    'fourarms',
+    'stinkfly',
+    'ghostfreak',
+    'upgrade',
+    'wildmutt',
+  ];
   let activeForm: HeroForm = 'ben';
   let runPhase = 0;
 
@@ -1361,9 +1887,13 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       // High-energy sprint cycle (with dizzy stumble wobble after side-glancing a train)
       const swing = Math.sin(runPhase);
       const bounce = Math.abs(Math.cos(runPhase)) * 0.09;
-      const forwardPitch = activeForm === 'xlr8' ? -0.34 : -0.16;
+      const forwardPitch =
+        activeForm === 'xlr8' ? -0.34 : activeForm === 'wildmutt' ? -0.4 : -0.16;
 
-      hero.bodyPivot.position.y = baseHeight + bounce;
+      hero.bodyPivot.position.y =
+        baseHeight +
+        bounce +
+        (activeForm === 'ghostfreak' ? 0.12 + Math.sin(elapsed * 4.5) * 0.08 : 0);
       hero.bodyPivot.rotation.set(forwardPitch, Math.PI, leanX + bodySwayZ);
       hero.leftLeg.rotation.set(swing * 0.95, 0, dAmt * -0.1);
       hero.rightLeg.rotation.set(-swing * 0.95, 0, dAmt * 0.1);
@@ -1379,6 +1909,11 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     }
 
     if (!isSliding) {
+      if (hero.wingsGroup) {
+        const wingBeat = Math.sin(elapsed * (isGrounded ? 26 : 38)) * 0.24;
+        hero.wingsGroup.rotation.x = wingBeat;
+        hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.2, 1);
+      }
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.22;
       }

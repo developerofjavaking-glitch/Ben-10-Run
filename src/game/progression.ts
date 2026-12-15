@@ -1,5 +1,5 @@
 import { HeroForm } from './characterModels';
-import { safeGetItem, safeSetItem } from './storage';
+import { safeGetItem, safeRemoveItem, safeSetItem } from './storage';
 
 export type PowerUpUpgradeKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
 export type BoosterKind = 'headstart' | 'startShield';
@@ -54,6 +54,16 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     stats: { speed: 3, magnet: 2, shield: 5, special: 4 },
   },
   {
+    id: 'stinkfly',
+    name: 'Stinkfly',
+    shortName: 'Stinkfly',
+    price: 300,
+    perk: 'High Leap · Wing Hover Glide',
+    abilityDetail: 'Soars higher with slowed air descent to glide cleanly over trains and rail gaps.',
+    accent: '#84cc16',
+    stats: { speed: 4, magnet: 2, shield: 2, special: 5 },
+  },
+  {
     id: 'heatblast',
     name: 'Heatblast',
     shortName: 'Heatblast',
@@ -62,6 +72,16 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     abilityDetail: 'Every orb banks 2 Coins, burns nearby drones, 1.18x speed.',
     accent: '#f97316',
     stats: { speed: 4, magnet: 2, shield: 3, special: 5 },
+  },
+  {
+    id: 'ghostfreak',
+    name: 'Ghostfreak',
+    shortName: 'Ghostfreak',
+    price: 450,
+    perk: 'Spectral Phase (+180)',
+    abilityDetail: 'Phases transparently through barriers, laser gates & drones without crashing.',
+    accent: '#c084fc',
+    stats: { speed: 4, magnet: 3, shield: 5, special: 5 },
   },
   {
     id: 'fourarms',
@@ -73,12 +93,258 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     accent: '#ef4444',
     stats: { speed: 3, magnet: 4, shield: 5, special: 5 },
   },
+  {
+    id: 'upgrade',
+    name: 'Upgrade',
+    shortName: 'Upgrade',
+    price: 600,
+    perk: '3.8m Tech Pull · 1.5x Orb Score · +20% Tech',
+    abilityDetail: 'Mechamorph circuit field boosts orb score by 50%, extends power-ups & pulls orbs.',
+    accent: '#22d3ee',
+    stats: { speed: 3, magnet: 5, shield: 3, special: 5 },
+  },
+  {
+    id: 'wildmutt',
+    name: 'Wildmutt',
+    shortName: 'Wildmutt',
+    price: 700,
+    perk: '1.24x Feral Sprint · 2x Near-Miss & Surge',
+    abilityDetail: 'Heightened radar widens near-miss dodges for double bonus points & faster Surge.',
+    accent: '#f59e0b',
+    stats: { speed: 5, magnet: 3, shield: 4, special: 4 },
+  },
 ];
 
 export const UPGRADE_COSTS = [90, 160, 250, 360, 500] as const;
 export const MAX_UPGRADE_LEVEL = 5;
 export const DISTANCE_BONUS_STEP_METERS = 100;
 export const DISTANCE_BONUS_COINS_PER_STEP = 5;
+
+export interface UpgradeTierPerk {
+  tier: number;
+  title: string;
+  effect: string;
+}
+
+export const UPGRADE_TREE_PERKS: Record<
+  PowerUpUpgradeKind,
+  { tiers: readonly UpgradeTierPerk[] }
+> = {
+  jetpack: {
+    tiers: [
+      { tier: 1, title: 'Booster Thrusters', effect: '8.0s flight duration' },
+      { tier: 2, title: 'Sky Stream', effect: '9.5s flight duration' },
+      { tier: 3, title: 'Orb Cyclone (Milestone)', effect: '11.0s + 35% denser sky orb streams' },
+      { tier: 4, title: 'Afterburner Jet', effect: '12.5s + faster climb altitude' },
+      { tier: 5, title: 'Galvan Overflight (Mastery)', effect: '14.0s + 1.55x flight sprint speed' },
+    ],
+  },
+  jump_shoes: {
+    tiers: [
+      { tier: 1, title: 'Spring Coils', effect: '11.3s duration' },
+      { tier: 2, title: 'Vault Struts', effect: '13.1s duration' },
+      { tier: 3, title: 'Gyro Leap (Milestone)', effect: '14.9s + higher train-clear vault' },
+      { tier: 4, title: 'Kinetic Pads', effect: '16.7s + bonus jump style score' },
+      { tier: 5, title: 'Anti-Grav Boots (Mastery)', effect: '18.5s + +10% air orb magnet' },
+    ],
+  },
+  magnet: {
+    tiers: [
+      { tier: 1, title: 'Pulse Coil', effect: '9.8s magnetic pull' },
+      { tier: 2, title: 'Wide Field', effect: '11.6s magnetic pull' },
+      { tier: 3, title: 'Multi-Lane Arc (Milestone)', effect: '13.4s + +2.5m suction radius' },
+      { tier: 4, title: 'High Flux', effect: '15.2s + faster orb snap velocity' },
+      { tier: 5, title: 'Omnitrix Singularity (Mastery)', effect: '17.0s + pulls cross-track orbs' },
+    ],
+  },
+  multiplier: {
+    tiers: [
+      { tier: 1, title: 'Dual Core', effect: '10.8s 2X score & orbs' },
+      { tier: 2, title: 'Sync Amplifier', effect: '12.6s 2X score & orbs' },
+      { tier: 3, title: 'Surge Capacitor (Milestone)', effect: '14.4s + +35% Surge gain on orbs' },
+      { tier: 4, title: 'Overcharge Bus', effect: '16.2s + combo window buffer' },
+      { tier: 5, title: 'Prime Matrix (Mastery)', effect: '18.0s + +25 bonus score per orb' },
+    ],
+  },
+  shield: {
+    tiers: [
+      { tier: 1, title: 'Hex Lattice', effect: '16.5s crash shield' },
+      { tier: 2, title: 'Reinforced Dome', effect: '19.0s crash shield' },
+      { tier: 3, title: 'Shockwave Burst (Milestone)', effect: '21.5s + wider crash blast clear' },
+      { tier: 4, title: 'Phase Buffer', effect: '24.0s + extended post-hit grace' },
+      { tier: 5, title: 'Plumber Aegis (Mastery)', effect: '26.5s + +150 pts on shield absorb' },
+    ],
+  },
+};
+
+export type SkinId =
+  | 'skin_classic'
+  | 'skin_galvan_silver'
+  | 'skin_albedo_crimson'
+  | 'skin_plumber_gold';
+export type TrailId =
+  | 'trail_omni_green'
+  | 'trail_plasma_blue'
+  | 'trail_hellfire_orange'
+  | 'trail_void_violet';
+export type TrainThemeId =
+  | 'train_standard'
+  | 'train_plumber_red'
+  | 'train_galvan_cobalt'
+  | 'train_gold_express';
+export type CosmeticId = SkinId | TrailId | TrainThemeId;
+export type CosmeticCategory = 'skin' | 'trail' | 'trainTheme';
+
+export interface CosmeticCatalogEntry {
+  id: CosmeticId;
+  category: CosmeticCategory;
+  name: string;
+  desc: string;
+  price: number;
+  swatchHex: string;
+  colorValue: number;
+}
+
+export const COSMETIC_CATALOG: readonly CosmeticCatalogEntry[] = [
+  {
+    id: 'skin_classic',
+    category: 'skin',
+    name: 'Classic Omni Green',
+    desc: 'Standard Bellwood green Omnitrix dial & suit accents.',
+    price: 0,
+    swatchHex: '#4ade80',
+    colorValue: 0x4ade80,
+  },
+  {
+    id: 'skin_galvan_silver',
+    category: 'skin',
+    name: 'Galvan Titanium',
+    desc: 'Polished Azmuth prototype cyan-silver dial finish.',
+    price: 180,
+    swatchHex: '#38bdf8',
+    colorValue: 0x38bdf8,
+  },
+  {
+    id: 'skin_albedo_crimson',
+    category: 'skin',
+    name: 'Albedo Crimson',
+    desc: 'Ultimatrix red overdrive core & scarlet visor trim.',
+    price: 320,
+    swatchHex: '#f43f5e',
+    colorValue: 0xf43f5e,
+  },
+  {
+    id: 'skin_plumber_gold',
+    category: 'skin',
+    name: 'Magister Gold',
+    desc: 'Elite Plumber Commander gold trim & amber watch glow.',
+    price: 450,
+    swatchHex: '#facc15',
+    colorValue: 0xfacc15,
+  },
+  {
+    id: 'trail_omni_green',
+    category: 'trail',
+    name: 'Omni Neon Trail',
+    desc: 'Signature green Omnitrix sprint sparks.',
+    price: 0,
+    swatchHex: '#65ff2e',
+    colorValue: 0x65ff2e,
+  },
+  {
+    id: 'trail_plasma_blue',
+    category: 'trail',
+    name: 'Kineceleran Arc',
+    desc: 'High-voltage electric cyan speed bursts.',
+    price: 140,
+    swatchHex: '#22d3ee',
+    colorValue: 0x22d3ee,
+  },
+  {
+    id: 'trail_hellfire_orange',
+    category: 'trail',
+    name: 'Pyronite Ember',
+    desc: 'Blazing magma ember wake behind your boots.',
+    price: 220,
+    swatchHex: '#f97316',
+    colorValue: 0xf97316,
+  },
+  {
+    id: 'trail_void_violet',
+    category: 'trail',
+    name: 'Null Void Prism',
+    desc: 'Ectonurite violet dimensional particle trail.',
+    price: 300,
+    swatchHex: '#c084fc',
+    colorValue: 0xc084fc,
+  },
+  {
+    id: 'train_standard',
+    category: 'trainTheme',
+    name: 'Bellwood Transit',
+    desc: 'Original Bellwood Central metallic subway livery.',
+    price: 0,
+    swatchHex: '#64748b',
+    colorValue: 0x94a3b8,
+  },
+  {
+    id: 'train_plumber_red',
+    category: 'trainTheme',
+    name: 'Plumber Express Red',
+    desc: 'Armored crimson transit fleet paint scheme.',
+    price: 200,
+    swatchHex: '#dc2626',
+    colorValue: 0xef4444,
+  },
+  {
+    id: 'train_galvan_cobalt',
+    category: 'trainTheme',
+    name: 'Galvan Prime Cobalt',
+    desc: 'Sleek sapphire cyber-bullet rail livery.',
+    price: 280,
+    swatchHex: '#2563eb',
+    colorValue: 0x3b82f6,
+  },
+  {
+    id: 'train_gold_express',
+    category: 'trainTheme',
+    name: 'Golden Line 10',
+    desc: 'Championship gold-plated express commuter cars.',
+    price: 400,
+    swatchHex: '#eab308',
+    colorValue: 0xfacc15,
+  },
+];
+
+export interface EquippedCosmetics {
+  skin: SkinId;
+  trail: TrailId;
+  trainTheme: TrainThemeId;
+}
+
+export const DEFAULT_EQUIPPED_COSMETICS: EquippedCosmetics = {
+  skin: 'skin_classic',
+  trail: 'trail_omni_green',
+  trainTheme: 'train_standard',
+};
+
+export interface WelcomeBonusReward {
+  day: number;
+  title: string;
+  coins: number;
+  booster?: BoosterKind;
+  boosterCount?: number;
+}
+
+export const WELCOME_BONUS_REWARDS: readonly WelcomeBonusReward[] = [
+  { day: 1, title: 'Cadet Ration', coins: 35 },
+  { day: 2, title: 'Shield Pack', coins: 45, booster: 'startShield', boosterCount: 1 },
+  { day: 3, title: 'Sky Fuel', coins: 65, booster: 'headstart', boosterCount: 1 },
+  { day: 4, title: 'Plumber Grant', coins: 90 },
+  { day: 5, title: 'Dual Gear Drop', coins: 110, booster: 'startShield', boosterCount: 2 },
+  { day: 6, title: 'Turbo Reserve', coins: 150, booster: 'headstart', boosterCount: 2 },
+  { day: 7, title: 'Omnitrix Vault', coins: 260, booster: 'headstart', boosterCount: 2 },
+];
 
 export const BOOSTER_CATALOG: Record<
   BoosterKind,
@@ -162,9 +428,11 @@ export interface BestRunRecord {
   hero: HeroForm;
   coins: number;
   date: string;
+  mode?: 'standard' | 'daily';
+  challengeDate?: string;
 }
 
-export const PROGRESSION_VERSION = 6;
+export const PROGRESSION_VERSION = 7;
 export const MAX_BEST_RUNS = 5;
 export const DAILY_STREAK_REWARDS = [20, 30, 40, 60, 80, 100, 200] as const;
 
@@ -252,9 +520,9 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
   {
     id: 'heroes_all',
     title: 'Full Omnitrix Playlist',
-    desc: 'Unlock all 5 heroes in Bellwood Station',
-    target: 5,
-    reward: 200,
+    desc: 'Unlock all 9 heroes in Bellwood Station',
+    target: 9,
+    reward: 250,
     getProgress: (s) => s.unlockedHeroes.length,
   },
   {
@@ -320,9 +588,14 @@ export interface ProgressionState {
   streakDay: number;
   lastStreakClaimDate: string | null;
   tutorialCompleted: boolean;
+  unlockedCosmetics: CosmeticId[];
+  equippedCosmetics: EquippedCosmetics;
+  welcomeDay: number;
+  welcomeLastClaimDate: string | null;
 }
 
 const STORAGE_KEY = 'ben10run_progression_v1';
+const PENDING_RUN_KEY = 'ben10run_pending_run_v1';
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -455,7 +728,18 @@ const MISSION_TEMPLATES: readonly MissionTemplate[] = [
 
 const VALID_MISSION_IDS = new Set<MissionId>(MISSION_TEMPLATES.map((t) => t.id));
 const VALID_ACHIEVEMENT_IDS = new Set<AchievementId>(ACHIEVEMENT_CATALOG.map((a) => a.id));
-const VALID_HERO_FORMS = new Set<HeroForm>(['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms']);
+const VALID_HERO_FORMS = new Set<HeroForm>([
+  'ben',
+  'xlr8',
+  'diamondhead',
+  'heatblast',
+  'fourarms',
+  'stinkfly',
+  'ghostfreak',
+  'upgrade',
+  'wildmutt',
+]);
+const VALID_COSMETIC_IDS = new Set<CosmeticId>(COSMETIC_CATALOG.map((c) => c.id));
 
 function hashDateSeed(dateKey: string): number {
   let h = 2166136261;
@@ -548,6 +832,10 @@ export function defaultProgressionState(now: Date = new Date()): ProgressionStat
     streakDay: 0,
     lastStreakClaimDate: null,
     tutorialCompleted: false,
+    unlockedCosmetics: ['skin_classic', 'trail_omni_green', 'train_standard'],
+    equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
+    welcomeDay: 0,
+    welcomeLastClaimDate: null,
   };
 }
 
@@ -610,6 +898,25 @@ export function migrateProgression(
     migrated.bestRuns = Array.isArray(raw.bestRuns) ? raw.bestRuns.slice(0, MAX_BEST_RUNS) : [];
     migrated.version = 6;
   }
+  if (version < 7) {
+    migrated.unlockedCosmetics = Array.isArray(raw.unlockedCosmetics)
+      ? Array.from(
+          new Set([
+            'skin_classic',
+            'trail_omni_green',
+            'train_standard',
+            ...raw.unlockedCosmetics.filter((id): id is CosmeticId =>
+              VALID_COSMETIC_IDS.has(id as CosmeticId)
+            ),
+          ])
+        )
+      : ['skin_classic', 'trail_omni_green', 'train_standard'];
+    migrated.equippedCosmetics = { ...DEFAULT_EQUIPPED_COSMETICS };
+    migrated.welcomeDay = Math.min(7, toSafeNonNegInt(raw.welcomeDay, 0));
+    migrated.welcomeLastClaimDate =
+      typeof raw.welcomeLastClaimDate === 'string' ? raw.welcomeLastClaimDate : null;
+    migrated.version = 7;
+  }
   return migrated;
 }
 
@@ -632,6 +939,8 @@ function sanitizeBestRuns(raw: unknown): BestRunRecord[] {
       hero: VALID_HERO_FORMS.has(r.hero) ? r.hero : 'ben',
       coins: toSafeNonNegInt(r.coins, 0),
       date: typeof r.date === 'string' ? r.date : '',
+      ...(r.mode === 'daily' ? { mode: 'daily' as const } : {}),
+      ...(typeof r.challengeDate === 'string' ? { challengeDate: r.challengeDate } : {}),
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_BEST_RUNS);
@@ -742,6 +1051,39 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
       lastStreakClaimDate:
         typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
+      unlockedCosmetics: Array.from(
+        new Set<CosmeticId>([
+          'skin_classic',
+          'trail_omni_green',
+          'train_standard',
+          ...(Array.isArray(parsed.unlockedCosmetics)
+            ? parsed.unlockedCosmetics.filter((id): id is CosmeticId =>
+                VALID_COSMETIC_IDS.has(id as CosmeticId)
+              )
+            : []),
+        ])
+      ),
+      equippedCosmetics: (() => {
+        const unlockedCos = new Set<CosmeticId>([
+          'skin_classic',
+          'trail_omni_green',
+          'train_standard',
+          ...(Array.isArray(parsed.unlockedCosmetics)
+            ? parsed.unlockedCosmetics.filter((id): id is CosmeticId =>
+                VALID_COSMETIC_IDS.has(id as CosmeticId)
+              )
+            : []),
+        ]);
+        const eq = parsed.equippedCosmetics;
+        return {
+          skin: eq && unlockedCos.has(eq.skin) ? eq.skin : 'skin_classic',
+          trail: eq && unlockedCos.has(eq.trail) ? eq.trail : 'trail_omni_green',
+          trainTheme: eq && unlockedCos.has(eq.trainTheme) ? eq.trainTheme : 'train_standard',
+        };
+      })(),
+      welcomeDay: Math.min(WELCOME_BONUS_REWARDS.length, toSafeNonNegInt(parsed.welcomeDay, 0)),
+      welcomeLastClaimDate:
+        typeof parsed.welcomeLastClaimDate === 'string' ? parsed.welcomeLastClaimDate : null,
     };
     if (!validMissions || needsMigration) saveProgression(merged);
     return merged;
@@ -834,6 +1176,205 @@ export function markTutorialCompleted(current: ProgressionState): ProgressionSta
   const next: ProgressionState = { ...current, tutorialCompleted: true };
   saveProgression(next);
   return next;
+}
+
+export interface WelcomeBonusStatus {
+  completed: boolean;
+  canClaimToday: boolean;
+  claimedDays: number;
+  nextDay: number;
+  reward: WelcomeBonusReward | null;
+}
+
+export function getWelcomeBonusStatus(
+  state: ProgressionState,
+  now: Date = new Date()
+): WelcomeBonusStatus {
+  const claimedDays = Math.max(0, Math.min(WELCOME_BONUS_REWARDS.length, Math.floor(state.welcomeDay)));
+  if (claimedDays >= WELCOME_BONUS_REWARDS.length) {
+    return {
+      completed: true,
+      canClaimToday: false,
+      claimedDays,
+      nextDay: WELCOME_BONUS_REWARDS.length,
+      reward: null,
+    };
+  }
+  const today = getTodayDateKey(now);
+  const canClaimToday = state.welcomeLastClaimDate !== today;
+  const nextDay = claimedDays + 1;
+  return {
+    completed: false,
+    canClaimToday,
+    claimedDays,
+    nextDay,
+    reward: WELCOME_BONUS_REWARDS[nextDay - 1],
+  };
+}
+
+export function claimWelcomeBonus(
+  current: ProgressionState,
+  now: Date = new Date()
+): ProgressionState | null {
+  const status = getWelcomeBonusStatus(current, now);
+  if (status.completed || !status.canClaimToday || !status.reward) return null;
+  const today = getTodayDateKey(now);
+  const nextBoosters = { ...current.boosters };
+  if (status.reward.booster && status.reward.boosterCount) {
+    nextBoosters[status.reward.booster] =
+      (nextBoosters[status.reward.booster] ?? 0) + status.reward.boosterCount;
+  }
+  const next: ProgressionState = {
+    ...current,
+    coins: current.coins + status.reward.coins,
+    boosters: nextBoosters,
+    welcomeDay: status.nextDay,
+    welcomeLastClaimDate: today,
+  };
+  saveProgression(next);
+  return next;
+}
+
+export function purchaseCosmetic(
+  current: ProgressionState,
+  cosmeticId: CosmeticId
+): ProgressionState | null {
+  const entry = COSMETIC_CATALOG.find((c) => c.id === cosmeticId);
+  if (!entry) return null;
+  if (current.unlockedCosmetics.includes(cosmeticId)) {
+    return equipCosmetic(current, cosmeticId);
+  }
+  if (current.coins < entry.price) return null;
+  const nextEquipped: EquippedCosmetics = { ...current.equippedCosmetics };
+  if (entry.category === 'skin') nextEquipped.skin = entry.id as SkinId;
+  else if (entry.category === 'trail') nextEquipped.trail = entry.id as TrailId;
+  else nextEquipped.trainTheme = entry.id as TrainThemeId;
+
+  const next: ProgressionState = {
+    ...current,
+    coins: current.coins - entry.price,
+    unlockedCosmetics: [...current.unlockedCosmetics, cosmeticId],
+    equippedCosmetics: nextEquipped,
+  };
+  saveProgression(next);
+  return next;
+}
+
+export function equipCosmetic(
+  current: ProgressionState,
+  cosmeticId: CosmeticId
+): ProgressionState | null {
+  if (!current.unlockedCosmetics.includes(cosmeticId)) return null;
+  const entry = COSMETIC_CATALOG.find((c) => c.id === cosmeticId);
+  if (!entry) return null;
+  const nextEquipped: EquippedCosmetics = { ...current.equippedCosmetics };
+  if (entry.category === 'skin') nextEquipped.skin = entry.id as SkinId;
+  else if (entry.category === 'trail') nextEquipped.trail = entry.id as TrailId;
+  else nextEquipped.trainTheme = entry.id as TrainThemeId;
+  const next: ProgressionState = {
+    ...current,
+    equippedCosmetics: nextEquipped,
+  };
+  saveProgression(next);
+  return next;
+}
+
+export interface PendingRunCheckpoint {
+  runId: string;
+  timestamp: number;
+  coinsEarned: number;
+  orbs: number;
+  distance: number;
+  score: number;
+  pickups: number;
+  smashedCount: number;
+  nearMissesCount: number;
+  maxCombo: number;
+  slidesCount: number;
+  distanceAsXlr8: number;
+  orbsAsHeatblast: number;
+  sentryBossesDefeated: number;
+  hero: HeroForm;
+  dailyChallenge?: boolean;
+}
+
+export function savePendingRun(checkpoint: PendingRunCheckpoint): void {
+  try {
+    safeSetItem(PENDING_RUN_KEY, JSON.stringify(checkpoint));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function loadPendingRun(): PendingRunCheckpoint | null {
+  try {
+    const raw = safeGetItem(PENDING_RUN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingRunCheckpoint>;
+    if (!parsed || typeof parsed.runId !== 'string') return null;
+    return {
+      runId: parsed.runId,
+      timestamp: toSafeNonNegInt(parsed.timestamp, 0),
+      coinsEarned: toSafeNonNegInt(parsed.coinsEarned, 0),
+      orbs: toSafeNonNegInt(parsed.orbs, 0),
+      distance: toSafeNonNegInt(parsed.distance, 0),
+      score: toSafeNonNegInt(parsed.score, 0),
+      pickups: toSafeNonNegInt(parsed.pickups, 0),
+      smashedCount: toSafeNonNegInt(parsed.smashedCount, 0),
+      nearMissesCount: toSafeNonNegInt(parsed.nearMissesCount, 0),
+      maxCombo: toSafeNonNegInt(parsed.maxCombo, 0),
+      slidesCount: toSafeNonNegInt(parsed.slidesCount, 0),
+      distanceAsXlr8: toSafeNonNegInt(parsed.distanceAsXlr8, 0),
+      orbsAsHeatblast: toSafeNonNegInt(parsed.orbsAsHeatblast, 0),
+      sentryBossesDefeated: toSafeNonNegInt(parsed.sentryBossesDefeated, 0),
+      hero: VALID_HERO_FORMS.has(parsed.hero as HeroForm) ? (parsed.hero as HeroForm) : 'ben',
+      dailyChallenge: Boolean(parsed.dailyChallenge),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingRun(): void {
+  safeRemoveItem(PENDING_RUN_KEY);
+}
+
+export function recoverPendingRun(
+  current: ProgressionState,
+  now: Date = new Date()
+): {
+  nextState: ProgressionState;
+  recoveredCoins: number;
+  recoveredDistance: number;
+  recoveredOrbs: number;
+} | null {
+  const pending = loadPendingRun();
+  if (!pending) return null;
+  clearPendingRun();
+  if (
+    pending.coinsEarned <= 0 &&
+    pending.orbs <= 0 &&
+    pending.distance < 5 &&
+    pending.score <= 0
+  ) {
+    return null;
+  }
+  const prevCoins = current.coins;
+  const nextState = recordRunCompletion(
+    current,
+    {
+      ...pending,
+      distanceBonusCoins: 0,
+      aborted: true,
+    },
+    now
+  );
+  return {
+    nextState,
+    recoveredCoins: Math.max(0, nextState.coins - prevCoins),
+    recoveredDistance: pending.distance,
+    recoveredOrbs: pending.orbs,
+  };
 }
 
 export function applyMissionClaim(
@@ -943,9 +1484,13 @@ export function recordRunCompletion(
     orbsAsHeatblast: number;
     sentryBossesDefeated?: number;
     hero?: HeroForm;
+    aborted?: boolean;
+    dailyChallenge?: boolean;
   },
   now: Date = new Date()
 ): ProgressionState {
+  clearPendingRun();
+  const aborted = Boolean(run.aborted);
   const today = getTodayDateKey(now);
   const prevLv = getLevelInfo(current.xp).level;
   const missionsBase =
@@ -960,10 +1505,12 @@ export function recordRunCompletion(
       case 'powerups':
         return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.pickups)) };
       case 'highscore':
-        return {
-          ...m,
-          progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.score))),
-        };
+        return aborted
+          ? m
+          : {
+              ...m,
+              progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.score))),
+            };
       case 'smashes':
         return { ...m, progress: Math.min(m.target, m.progress + Math.floor(run.smashedCount)) };
       case 'near_misses':
@@ -972,12 +1519,14 @@ export function recordRunCompletion(
           progress: Math.min(m.target, m.progress + Math.floor(run.nearMissesCount)),
         };
       case 'combos':
-        return {
-          ...m,
-          progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.maxCombo))),
-        };
+        return aborted
+          ? m
+          : {
+              ...m,
+              progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.maxCombo))),
+            };
       case 'no_slide_300':
-        return run.slidesCount === 0
+        return !aborted && run.slidesCount === 0
           ? { ...m, progress: Math.min(m.target, Math.max(m.progress, Math.floor(run.distance))) }
           : m;
       case 'xlr8_run':
@@ -996,17 +1545,19 @@ export function recordRunCompletion(
   const nextXp = current.xp + earnedXp;
   const nextLv = getLevelInfo(nextXp).level;
   const levelUpBonus = Math.max(0, nextLv - prevLv) * 50;
+  const effectiveDistanceBonus = aborted ? 0 : Math.max(0, Math.floor(run.distanceBonusCoins));
   const runTotalCoins =
-    Math.max(0, Math.floor(run.coinsEarned)) +
-    Math.max(0, Math.floor(run.distanceBonusCoins));
+    Math.max(0, Math.floor(run.coinsEarned)) + effectiveDistanceBonus;
   const totalRunCoins = runTotalCoins + levelUpBonus;
 
   const cleanScore = Math.max(0, Math.floor(run.score));
   const cleanDist = Math.max(0, Math.floor(run.distance));
+  const cleanOrbs = Math.max(0, Math.floor(run.orbs));
   const cleanHero: HeroForm = run.hero ?? current.equippedHero;
+  const hasMeaningfulProgress = cleanDist >= 5 || cleanOrbs > 0 || runTotalCoins > 0 || cleanScore > 0;
 
   const nextBestRuns: BestRunRecord[] =
-    cleanScore > 0
+    !aborted && cleanScore > 0
       ? [
           ...current.bestRuns,
           {
@@ -1016,6 +1567,7 @@ export function recordRunCompletion(
             hero: cleanHero,
             coins: runTotalCoins,
             date: today,
+            ...(run.dailyChallenge ? { mode: 'daily' as const, challengeDate: today } : {}),
           },
         ]
           .sort((a, b) => b.score - a.score)
@@ -1028,15 +1580,16 @@ export function recordRunCompletion(
     xp: nextXp,
     missionDate: today,
     missions: updatedMissions,
-    totalRuns: current.totalRuns + 1,
+    totalRuns: !aborted && hasMeaningfulProgress ? current.totalRuns + 1 : current.totalRuns,
     totalDistance: current.totalDistance + cleanDist,
-    totalOrbs: current.totalOrbs + Math.max(0, Math.floor(run.orbs)),
+    totalOrbs: current.totalOrbs + cleanOrbs,
     totalSmashes: current.totalSmashes + Math.max(0, Math.floor(run.smashedCount)),
     totalNearMisses: current.totalNearMisses + Math.max(0, Math.floor(run.nearMissesCount)),
-    bestDistance: Math.max(current.bestDistance, cleanDist),
-    bestScore: Math.max(current.bestScore, cleanScore),
-    bestCombo: Math.max(current.bestCombo, Math.floor(run.maxCombo)),
-    bossesDefeated: current.bossesDefeated + Math.max(0, Math.floor(run.sentryBossesDefeated ?? 0)),
+    bestDistance: aborted ? current.bestDistance : Math.max(current.bestDistance, cleanDist),
+    bestScore: aborted ? current.bestScore : Math.max(current.bestScore, cleanScore),
+    bestCombo: aborted ? current.bestCombo : Math.max(current.bestCombo, Math.floor(run.maxCombo)),
+    bossesDefeated:
+      current.bossesDefeated + Math.max(0, Math.floor(run.sentryBossesDefeated ?? 0)),
     bestRuns: nextBestRuns,
   };
   saveProgression(next);

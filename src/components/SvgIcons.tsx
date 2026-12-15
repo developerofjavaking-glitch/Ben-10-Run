@@ -1,5 +1,83 @@
 import React from 'react';
 import { HeroForm } from '../game/characterModels';
+import { AnimatedIcon, AnimatedIconName } from './AnimatedIcon';
+
+const GIF_HERO_FORMS = new Set<HeroForm>([
+  'ben',
+  'xlr8',
+  'diamondhead',
+  'heatblast',
+  'fourarms',
+]);
+
+export function HeroAvatarIcon({
+  form,
+  alt,
+  className = 'w-9 h-9 object-contain',
+  lazy = true,
+}: {
+  form: HeroForm;
+  alt: string;
+  className?: string;
+  lazy?: boolean;
+}) {
+  if (GIF_HERO_FORMS.has(form)) {
+    return (
+      <AnimatedIcon
+        name={form as AnimatedIconName}
+        alt={alt}
+        lazy={lazy}
+        className={className}
+      />
+    );
+  }
+  return <HeroPortraitSvg form={form} className={className} />;
+}
+
+export function DailyChallengeSvg({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <rect x="8" y="12" width="48" height="44" rx="10" fill="#0d2136" stroke="#38bdf8" strokeWidth="3.5" />
+      <rect x="8" y="12" width="48" height="14" rx="8" fill="#0284c7" />
+      <rect x="20" y="6" width="5" height="12" rx="2.5" fill="#bae6fd" />
+      <rect x="39" y="6" width="5" height="12" rx="2.5" fill="#bae6fd" />
+      <polygon points="32,30 35.5,37.5 44,38.5 37.8,44 39.4,52 32,48 24.6,52 26.2,44 20,38.5 28.5,37.5" fill="#facc15" />
+    </svg>
+  );
+}
+
+export function CosmeticsPaletteSvg({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <path
+        d="M32 8 C17 8 8 19 8 32 C8 46 19 56 32 56 C38 56 41 52 40 47 C39 43 42 40 46 40 C52 40 56 35 56 29 C56 17 45 8 32 8 Z"
+        fill="#132234"
+        stroke="#c084fc"
+        strokeWidth="3.5"
+      />
+      <circle cx="22" cy="24" r="4.5" fill="#4ade80" />
+      <circle cx="34" cy="19" r="4.5" fill="#38bdf8" />
+      <circle cx="44" cy="26" r="4.5" fill="#f97316" />
+      <circle cx="20" cy="37" r="4.5" fill="#facc15" />
+    </svg>
+  );
+}
+
+export function MysteryBoxSvg({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <rect x="10" y="10" width="44" height="44" rx="10" fill="#1e1b4b" stroke="#facc15" strokeWidth="3.5" />
+      <path
+        d="M25 25 C25 20 29 17 33 17 C37 17 41 20 41 24 C41 28 36 30 33 32 C32 33 32 35 32 37"
+        fill="none"
+        stroke="#fde047"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      />
+      <circle cx="32" cy="45" r="3.2" fill="#fde047" />
+    </svg>
+  );
+}
 
 export function Ben10TitleLockup() {
   return (
@@ -331,6 +409,118 @@ export function HeroPortraitSvg({
         <ellipse cx="59" cy="54" rx="4.2" ry="3" fill="#fde047" stroke="#450a0a" strokeWidth="1.5" />
         {/* Determined grin */}
         <path d="M36 65 Q48 70 60 65" fill="none" stroke="#450a0a" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (form === 'stinkfly') {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="sfBg" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#1e3a16" />
+            <stop offset="100%" stopColor="#071206" />
+          </radialGradient>
+        </defs>
+        <circle cx="48" cy="48" r="45" fill="url(#sfBg)" stroke="#84cc16" strokeWidth="4" />
+        {/* Translucent insect wings */}
+        <ellipse cx="22" cy="44" rx="14" ry="8" transform="rotate(-24 22 44)" fill="#bef264" fillOpacity="0.4" stroke="#d9f99d" strokeWidth="2" />
+        <ellipse cx="74" cy="44" rx="14" ry="8" transform="rotate(24 74 44)" fill="#bef264" fillOpacity="0.4" stroke="#d9f99d" strokeWidth="2" />
+        {/* Lepidopterran head & snout */}
+        <path d="M30 58 C26 36, 36 22, 48 22 C60 22, 70 36, 66 58 L56 76 L40 76 Z" fill="#65a30d" stroke="#1a2e05" strokeWidth="3" />
+        {/* Side eyestalks (4 yellow-orange compound eyes) */}
+        <line x1="34" y1="36" x2="20" y2="24" stroke="#365314" strokeWidth="4" strokeLinecap="round" />
+        <line x1="62" y1="36" x2="76" y2="24" stroke="#365314" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="19" cy="23" r="6" fill="#facc15" stroke="#1a2e05" strokeWidth="2" />
+        <circle cx="77" cy="23" r="6" fill="#facc15" stroke="#1a2e05" strokeWidth="2" />
+        <circle cx="34" cy="42" r="5" fill="#fde047" stroke="#1a2e05" strokeWidth="2" />
+        <circle cx="62" cy="42" r="5" fill="#fde047" stroke="#1a2e05" strokeWidth="2" />
+        {/* Chest Omnitrix */}
+        <circle cx="48" cy="64" r="7" fill="#070c14" stroke="#84ff4d" strokeWidth="2" />
+        <polygon points="43,60 53,60 48,64 53,68 43,68 48,64" fill="#84ff4d" />
+      </svg>
+    );
+  }
+
+  if (form === 'ghostfreak') {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="gfBg" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#2e104d" />
+            <stop offset="100%" stopColor="#090414" />
+          </radialGradient>
+        </defs>
+        <circle cx="48" cy="48" r="45" fill="url(#gfBg)" stroke="#c084fc" strokeWidth="4" />
+        {/* Spectral shroud */}
+        <path
+          d="M24 78 C22 46, 28 18, 48 18 C68 18, 74 46, 72 78 L62 72 L54 80 L48 72 L42 80 L34 72 Z"
+          fill="#d8b4fe"
+          fillOpacity="0.88"
+          stroke="#4c1d95"
+          strokeWidth="3"
+        />
+        {/* Vertical dark seam track */}
+        <path d="M48 22 C44 40, 52 54, 48 72" fill="none" stroke="#1e1b4b" strokeWidth="3.5" strokeLinecap="round" />
+        {/* Single sliding magenta-violet cyclops eye */}
+        <ellipse cx="53" cy="44" rx="8" ry="6" fill="#0f0720" />
+        <circle cx="54" cy="44" r="4.2" fill="#e879f9" />
+        <circle cx="55.5" cy="42.5" r="1.4" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (form === 'upgrade') {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="ugBg" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#083344" />
+            <stop offset="100%" stopColor="#030a12" />
+          </radialGradient>
+        </defs>
+        <circle cx="48" cy="48" r="45" fill="url(#ugBg)" stroke="#22d3ee" strokeWidth="4" />
+        {/* Galvanic Mechamorph black body with neon circuit trace */}
+        <path
+          d="M24 80 C24 58, 28 22, 48 22 C68 22, 72 58, 72 80 Z"
+          fill="#060c14"
+          stroke="#39e600"
+          strokeWidth="3"
+        />
+        <path d="M32 76 L32 54 L40 46 M64 76 L64 54 L56 46 M48 22 L48 34" fill="none" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round" />
+        {/* Glowing green optical circuit ring */}
+        <circle cx="48" cy="44" r="13" fill="none" stroke="#39e600" strokeWidth="4" />
+        <circle cx="48" cy="44" r="5" fill="#a3ff33" />
+      </svg>
+    );
+  }
+
+  if (form === 'wildmutt') {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="wmBg" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#451a03" />
+            <stop offset="100%" stopColor="#140802" />
+          </radialGradient>
+        </defs>
+        <circle cx="48" cy="48" r="45" fill="url(#wmBg)" stroke="#f59e0b" strokeWidth="4" />
+        {/* Vulpimancer spiky orange mane */}
+        <path
+          d="M18 52 L24 24 L38 30 L48 16 L58 30 L72 24 L78 52 L70 72 L48 80 L26 72 Z"
+          fill="#ea580c"
+          stroke="#431407"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        {/* Feral snout & gill slits (eyeless predator) */}
+        <path d="M30 56 C30 46, 66 46, 66 56 L60 76 C56 80, 40 80, 36 76 Z" fill="#fb923c" stroke="#431407" strokeWidth="2.5" />
+        {/* Sensory gill slits */}
+        <path d="M24 44 L33 46 M23 51 L32 52 M72 44 L63 46 M73 51 L64 52" stroke="#431407" strokeWidth="3" strokeLinecap="round" />
+        {/* Jaw fangs */}
+        <path d="M35 66 Q48 73 61 66" fill="none" stroke="#431407" strokeWidth="3" strokeLinecap="round" />
+        <polygon points="39,67 42,61 45,68" fill="#ffffff" />
+        <polygon points="51,68 54,61 57,67" fill="#ffffff" />
       </svg>
     );
   }

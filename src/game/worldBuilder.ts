@@ -60,7 +60,8 @@ export type CollectibleKind =
   | 'multiplier'
   | 'shield'
   | 'jump_shoes'
-  | 'speed_pad';
+  | 'speed_pad'
+  | 'mystery_box';
 
 export interface ActiveCollectible {
   id: number;
@@ -634,6 +635,8 @@ export class WorldEntityBuilder {
   private dronePodGeo: THREE.CylinderGeometry;
   private droneScanGeo: THREE.ConeGeometry;
   private trainLedStripGeo: THREE.BoxGeometry;
+  private mysteryBoxGeo: THREE.BoxGeometry;
+  private mysteryBoxGemGeo: THREE.OctahedronGeometry;
 
   private puFlameMat: THREE.MeshStandardMaterial;
   private puMagnetRedMat: THREE.MeshStandardMaterial;
@@ -642,6 +645,7 @@ export class WorldEntityBuilder {
   private puShieldMat: THREE.MeshStandardMaterial;
   private puShoeMat: THREE.MeshStandardMaterial;
   private puSteelMat: THREE.MeshStandardMaterial;
+  private puMysteryMat: THREE.MeshStandardMaterial;
   private headBeamMat: THREE.MeshBasicMaterial;
   private droneScanMat: THREE.MeshBasicMaterial;
   private voidPitMat: THREE.MeshBasicMaterial;
@@ -739,6 +743,8 @@ export class WorldEntityBuilder {
     this.dronePodGeo = regGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 8));
     this.droneScanGeo = regGeo(new THREE.ConeGeometry(0.62, 1.35, 12, 1, true));
     this.trainLedStripGeo = regGeo(new THREE.BoxGeometry(1.42, 0.14, 0.12));
+    this.mysteryBoxGeo = regGeo(new THREE.BoxGeometry(0.68, 0.68, 0.68));
+    this.mysteryBoxGemGeo = regGeo(new THREE.OctahedronGeometry(0.26, 0));
 
     this.puFlameMat = regMat(
       new THREE.MeshStandardMaterial({
@@ -799,6 +805,15 @@ export class WorldEntityBuilder {
         color: 0xe2e8f0,
         roughness: 0.22,
         metalness: 0.85,
+      })
+    );
+    this.puMysteryMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa855f7,
+        emissive: 0x7e22ce,
+        emissiveIntensity: 1.05,
+        roughness: 0.18,
+        metalness: 0.65,
       })
     );
     this.headBeamMat = regMat(
@@ -1634,6 +1649,17 @@ export class WorldEntityBuilder {
         guide.position.set(rx, 0.03, 0);
         group.add(guide);
       });
+    } else if (kind === 'mystery_box') {
+      const cube = new THREE.Mesh(this.mysteryBoxGeo, this.puMysteryMat);
+      cube.rotation.set(0.42, 0.62, 0.28);
+      group.add(cube);
+
+      const core = new THREE.Mesh(this.mysteryBoxGemGeo, this.puGoldMat);
+      core.position.set(0, 0.56, 0);
+      group.add(core);
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puGoldMat);
+      group.add(halo);
     } else {
       // 'shield'
       const shell = new THREE.Mesh(this.puShieldShellGeo, this.puShieldMat);
@@ -1819,12 +1845,15 @@ export function createLobbySlidingDoors(mats: GameMaterialLibrary): {
   };
 }
 
+export type BossKind = 'sentry' | 'vilgax' | 'kevin11' | 'hex';
+
 export interface SentryBossRig {
   update: (
     active: boolean,
     elapsed: number,
     warningLanes: readonly boolean[],
-    firing: boolean
+    firing: boolean,
+    kind?: BossKind
   ) => void;
   dispose: () => void;
 }
@@ -1840,9 +1869,24 @@ export function createSentryBossRig(
   const hullGeo = new THREE.SphereGeometry(1.15, 16, 12);
   const eyeGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 18);
   const rotorGeo = new THREE.BoxGeometry(1.75, 0.1, 0.24);
+  const crownGeo = new THREE.TorusGeometry(1.55, 0.08, 8, 24);
+  const pauldronGeo = new THREE.BoxGeometry(0.9, 0.85, 0.9);
   const warnGeo = new THREE.BoxGeometry(1.72, 0.08, 22);
   const beamGeo = new THREE.CylinderGeometry(0.32, 0.32, 22, 12);
 
+  const bossArmorMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    emissive: 0x1e293b,
+    emissiveIntensity: 0.4,
+    roughness: 0.3,
+    metalness: 0.72,
+  });
+  const bossCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+  });
   const warnMat = new THREE.MeshBasicMaterial({
     color: 0xfacc15,
     transparent: true,
@@ -1854,22 +1898,37 @@ export function createSentryBossRig(
   bossGroup.position.set(0, 3.6, -18.5);
   root.add(bossGroup);
 
-  const hull = new THREE.Mesh(hullGeo, mats.pylonBody);
+  const hull = new THREE.Mesh(hullGeo, bossArmorMat);
   hull.scale.set(1.45, 0.78, 1.1);
   bossGroup.add(hull);
 
-  const eye = new THREE.Mesh(eyeGeo, mats.droneEye);
+  const eye = new THREE.Mesh(eyeGeo, bossCoreMat);
   eye.rotation.x = Math.PI / 2;
   eye.position.set(0, 0, 1.05);
   bossGroup.add(eye);
 
-  const rotorL = new THREE.Mesh(rotorGeo, mats.laserBeam);
+  const rotorL = new THREE.Mesh(rotorGeo, bossCoreMat);
   rotorL.position.set(-1.35, 0.75, 0);
   bossGroup.add(rotorL);
 
-  const rotorR = new THREE.Mesh(rotorGeo, mats.laserBeam);
+  const rotorR = new THREE.Mesh(rotorGeo, bossCoreMat);
   rotorR.position.set(1.35, 0.75, 0);
   bossGroup.add(rotorR);
+
+  const pauldronL = new THREE.Mesh(pauldronGeo, bossArmorMat);
+  pauldronL.position.set(-1.45, 0.22, 0);
+  pauldronL.visible = false;
+  bossGroup.add(pauldronL);
+
+  const pauldronR = new THREE.Mesh(pauldronGeo, bossArmorMat);
+  pauldronR.position.set(1.45, 0.22, 0);
+  pauldronR.visible = false;
+  bossGroup.add(pauldronR);
+
+  const runeHalo = new THREE.Mesh(crownGeo, bossCoreMat);
+  runeHalo.position.set(0, 0.4, -0.3);
+  runeHalo.visible = false;
+  bossGroup.add(runeHalo);
 
   const warnStrips: THREE.Mesh[] = [];
   const activeBeams: THREE.Mesh[] = [];
@@ -1881,7 +1940,7 @@ export function createSentryBossRig(
     root.add(strip);
     warnStrips.push(strip);
 
-    const beam = new THREE.Mesh(beamGeo, mats.laserBeam);
+    const beam = new THREE.Mesh(beamGeo, bossCoreMat);
     beam.rotation.x = Math.PI / 2;
     beam.position.set(LANE_X[lane], 1.15, -7.5);
     beam.visible = false;
@@ -1889,19 +1948,67 @@ export function createSentryBossRig(
     activeBeams.push(beam);
   }
 
+  let lastKind: BossKind | null = null;
+
   const update = (
     active: boolean,
     elapsed: number,
     warningLanes: readonly boolean[],
-    firing: boolean
+    firing: boolean,
+    kind: BossKind = 'sentry'
   ) => {
     root.visible = active;
     if (!active) return;
+
+    if (kind !== lastKind) {
+      lastKind = kind;
+      if (kind === 'vilgax') {
+        bossArmorMat.color.setHex(0x450a0a);
+        bossArmorMat.emissive.setHex(0x7f1d1d);
+        bossCoreMat.color.setHex(0xf97316);
+        bossCoreMat.emissive.setHex(0xea580c);
+        hull.scale.set(1.55, 1.05, 1.15);
+        pauldronL.visible = true;
+        pauldronR.visible = true;
+        runeHalo.visible = false;
+      } else if (kind === 'kevin11') {
+        bossArmorMat.color.setHex(0x312e81);
+        bossArmorMat.emissive.setHex(0x4c1d95);
+        bossCoreMat.color.setHex(0xa855f7);
+        bossCoreMat.emissive.setHex(0x9333ea);
+        hull.scale.set(1.65, 1.15, 1.25);
+        pauldronL.visible = true;
+        pauldronR.visible = true;
+        runeHalo.visible = false;
+      } else if (kind === 'hex') {
+        bossArmorMat.color.setHex(0x1f2937);
+        bossArmorMat.emissive.setHex(0x701a75);
+        bossCoreMat.color.setHex(0xe879f9);
+        bossCoreMat.emissive.setHex(0xd946ef);
+        hull.scale.set(1.15, 1.35, 1.0);
+        pauldronL.visible = false;
+        pauldronR.visible = false;
+        runeHalo.visible = true;
+      } else {
+        bossArmorMat.color.copy(mats.pylonBody.color);
+        bossArmorMat.emissive.setHex(0x1e293b);
+        bossCoreMat.color.setHex(0xef4444);
+        bossCoreMat.emissive.setHex(0xdc2626);
+        hull.scale.set(1.45, 0.78, 1.1);
+        pauldronL.visible = false;
+        pauldronR.visible = false;
+        runeHalo.visible = false;
+      }
+    }
 
     bossGroup.position.y = 3.5 + Math.sin(elapsed * 3.4) * 0.28;
     bossGroup.position.x = Math.sin(elapsed * 1.9) * 0.6;
     rotorL.rotation.y = elapsed * 24;
     rotorR.rotation.y = -elapsed * 24;
+    if (runeHalo.visible) {
+      runeHalo.rotation.z = elapsed * 3.2;
+      runeHalo.rotation.x = Math.sin(elapsed * 2) * 0.25;
+    }
 
     warnMat.opacity = 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.45;
     const beamPulse = 0.9 + Math.sin(elapsed * 28) * 0.14;
@@ -1923,8 +2030,12 @@ export function createSentryBossRig(
       hullGeo.dispose();
       eyeGeo.dispose();
       rotorGeo.dispose();
+      crownGeo.dispose();
+      pauldronGeo.dispose();
       warnGeo.dispose();
       beamGeo.dispose();
+      bossArmorMat.dispose();
+      bossCoreMat.dispose();
       warnMat.dispose();
     },
   };
@@ -1984,6 +2095,75 @@ export function createSpeedLinePool(scene: THREE.Scene): SpeedLinePool {
       }
       dummy.position.set(px[i], py[i], pz[i]);
       dummy.scale.set(1, 1, 0.6 + intensity * 0.9);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  return {
+    update,
+    dispose: () => {
+      scene.remove(mesh);
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+export interface WeatherPool {
+  update: (dt: number, intensity: number) => void;
+  dispose: () => void;
+}
+
+export function createWeatherPool(scene: THREE.Scene): WeatherPool {
+  const COUNT = 84;
+  const geo = new THREE.BoxGeometry(0.025, 0.95, 0.025);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.visible = false;
+  scene.add(mesh);
+
+  const rx = new Float32Array(COUNT);
+  const ry = new Float32Array(COUNT);
+  const rz = new Float32Array(COUNT);
+  const rSpd = new Float32Array(COUNT);
+  const dummy = new THREE.Object3D();
+
+  const resetDrop = (i: number, randomY: boolean) => {
+    rx[i] = (Math.random() - 0.5) * 14;
+    ry[i] = randomY ? Math.random() * 14 : 11 + Math.random() * 5;
+    rz[i] = -34 + Math.random() * 44;
+    rSpd[i] = 24 + Math.random() * 14;
+  };
+
+  for (let i = 0; i < COUNT; i++) {
+    resetDrop(i, true);
+  }
+
+  const update = (dt: number, intensity: number) => {
+    if (intensity <= 0.03) {
+      mesh.visible = false;
+      return;
+    }
+    mesh.visible = true;
+    mat.opacity = Math.min(0.45, intensity * 0.42);
+    for (let i = 0; i < COUNT; i++) {
+      ry[i] -= rSpd[i] * dt;
+      rz[i] += 12 * dt;
+      if (ry[i] < 0 || rz[i] > 12) {
+        resetDrop(i, false);
+      }
+      dummy.position.set(rx[i], ry[i], rz[i]);
+      dummy.rotation.set(0.24, 0, -0.08);
+      dummy.scale.setScalar(1);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }

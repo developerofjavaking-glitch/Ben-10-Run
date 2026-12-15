@@ -3,21 +3,30 @@ import {
   applyMissionClaim,
   claimAchievement,
   claimDailyStreak,
+  claimWelcomeBonus,
   createDailyMissions,
   DAILY_STREAK_REWARDS,
   defaultProgressionState,
+  equipCosmetic,
   getAchievementList,
   getDailyStreakStatus,
   getPowerUpDuration,
+  getWelcomeBonusStatus,
+  HERO_CATALOG,
+  loadPendingRun,
   loadProgression,
   MAX_BEST_RUNS,
   migrateProgression,
   PROGRESSION_VERSION,
+  purchaseCosmetic,
   recordRevivePurchase,
   recordRunCompletion,
+  recoverPendingRun,
+  savePendingRun,
   saveProgression,
+  WELCOME_BONUS_REWARDS,
 } from '../progression';
-import { loadSettings, saveSettings } from '../settings';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../settings';
 import {
   hasStorageWarning,
   onStorageFallback,
@@ -86,6 +95,37 @@ describe('progression migrations & sanitization', () => {
     expect(migrated.version).toBe(PROGRESSION_VERSION);
     expect(migrated.streakDay).toBe(7);
     expect(migrated.achievementsClaimed).toEqual(['first_run']);
+    expect(migrated.unlockedCosmetics).toEqual([
+      'skin_classic',
+      'trail_omni_green',
+      'train_standard',
+    ]);
+  });
+
+  it('migrates v6 saves cleanly to v7 and supports all 9 heroes', () => {
+    const v6 = {
+      ...defaultProgressionState(new Date('2026-12-15T10:00:00Z')),
+      version: 6,
+      coins: 999,
+      unlockedHeroes: ['ben', 'stinkfly', 'ghostfreak', 'upgrade', 'wildmutt'],
+    };
+    safeSetItem('ben10run_progression_v1', JSON.stringify(v6));
+    const loaded = loadProgression(new Date('2026-12-15T10:00:00Z'));
+    expect(loaded.version).toBe(7);
+    expect(loaded.coins).toBe(999);
+    expect(loaded.unlockedHeroes).toEqual([
+      'ben',
+      'stinkfly',
+      'ghostfreak',
+      'upgrade',
+      'wildmutt',
+    ]);
+    expect(loaded.equippedCosmetics).toEqual({
+      skin: 'skin_classic',
+      trail: 'trail_omni_green',
+      trainTheme: 'train_standard',
+    });
+    expect(HERO_CATALOG).toHaveLength(9);
   });
 });
 
@@ -244,6 +284,7 @@ describe('resilient storage & wave passability invariants', () => {
 
     // Subsequent failing writes must not emit duplicate warnings
     saveSettings({
+      ...DEFAULT_SETTINGS,
       musicVolume: 0.5,
       sfxVolume: 0.5,
       quality: 'low',
@@ -305,7 +346,7 @@ describe('resilient storage & wave passability invariants', () => {
       },
       now
     );
-    expect(PROGRESSION_VERSION).toBe(6);
+    expect(PROGRESSION_VERSION).toBe(7);
     expect(leveled.xp).toBe(110);
     expect(leveled.coins).toBe(100 + 10 + 5 + 50);
 
@@ -331,4 +372,104 @@ describe('resilient storage & wave passability invariants', () => {
     expect(top[0].score).toBe(4800);
   });
 });
+
+describe('mid-run recovery, aborted pause-quit exploit prevention, welcome pack & cosmetics', () => {
+  it('saves and recovers interrupted mid-run checkpoints once without double-crediting (Bug #2)', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const initial = { ...defaultProgressionState(now), coins: 100, xp: 0 };
+    savePendingRun({
+      runId: 'run-crash-1',
+      timestamp: now.getTime(),
+      coinsEarned: 35,
+      orbs: 28,
+      distance: 320,
+      score: 2100,
+      pickups: 2,
+      smashedCount: 3,
+      nearMissesCount: 1,
+      maxCombo: 9,
+      slidesCount: 2,
+      distanceAsXlr8: 0,
+      orbsAsHeatblast: 0,
+      sentryBossesDefeated: 0,
+      hero: 'ben',
+    });
+
+    expect(loadPendingRun()).not.toBeNull();
+    const recovered = recoverPendingRun(initial, now);
+    expect(recovered).not.toBeNull();
+    expect(recovered!.recoveredCoins).toBe(35);
+    expect(recovered!.recoveredDistance).toBe(320);
+    expect(recovered!.nextState.coins).toBe(135);
+    // Pending key must be cleared after recovery
+    expect(loadPendingRun()).toBeNull();
+    expect(recoverPendingRun(recovered!.nextState, now)).toBeNull();
+  });
+
+  it('forfeits distance bonus, records, and totalRuns increment on aborted pause-quit (Bug #4)', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const initial = { ...defaultProgressionState(now), coins: 50 };
+    const afterAbort = recordRunCompletion(
+      initial,
+      {
+        coinsEarned: 22,
+        distanceBonusCoins: 25,
+        orbs: 22,
+        distance: 550,
+        score: 9999,
+        pickups: 3,
+        smashedCount: 2,
+        nearMissesCount: 1,
+        maxCombo: 15,
+        slidesCount: 0,
+        distanceAsXlr8: 0,
+        orbsAsHeatblast: 0,
+        hero: 'stinkfly',
+        aborted: true,
+      },
+      now
+    );
+
+    // Orbs earned & XP are banked, while distanceBonusCoins & records are withheld
+    expect(afterAbort.coins).toBe(50 + 22);
+    expect(afterAbort.totalRuns).toBe(0);
+    expect(afterAbort.bestScore).toBe(0);
+    expect(afterAbort.bestDistance).toBe(0);
+    expect(afterAbort.bestCombo).toBe(0);
+    expect(afterAbort.bestRuns).toEqual([]);
+  });
+
+  it('awards 7-day welcome pack once per calendar day with booster drops', () => {
+    const day1 = new Date(2026, 11, 15, 10, 0, 0);
+    const day2 = new Date(2026, 11, 16, 10, 0, 0);
+    let state = defaultProgressionState(day1);
+
+    const status1 = getWelcomeBonusStatus(state, day1);
+    expect(status1.canClaimToday).toBe(true);
+    expect(status1.nextDay).toBe(1);
+
+    state = claimWelcomeBonus(state, day1)!;
+    expect(state.coins).toBe(120 + WELCOME_BONUS_REWARDS[0].coins);
+    expect(claimWelcomeBonus(state, day1)).toBeNull();
+
+    state = claimWelcomeBonus(state, day2)!;
+    expect(state.welcomeDay).toBe(2);
+    expect(state.boosters.startShield).toBe(1);
+  });
+
+  it('unlocks and equips cosmetics while rejecting unaffordable purchases', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const poor = { ...defaultProgressionState(now), coins: 20 };
+    expect(purchaseCosmetic(poor, 'skin_galvan_silver')).toBeNull();
+
+    const rich = { ...defaultProgressionState(now), coins: 500 };
+    const unlocked = purchaseCosmetic(rich, 'skin_galvan_silver')!;
+    expect(unlocked.coins).toBe(320);
+    expect(unlocked.equippedCosmetics.skin).toBe('skin_galvan_silver');
+
+    const swappedBack = equipCosmetic(unlocked, 'skin_classic')!;
+    expect(swappedBack.equippedCosmetics.skin).toBe('skin_classic');
+  });
+});
+
 

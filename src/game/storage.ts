@@ -56,6 +56,19 @@ export function safeSetItem(key: string, value: string): boolean {
   return false;
 }
 
+export function safeRemoveItem(key: string): boolean {
+  memoryStorage.delete(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
+      return true;
+    }
+  } catch {
+    notifyStorageFallback();
+  }
+  return false;
+}
+
 export function resetStorageFallbackForTests(): void {
   memoryStorage.clear();
   warningEmitted = false;

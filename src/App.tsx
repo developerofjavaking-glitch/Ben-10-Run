@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Calendar,
   Check,
   ChevronUp,
   Pause,
@@ -29,8 +30,9 @@ import {
   SettingsModal,
   ShopModal,
   ShopTab,
+  WelcomeBonusModal,
 } from './components/StationOverlays';
-import { Ben10TitleLockup } from './components/SvgIcons';
+import { Ben10TitleLockup, HeroAvatarIcon } from './components/SvgIcons';
 import { useAccessibleModal } from './components/useAccessibleModal';
 import { soundManager } from './game/audio';
 import { HeroForm } from './game/characterModels';
@@ -42,19 +44,24 @@ import {
   BoosterKind,
   claimAchievement,
   claimDailyStreak,
+  claimWelcomeBonus,
+  CosmeticId,
   DailyMission,
   getClaimableAchievementsCount,
   getDailyStreakStatus,
   getLevelInfo,
   getTodayDateKey,
+  getWelcomeBonusStatus,
   HERO_CATALOG,
   loadProgression,
   markTutorialCompleted,
   MAX_UPGRADE_LEVEL,
   PowerUpUpgradeKind,
   ProgressionState,
+  purchaseCosmetic,
   recordRevivePurchase,
   recordRunCompletion,
+  recoverPendingRun,
   saveProgression,
   UPGRADE_COSTS,
 } from './game/progression';
@@ -99,15 +106,19 @@ const INITIAL_HUD: HudSnapshot = {
   comboCount: 0,
   comboMultiplier: 1,
   closeCall: null,
+  styleCallout: null,
   recentPickup: null,
   hudNotice: null,
   revivesUsed: 0,
   reviveCost: 50,
   reviveTimer: 0,
   reviveDuration: 5,
+  revivePaused: false,
   countdownText: '',
   trainWarningLane: null,
   bossActive: false,
+  bossKind: 'sentry',
+  bossName: 'SENTRY DRONE',
   bossWarningLanes: [false, false, false],
   bossFiring: false,
   surgeCharge: 0,
@@ -116,46 +127,67 @@ const INITIAL_HUD: HudSnapshot = {
   surgeDuration: 2.8,
   zoneIndex: 0,
   zoneLabel: 'BELLWOOD CENTRAL',
+  dailyChallenge: false,
+  dailyChallengeDate: '',
 };
 
 const FORM_LABELS: Record<
   HeroForm,
-  { name: string; shortName: string; perk: string; accent: string; icon: AnimatedIconName }
+  { name: string; shortName: string; perk: string; accent: string }
 > = {
   ben: {
     name: 'Ben Tennyson',
     shortName: 'Ben 10',
     perk: 'Balanced Runner',
     accent: '#4ade80',
-    icon: 'ben',
   },
   xlr8: {
     name: 'XLR8',
     shortName: 'XLR8',
     perk: '1.42x Speed · 4.4m Magnet',
     accent: '#38bdf8',
-    icon: 'xlr8',
   },
   diamondhead: {
     name: 'Diamondhead',
     shortName: 'Diamondhead',
     perk: 'Crystal Smasher (+200)',
     accent: '#2dd4bf',
-    icon: 'diamondhead',
+  },
+  stinkfly: {
+    name: 'Stinkfly',
+    shortName: 'Stinkfly',
+    perk: 'High Leap · Wing Hover Glide',
+    accent: '#84cc16',
   },
   heatblast: {
     name: 'Heatblast',
     shortName: 'Heatblast',
     perk: '2X Orb Coins · Flame Dash',
     accent: '#f97316',
-    icon: 'heatblast',
+  },
+  ghostfreak: {
+    name: 'Ghostfreak',
+    shortName: 'Ghostfreak',
+    perk: 'Spectral Phase (+180)',
+    accent: '#c084fc',
   },
   fourarms: {
     name: 'Four Arms',
     shortName: 'Four Arms',
-    perk: 'Titan Smash (+250) · 3.2m Pull',
+    perk: 'Titan Smash (+250) · Train Bash',
     accent: '#ef4444',
-    icon: 'fourarms',
+  },
+  upgrade: {
+    name: 'Upgrade',
+    shortName: 'Upgrade',
+    perk: '3.8m Pull · 1.5x Orb Score',
+    accent: '#22d3ee',
+  },
+  wildmutt: {
+    name: 'Wildmutt',
+    shortName: 'Wildmutt',
+    perk: 'Feral Sprint · 2x Near-Miss',
+    accent: '#f59e0b',
   },
 };
 
@@ -213,6 +245,7 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RunnerEngine | null>(null);
   const pendingStartRef = useRef(false);
+  const pendingDailyStartRef = useRef(false);
   const [engineReady, setEngineReady] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [debugEnabled] = useState(
@@ -244,9 +277,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [bestRunsOpen, setBestRunsOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimeoutRef = useRef<number | null>(null);
   const [autoQualityToast, setAutoQualityToast] = useState(false);
+  const [recoveryToast, setRecoveryToast] = useState<string | null>(null);
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
   const [bootAntialias, setBootAntialias] = useState<boolean | undefined>(undefined);
   const pauseModalRef = useRef<HTMLDivElement | null>(null);
@@ -348,6 +383,27 @@ export default function App() {
   }, [storageNotice]);
 
   useEffect(() => {
+    if (!recoveryToast) return;
+    const id = window.setTimeout(() => setRecoveryToast(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [recoveryToast]);
+
+  // Recover any mid-run checkpoint from an unexpected tab close / mobile kill (Bug #2)
+  useEffect(() => {
+    const recovered = recoverPendingRun(progressionRef.current);
+    if (recovered) {
+      progressionRef.current = recovered.nextState;
+      setProgression(recovered.nextState);
+      if (recovered.recoveredCoins > 0 || recovered.recoveredDistance >= 5) {
+        setRecoveryToast(
+          `Recovered +${recovered.recoveredCoins} Orbs (${recovered.recoveredDistance}m) from interrupted run`
+        );
+      }
+    }
+    soundManager.setHapticsEnabled(settingsRef.current.hapticsEnabled);
+  }, []);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -374,13 +430,16 @@ export default function App() {
             const next = recordRunCompletion(progressionRef.current, summary);
             progressionRef.current = next;
             setProgression(next);
-            if (summary.score > 0) {
+            if (summary.score > 0 && !summary.aborted) {
+              const today = getTodayDateKey();
               void defaultLeaderboardProvider.submit({
                 playerName: 'Bellwood Runner',
                 score: summary.score,
                 distance: summary.distance,
                 hero: summary.hero,
-                date: getTodayDateKey(),
+                date: today,
+                mode: summary.dailyChallenge ? 'daily' : 'standard',
+                ...(summary.dailyChallenge ? { challengeDate: today } : {}),
               });
             }
           },
@@ -427,11 +486,16 @@ export default function App() {
         const currentSettings = settingsRef.current;
         engine.setQuality(currentSettings.quality);
         engine.setSwipeEnabled(currentSettings.controlMode !== 'arrows');
+        engine.setControlTuning({
+          swipeSensitivity: currentSettings.swipeSensitivity,
+          inputBufferMs: currentSettings.inputBufferMs,
+        });
         engine.setColorblindMode(currentSettings.colorblindMode);
         engine.syncLoadout({
           equippedHero: currentProg.equippedHero,
           upgrades: currentProg.upgrades,
           armedBoosters: currentProg.armedBoosters,
+          equippedCosmetics: currentProg.equippedCosmetics,
           bestScore: currentProg.bestScore,
           bestDistance: currentProg.bestDistance,
         });
@@ -443,7 +507,11 @@ export default function App() {
         setEngineError(null);
         setEngineReady(true);
 
-        if (pendingStartRef.current) {
+        if (pendingDailyStartRef.current) {
+          pendingDailyStartRef.current = false;
+          pendingStartRef.current = false;
+          engine.startRun({ dailyChallenge: true, dateKey: getTodayDateKey() });
+        } else if (pendingStartRef.current) {
           pendingStartRef.current = false;
           engine.startRun();
         }
@@ -466,6 +534,7 @@ export default function App() {
       equippedHero: progression.equippedHero,
       upgrades: progression.upgrades,
       armedBoosters: progression.armedBoosters,
+      equippedCosmetics: progression.equippedCosmetics,
       bestScore: progression.bestScore,
       bestDistance: progression.bestDistance,
     });
@@ -473,13 +542,20 @@ export default function App() {
     progression.equippedHero,
     progression.upgrades,
     progression.armedBoosters,
+    progression.equippedCosmetics,
     progression.bestScore,
     progression.bestDistance,
   ]);
 
   useEffect(() => {
     engineRef.current?.setUiBlocked(
-      shopOpen || missionsOpen || loadoutOpen || settingsOpen || achievementsOpen || bestRunsOpen
+      shopOpen ||
+        missionsOpen ||
+        loadoutOpen ||
+        settingsOpen ||
+        achievementsOpen ||
+        bestRunsOpen ||
+        welcomeOpen
     );
   }, [
     shopOpen,
@@ -488,6 +564,7 @@ export default function App() {
     settingsOpen,
     achievementsOpen,
     bestRunsOpen,
+    welcomeOpen,
     engineReady,
   ]);
 
@@ -496,8 +573,13 @@ export default function App() {
     saveSettings(next);
     soundManager.setMusicVolume(next.musicVolume);
     soundManager.setSfxVolume(next.sfxVolume);
+    soundManager.setHapticsEnabled(next.hapticsEnabled);
     engineRef.current?.setQuality(next.quality);
     engineRef.current?.setSwipeEnabled(next.controlMode !== 'arrows');
+    engineRef.current?.setControlTuning({
+      swipeSensitivity: next.swipeSensitivity,
+      inputBufferMs: next.inputBufferMs,
+    });
     engineRef.current?.setColorblindMode(next.colorblindMode);
   }, []);
 
@@ -505,22 +587,49 @@ export default function App() {
     return engineRef.current?.getDebugStats() ?? null;
   }, []);
 
-  const handleStart = useCallback(() => {
-    soundManager.unlock();
+  const closeAllModals = useCallback(() => {
     setShopOpen(false);
     setMissionsOpen(false);
     setLoadoutOpen(false);
     setSettingsOpen(false);
     setAchievementsOpen(false);
     setBestRunsOpen(false);
+    setWelcomeOpen(false);
+  }, []);
+
+  const handleStart = useCallback(() => {
+    soundManager.unlock();
+    closeAllModals();
     setShareCopied(false);
     setTutorialStep(0);
     if (engineRef.current) {
-      engineRef.current.startRun();
+      engineRef.current.startRun({ dailyChallenge: false });
     } else {
+      pendingDailyStartRef.current = false;
       pendingStartRef.current = true;
     }
-  }, []);
+  }, [closeAllModals]);
+
+  const handleDailyStart = useCallback(() => {
+    soundManager.unlock();
+    closeAllModals();
+    setShareCopied(false);
+    setTutorialStep(0);
+    if (engineRef.current) {
+      engineRef.current.startRun({ dailyChallenge: true, dateKey: getTodayDateKey() });
+    } else {
+      pendingStartRef.current = false;
+      pendingDailyStartRef.current = true;
+    }
+  }, [closeAllModals]);
+
+  const handleRestartCurrentMode = useCallback(() => {
+    if (hud.dailyChallenge) {
+      handleDailyStart();
+    } else {
+      handleStart();
+    }
+  }, [hud.dailyChallenge, handleDailyStart, handleStart]);
 
   const handlePauseToggle = useCallback(() => {
     soundManager.unlock();
@@ -530,25 +639,30 @@ export default function App() {
 
   const handleReturnTitle = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setMissionsOpen(false);
-    setLoadoutOpen(false);
-    setSettingsOpen(false);
-    setAchievementsOpen(false);
-    setBestRunsOpen(false);
+    closeAllModals();
     setShareCopied(false);
     engineRef.current?.returnToTitle();
-  }, []);
+  }, [closeAllModals]);
 
+  // Bug #1 fix: deduct revive cost BEFORE calling engine.reviveRun(), using engine's authoritative cost
   const handleRevive = useCallback(() => {
     soundManager.unlock();
-    if (progressionRef.current.coins < hud.reviveCost) return;
-    if (!engineRef.current?.reviveRun()) return;
-    const next = recordRevivePurchase(progressionRef.current, hud.reviveCost);
+    const engine = engineRef.current;
+    if (!engine || !engine.canRevive()) return;
+    const cost = engine.getReviveCost();
+    const prev = progressionRef.current;
+    const next = recordRevivePurchase(prev, cost);
     if (!next) return;
+    const revived = engine.reviveRun();
+    if (!revived) {
+      progressionRef.current = prev;
+      saveProgression(prev);
+      setProgression(prev);
+      return;
+    }
     progressionRef.current = next;
     setProgression(next);
-  }, [hud.reviveCost]);
+  }, []);
 
   const handleDeclineRevive = useCallback(() => {
     soundManager.unlock();
@@ -708,6 +822,25 @@ export default function App() {
     soundManager.play('transform');
   }, []);
 
+  const handleClaimWelcomeBonus = useCallback(() => {
+    soundManager.unlock();
+    const next = claimWelcomeBonus(progressionRef.current);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    soundManager.play('transform');
+  }, []);
+
+  const handleBuyOrEquipCosmetic = useCallback((id: CosmeticId) => {
+    soundManager.unlock();
+    const wasUnlocked = progressionRef.current.unlockedCosmetics.includes(id);
+    const next = purchaseCosmetic(progressionRef.current, id);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    soundManager.play(wasUnlocked ? 'lane' : 'transform');
+  }, []);
+
   const handleShareScore = useCallback(async () => {
     const shareText = `I ran ${hud.distance.toLocaleString()}m and scored ${hud.score.toLocaleString()} in Ben 10 Run! Can you beat me?`;
     try {
@@ -735,66 +868,51 @@ export default function App() {
     }
   }, [hud.distance, hud.score]);
 
-  const openShop = useCallback((tab: ShopTab = 'heroes') => {
-    soundManager.unlock();
-    setMissionsOpen(false);
-    setLoadoutOpen(false);
-    setSettingsOpen(false);
-    setAchievementsOpen(false);
-    setBestRunsOpen(false);
-    setShopTab(tab);
-    setShopOpen(true);
-  }, []);
+  const openShop = useCallback(
+    (tab: ShopTab = 'heroes') => {
+      soundManager.unlock();
+      closeAllModals();
+      setShopTab(tab);
+      setShopOpen(true);
+    },
+    [closeAllModals]
+  );
 
   const openMissions = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setLoadoutOpen(false);
-    setSettingsOpen(false);
-    setAchievementsOpen(false);
-    setBestRunsOpen(false);
+    closeAllModals();
     setMissionsOpen(true);
-  }, []);
+  }, [closeAllModals]);
 
   const openLoadout = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setMissionsOpen(false);
-    setSettingsOpen(false);
-    setAchievementsOpen(false);
-    setBestRunsOpen(false);
+    closeAllModals();
     setLoadoutOpen(true);
-  }, []);
+  }, [closeAllModals]);
 
   const openSettings = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setMissionsOpen(false);
-    setLoadoutOpen(false);
-    setAchievementsOpen(false);
-    setBestRunsOpen(false);
+    closeAllModals();
     setSettingsOpen(true);
-  }, []);
+  }, [closeAllModals]);
 
   const openAchievements = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setMissionsOpen(false);
-    setLoadoutOpen(false);
-    setSettingsOpen(false);
-    setBestRunsOpen(false);
+    closeAllModals();
     setAchievementsOpen(true);
-  }, []);
+  }, [closeAllModals]);
 
   const openBestRuns = useCallback(() => {
     soundManager.unlock();
-    setShopOpen(false);
-    setMissionsOpen(false);
-    setLoadoutOpen(false);
-    setSettingsOpen(false);
-    setAchievementsOpen(false);
+    closeAllModals();
     setBestRunsOpen(true);
-  }, []);
+  }, [closeAllModals]);
+
+  const openWelcome = useCallback(() => {
+    soundManager.unlock();
+    closeAllModals();
+    setWelcomeOpen(true);
+  }, [closeAllModals]);
 
   const closeShop = useCallback(() => {
     setShopOpen(false);
@@ -820,6 +938,10 @@ export default function App() {
 
   const closeBestRuns = useCallback(() => {
     setBestRunsOpen(false);
+  }, []);
+
+  const closeWelcome = useCallback(() => {
+    setWelcomeOpen(false);
   }, []);
 
   const triggerArrowAction = useCallback(
@@ -871,6 +993,7 @@ export default function App() {
 
   const levelInfo = useMemo(() => getLevelInfo(progression.xp), [progression.xp]);
   const streakStatus = useMemo(() => getDailyStreakStatus(progression), [progression]);
+  const welcomeStatus = useMemo(() => getWelcomeBonusStatus(progression), [progression]);
   const armedBoostersCount =
     (progression.armedBoosters.headstart ? 1 : 0) +
     (progression.armedBoosters.startShield ? 1 : 0);
@@ -886,6 +1009,19 @@ export default function App() {
     () => progression.missions.filter((m) => m.progress >= m.target).length,
     [progression.missions]
   );
+
+  const splitBtnSize =
+    settings.buttonScale === 'compact'
+      ? 'w-12 h-12 sm:w-14 sm:h-14'
+      : settings.buttonScale === 'large'
+        ? 'w-16 h-16 [@media(min-height:520px)]:w-[74px] [@media(min-height:520px)]:h-[74px] [@media(min-height:520px)]:sm:w-20 [@media(min-height:520px)]:sm:h-20'
+        : 'w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px]';
+  const oneHandBtnSize =
+    settings.buttonScale === 'compact'
+      ? 'w-11 h-11 sm:w-13 sm:h-13'
+      : settings.buttonScale === 'large'
+        ? 'w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px]'
+        : 'w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16';
 
   const activePowerUps: {
     kind: PowerUpKind | 'turbo';
@@ -989,8 +1125,8 @@ export default function App() {
     const laneNames = ['Left', 'Center', 'Right'] as const;
     const dangerSummary = hud.bossActive
       ? hud.bossFiring
-        ? 'Sentry Laser Firing'
-        : 'Sentry Boss targeting lanes'
+        ? `${hud.bossName} firing`
+        : `${hud.bossName} targeting lanes`
       : hud.trainWarningLane !== null
         ? `Express train incoming in ${laneNames[hud.trainWarningLane]} lane`
         : '';
@@ -1021,7 +1157,7 @@ export default function App() {
               {hud.bossActive
                 ? hud.bossFiring
                   ? 'LASER FIRE!'
-                  : 'BOSS LOCK'
+                  : hud.bossName
                 : 'EXPRESS'}
             </span>
             <div className="flex items-center gap-1 text-[10px] font-display font-bold leading-none shrink-0">
@@ -1075,6 +1211,24 @@ export default function App() {
               type="button"
               onClick={() => setAutoQualityToast(false)}
               aria-label="Dismiss graphics notice"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
+        {recoveryToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-no-swipe
+            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0d2216]/96 border border-[#39e600]/60 px-3.5 py-2 text-xs font-semibold text-[#84ff4d] shadow-2xl max-w-full"
+          >
+            <span>{recoveryToast}</span>
+            <button
+              type="button"
+              onClick={() => setRecoveryToast(null)}
+              aria-label="Dismiss recovery notice"
               className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
             >
               OK
@@ -1275,6 +1429,44 @@ export default function App() {
                 Drag hero to inspect · Tap to pose
               </div>
 
+              {/* Conditional 7-Day Welcome Supply Pack Card */}
+              {!welcomeStatus.completed && welcomeStatus.canClaimToday && welcomeStatus.reward && (
+                <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#111e33]/95 border border-sky-400/55 px-3 py-2 shadow-lg">
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={openWelcome}
+                    className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-[#162d47] border border-sky-400/45 flex items-center justify-center shrink-0">
+                      <AnimatedIcon
+                        name="gift"
+                        alt=""
+                        lazy={false}
+                        className="w-6 h-6 object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
+                        7-Day Welcome Pack · Day {welcomeStatus.nextDay}/7
+                      </div>
+                      <div className="text-[11px] text-sky-200/85 truncate">
+                        {welcomeStatus.reward.title} · Tap to view calendar
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handleClaimWelcomeBonus}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-95 text-slate-950 font-display font-bold text-xs sm:text-sm cursor-pointer shrink-0"
+                  >
+                    <AnimatedIcon name="orb" alt="" lazy={false} className="w-4 h-4 object-contain" />
+                    <span>Claim +{welcomeStatus.reward.coins}</span>
+                  </button>
+                </div>
+              )}
+
               {/* Conditional Daily Login Streak Reward Card */}
               {streakStatus.canClaim && (
                 <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#102419]/95 border border-[#39e600]/60 px-3 py-2 shadow-lg">
@@ -1317,8 +1509,8 @@ export default function App() {
                   className="flex items-center justify-between gap-2.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/95 hover:bg-[#12202e] active:scale-[0.99] border border-white/15 text-left cursor-pointer sm:flex-1"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <AnimatedIcon
-                      name={equippedMeta.icon}
+                    <HeroAvatarIcon
+                      form={progression.equippedHero}
                       alt={equippedMeta.name}
                       lazy={false}
                       className="w-7 h-7 shrink-0 object-contain"
@@ -1343,27 +1535,27 @@ export default function App() {
                   </span>
                 </button>
 
-                <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                <div className="grid grid-cols-3 sm:flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     data-no-swipe
                     onClick={() => openShop('heroes')}
-                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl bg-[#09121b]/95 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/95 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
                   >
                     <AnimatedIcon
                       name="shop"
                       alt="Shop"
                       lazy={false}
-                      className="w-6 h-6 shrink-0 object-contain"
+                      className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                     />
-                    <span className="font-display text-sm font-bold text-white">Shop</span>
+                    <span className="font-display text-xs sm:text-sm font-bold text-white">Shop</span>
                   </button>
 
                   <button
                     type="button"
                     data-no-swipe
                     onClick={openMissions}
-                    className={`relative inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl active:scale-95 border text-left transition-transform cursor-pointer ${
+                    className={`relative inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 py-2 rounded-xl active:scale-95 border text-left transition-transform cursor-pointer ${
                       claimableMissionsCount > 0
                         ? 'bg-[#142b1c]/95 hover:bg-[#193623] border-[#39e600]/80'
                         : 'bg-[#09121b]/95 hover:bg-[#132436] border-white/16'
@@ -1373,10 +1565,10 @@ export default function App() {
                       name="mission"
                       alt="Missions"
                       lazy={false}
-                      className="w-6 h-6 shrink-0 object-contain"
+                      className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                     />
                     <span className="leading-tight">
-                      <span className="block font-display text-sm font-bold text-white">
+                      <span className="block font-display text-xs sm:text-sm font-bold text-white">
                         Missions
                       </span>
                       <span
@@ -1391,13 +1583,31 @@ export default function App() {
                     </span>
                   </button>
 
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handleDailyStart}
+                    title={`Play Today's Seeded Daily Challenge (${getTodayDateKey()})`}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#0d1d2d]/95 hover:bg-[#142d46] active:scale-95 border border-sky-400/55 text-left transition-transform cursor-pointer"
+                  >
+                    <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-sky-300 shrink-0" />
+                    <span className="leading-tight">
+                      <span className="block font-display text-xs sm:text-sm font-bold text-sky-200">
+                        Daily
+                      </span>
+                      <span className="block text-[9px] font-mono-num text-sky-300/80">
+                        Seeded
+                      </span>
+                    </span>
+                  </button>
+
                   <motion.button
                     type="button"
                     data-no-swipe
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={handleStart}
-                    className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-6 min-h-[52px] py-3 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] font-display font-bold text-base sm:text-lg tracking-wide transition-colors cursor-pointer animate-cta-glow whitespace-nowrap shrink-0"
+                    className="col-span-3 sm:col-span-1 inline-flex items-center justify-center gap-2 px-5 min-h-[52px] py-3 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] font-display font-bold text-base sm:text-lg tracking-wide transition-colors cursor-pointer animate-cta-glow whitespace-nowrap shrink-0"
                   >
                     <Play className="w-5 h-5 fill-current" />
                     <span className="animate-letter-bounce">Board &amp; Run</span>
@@ -1473,6 +1683,7 @@ export default function App() {
         onUpgradePowerUp={handleUpgradePowerUp}
         onBuyBooster={handleBuyBooster}
         onToggleArmBooster={handleToggleArmBooster}
+        onBuyOrEquipCosmetic={handleBuyOrEquipCosmetic}
       />
 
       <MissionsModal
@@ -1480,6 +1691,13 @@ export default function App() {
         onClose={closeMissions}
         progression={progression}
         onClaimMission={handleClaimMission}
+      />
+
+      <WelcomeBonusModal
+        open={hud.phase === 'title' && welcomeOpen}
+        onClose={closeWelcome}
+        progression={progression}
+        onClaimWelcomeBonus={handleClaimWelcomeBonus}
       />
 
       <AchievementsModal
@@ -1503,8 +1721,8 @@ export default function App() {
             <div className="flex items-start justify-between gap-2 sm:gap-3">
               {/* Top-Left Score, Hero Icon, Distance, Speed & Zone */}
               <div className="flex items-center gap-2 sm:gap-3 bg-[#081018]/94 border border-white/14 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 min-w-0">
-                <AnimatedIcon
-                  name={formMeta.icon}
+                <HeroAvatarIcon
+                  form={hud.form}
                   alt={formMeta.name}
                   lazy
                   className="w-8 h-8 sm:w-11 sm:h-11 shrink-0 object-contain"
@@ -1538,6 +1756,11 @@ export default function App() {
                     <span className="hidden sm:inline text-[10px] font-display font-semibold tracking-wider text-slate-400">
                       {hud.zoneLabel}
                     </span>
+                    {hud.dailyChallenge && (
+                      <span className="rounded bg-sky-500/20 border border-sky-400/50 px-1.5 py-0.2 text-[9px] font-display font-bold text-sky-300 uppercase tracking-wider">
+                        DAILY
+                      </span>
+                    )}
                   </div>
                   {hud.comboMultiplier >= 2 && (
                     <div className="mt-0.5 text-[10px] font-display font-bold text-amber-300 tracking-wide">
@@ -1675,8 +1898,8 @@ export default function App() {
             {/* Mobile Compact Single-Line Express Train / Sentry Boss Warning (Pinned in upper sky well above track horizon) */}
             {renderHazardWarning('mob', 'inline-flex md:hidden mx-auto')}
 
-            {/* Compact Horizontal Active Power-Ups Row (Left) + Near-Miss Callout (Right) */}
-            {(activePowerUps.length > 0 || hud.closeCall) && (
+            {/* Compact Horizontal Active Power-Ups Row (Left) + Near-Miss / Style Callout (Right) */}
+            {(activePowerUps.length > 0 || hud.closeCall || hud.styleCallout) && (
               <div className="flex items-start justify-between gap-2">
                 {activePowerUps.length > 0 ? (
                   <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
@@ -1726,7 +1949,27 @@ export default function App() {
                   <div />
                 )}
 
-                <div className="flex justify-end shrink-0">
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  <AnimatePresence>
+                    {hud.styleCallout && (
+                      <motion.div
+                        key={`style-${hud.styleCallout.id}`}
+                        initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.92 }}
+                        transition={{ duration: 0.15 }}
+                        className="rounded-lg bg-[#081018]/95 border px-2.5 py-1 shadow-lg whitespace-nowrap"
+                        style={{ borderColor: `${hud.styleCallout.accent}99` }}
+                      >
+                        <span
+                          className="font-display text-xs sm:text-sm font-bold tracking-wider"
+                          style={{ color: hud.styleCallout.accent }}
+                        >
+                          {hud.styleCallout.label} +{hud.styleCallout.points}
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                   <AnimatePresence>
                     {hud.closeCall && (
                       <motion.div
@@ -1860,7 +2103,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${splitBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.left
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -1887,7 +2130,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${splitBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.right
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d] shadow-[0_0_20px_rgba(74,222,128,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -1917,7 +2160,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${splitBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.down
                           ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.4)]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -1944,7 +2187,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-14 h-14 [@media(min-height:520px)]:w-16 [@media(min-height:520px)]:h-16 [@media(min-height:520px)]:sm:w-[72px] [@media(min-height:520px)]:sm:h-[72px] rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${splitBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.up
                           ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a] shadow-[0_0_22px_rgba(57,230,0,0.6)]'
                           : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
@@ -1987,7 +2230,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('up', () => engineRef.current?.queueJump(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${oneHandBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.up
                           ? 'scale-90 bg-[#39e600] border-[#84ff4d] text-[#07110a]'
                           : 'bg-[#11261a]/94 hover:bg-[#173524] border-[#39e600]/65 text-[#84ff4d]'
@@ -2013,7 +2256,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('left', () => engineRef.current?.queueLaneChange(-1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${oneHandBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.left
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -2038,7 +2281,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('down', () => engineRef.current?.queueSlide(), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${oneHandBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.down
                           ? 'scale-90 bg-[#2d2111] border-amber-400 text-amber-300'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -2063,7 +2306,7 @@ export default function App() {
                       onClick={() =>
                         triggerArrowAction('right', () => engineRef.current?.queueLaneChange(1), false)
                       }
-                      className={`touch-none inline-flex flex-col items-center justify-center w-12 h-12 [@media(min-height:520px)]:w-14 [@media(min-height:520px)]:h-14 [@media(min-height:520px)]:sm:w-16 [@media(min-height:520px)]:sm:h-16 rounded-2xl border transition-all cursor-pointer ${
+                      className={`touch-none inline-flex flex-col items-center justify-center ${oneHandBtnSize} rounded-2xl border transition-all cursor-pointer ${
                         pressedArrows.right
                           ? 'scale-90 bg-[#193524] border-[#4ade80] text-[#84ff4d]'
                           : 'bg-[#091118]/90 hover:bg-[#132230] border-white/22 text-slate-100'
@@ -2159,7 +2402,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleStart}
+                  onClick={handleRestartCurrentMode}
                   className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -2244,6 +2487,11 @@ export default function App() {
               <h2 id="revive-modal-title" className="mt-4 font-display text-2xl font-bold text-white">
                 Continue?
               </h2>
+              {hud.revivePaused && (
+                <div className="mt-1.5 inline-flex items-center rounded-md bg-amber-500/20 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-display font-bold uppercase tracking-wider text-amber-300">
+                  Countdown Paused While Away
+                </div>
+              )}
               <p className="mt-1 text-sm text-slate-300">
                 Cost{' '}
                 <span className="font-mono-num font-bold text-[#84ff4d]">{hud.reviveCost}</span>{' '}
@@ -2479,11 +2727,11 @@ export default function App() {
                 <div className="pt-1 space-y-2">
                   <button
                     type="button"
-                    onClick={handleStart}
+                    onClick={handleRestartCurrentMode}
                     className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-base transition-transform cursor-pointer animate-cta-glow whitespace-nowrap"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>Play Again</span>
+                    <span>{hud.dailyChallenge ? 'Retry Daily Seed' : 'Play Again'}</span>
                   </button>
 
                   <div className="grid grid-cols-3 gap-2">

@@ -15,7 +15,8 @@ export type WaveCollectibleKind =
   | 'multiplier'
   | 'shield'
   | 'jump_shoes'
-  | 'speed_pad';
+  | 'speed_pad'
+  | 'mystery_box';
 
 export interface WaveObstacleSpec {
   kind: WaveObstacleKind;
@@ -47,6 +48,25 @@ export const WAVE_TUNING = {
   MOVING_TRAIN_SPEED_OFFSET: 14.0, // Extra closing speed (m/s) toward the player
   CAR_SPACING_Z: 10.65, // Center-to-center spacing for coupled multi-car trains (halfZ=5.28 -> 0.09m gap)
 } as const;
+
+export function hashSeed(seed: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h || 1;
+}
+
+export function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export function getObstacleHalfZ(kind: WaveObstacleKind): number {
   if (kind === 'hover_train' || kind === 'moving_train') return 5.28;
@@ -182,17 +202,19 @@ export function buildWaveSpecs(
     const puLane = lanes[0];
     const puRoll = rng();
     const pickupKind: WaveCollectibleKind =
-      puRoll < 0.30
+      puRoll < 0.27
         ? 'core'
-        : puRoll < 0.44
-          ? 'jetpack'
-          : puRoll < 0.58
-            ? 'jump_shoes'
-            : puRoll < 0.72
-              ? 'magnet'
-              : puRoll < 0.86
-                ? 'multiplier'
-                : 'shield';
+        : puRoll < 0.35
+          ? 'mystery_box'
+          : puRoll < 0.48
+            ? 'jetpack'
+            : puRoll < 0.61
+              ? 'jump_shoes'
+              : puRoll < 0.74
+                ? 'magnet'
+                : puRoll < 0.87
+                  ? 'multiplier'
+                  : 'shield';
     collectibles.push({ kind: pickupKind, lane: puLane, y: 1.15, zOffset: 0 });
 
     if (dist >= 100) {
@@ -376,7 +398,9 @@ export function buildWaveSpecs(
               : lanes[0];
     if (safeBonusLane >= 0) {
       const roll = rng();
-      if (roll < 0.24) {
+      if (roll < 0.08) {
+        collectibles.push({ kind: 'mystery_box', lane: safeBonusLane, y: 1.15, zOffset: -11 });
+      } else if (roll < 0.28) {
         const kinds: readonly WaveCollectibleKind[] = [
           'jetpack',
           'jump_shoes',
@@ -392,7 +416,7 @@ export function buildWaveSpecs(
         pattern !== 8 &&
         pattern !== 9 &&
         !(pattern === 4 && dist >= WAVE_TUNING.MID_MAX_DIST) &&
-        roll < 0.42
+        roll < 0.45
       ) {
         // Safe open-lane Track Turbo Pad
         collectibles.push({ kind: 'speed_pad', lane: safeBonusLane, y: 0.04, zOffset: -9 });

@@ -60,6 +60,8 @@ export interface GameMaterialLibrary {
   orbFaceMat: THREE.MeshStandardMaterial;
   coreMat: THREE.MeshStandardMaterial;
   setColorblindMode: (enabled: boolean) => void;
+  setHeroSkin: (colorHex: number) => void;
+  setTrainTheme: (theme: 'train_standard' | 'train_plumber_red' | 'train_galvan_cobalt' | 'train_gold_express') => void;
   dispose: () => void;
 }
 
@@ -748,6 +750,30 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         rampDeck.emissive.setHex(0x14532d);
         turboPad.emissive.setHex(0x39e600);
         coreMat.emissive.setHex(0x65ff2e);
+      }
+    },
+    setHeroSkin: (colorHex: number) => {
+      omnitrixDial.emissive.setHex(colorHex);
+      omniGlow.color.setHex(colorHex);
+      omniGlow.emissive.setHex(colorHex);
+    },
+    setTrainTheme: (theme) => {
+      if (theme === 'train_plumber_red') {
+        trainBody.color.setHex(0xfca5a5);
+        trainFront.color.setHex(0xfca5a5);
+        trainRoof.color.setHex(0x7f1d1d);
+      } else if (theme === 'train_galvan_cobalt') {
+        trainBody.color.setHex(0x93c5fd);
+        trainFront.color.setHex(0x93c5fd);
+        trainRoof.color.setHex(0x1e3a8a);
+      } else if (theme === 'train_gold_express') {
+        trainBody.color.setHex(0xfde047);
+        trainFront.color.setHex(0xfde047);
+        trainRoof.color.setHex(0x78350f);
+      } else {
+        trainBody.color.setHex(0xffffff);
+        trainFront.color.setHex(0xffffff);
+        trainRoof.color.setHex(0x1e293b);
       }
     },
     dispose: () => {

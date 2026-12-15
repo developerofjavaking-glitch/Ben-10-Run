@@ -5,16 +5,23 @@ import { createHeroSuite, DeathCause, HeroForm, HeroSuite } from './characterMod
 import { createMaterialLibrary, GameMaterialLibrary } from './materials';
 import {
   BoosterKind,
+  COSMETIC_CATALOG,
   DISTANCE_BONUS_COINS_PER_STEP,
   DISTANCE_BONUS_STEP_METERS,
+  EquippedCosmetics,
   getPowerUpDuration,
+  getTodayDateKey,
+  PendingRunCheckpoint,
   PowerUpUpgradeKind,
+  savePendingRun,
+  clearPendingRun,
 } from './progression';
 import { GraphicsQuality, loadSettings } from './settings';
 import { safeGetItem, safeSetItem } from './storage';
 import {
   ActiveCollectible,
   ActiveObstacle,
+  BossKind,
   CHUNK_LEN,
   CollectibleKind,
   createLobbySlidingDoors,
@@ -23,6 +30,7 @@ import {
   createSpeedLinePool,
   createSubwayStationLobby,
   createTrackChunks,
+  createWeatherPool,
   LANE_X,
   NUM_CHUNKS,
   ObstacleKind,
@@ -32,12 +40,15 @@ import {
   TrackChunk,
   TRAIN_VARIANTS,
   TrainVariant,
+  WeatherPool,
   WorldEntityBuilder,
 } from './worldBuilder';
 import {
   buildWaveSpecs,
+  createMulberry32,
   getCandidatePatterns,
   getWaveZBounds,
+  hashSeed,
   pickNonRepeatingPattern,
   shuffleLanesInto,
   WAVE_TUNING,
@@ -68,10 +79,19 @@ export interface RunCompletionSummary {
   orbsAsHeatblast: number;
   sentryBossesDefeated: number;
   hero: HeroForm;
+  aborted?: boolean;
+  dailyChallenge?: boolean;
 }
 
 export interface HudNotice {
   text: string;
+  accent: string;
+  id: number;
+}
+
+export interface StyleCallout {
+  label: string;
+  points: number;
   accent: string;
   id: number;
 }
@@ -119,15 +139,19 @@ export interface HudSnapshot {
   comboCount: number;
   comboMultiplier: number;
   closeCall: { id: number } | null;
+  styleCallout: StyleCallout | null;
   recentPickup: { kind: PowerUpKind; id: number; extended?: boolean } | null;
   hudNotice: HudNotice | null;
   revivesUsed: number;
   reviveCost: number;
   reviveTimer: number;
   reviveDuration: number;
+  revivePaused: boolean;
   countdownText: string;
   trainWarningLane: number | null;
   bossActive: boolean;
+  bossKind: BossKind;
+  bossName: string;
   bossWarningLanes: [boolean, boolean, boolean];
   bossFiring: boolean;
   surgeCharge: number;
@@ -136,6 +160,8 @@ export interface HudSnapshot {
   surgeDuration: number;
   zoneIndex: number;
   zoneLabel: string;
+  dailyChallenge: boolean;
+  dailyChallengeDate: string;
 }
 
 export const TUNING = {
@@ -245,6 +271,35 @@ const ZONE_PALETTES: readonly ZonePalette[] = [
     accentColor: new THREE.Color(0xfacc15),
     accentEmissive: new THREE.Color(0xf59e0b),
   },
+  {
+    label: 'NIGHT TUNNEL',
+    noticeHex: '#818cf8',
+    sky: new THREE.Color(0x040714),
+    hemiSky: new THREE.Color(0x6366f1),
+    hemiGround: new THREE.Color(0x090d1a),
+    building: new THREE.Color(0x94a3b8),
+    roof: new THREE.Color(0x0b1020),
+    accentColor: new THREE.Color(0x34d399),
+    accentEmissive: new THREE.Color(0x10b981),
+  },
+  {
+    label: 'STORM SECTOR',
+    noticeHex: '#38bdf8',
+    sky: new THREE.Color(0x0a1926),
+    hemiSky: new THREE.Color(0x7dd3fc),
+    hemiGround: new THREE.Color(0x0f1f2b),
+    building: new THREE.Color(0xcbd5e1),
+    roof: new THREE.Color(0x132230),
+    accentColor: new THREE.Color(0x38bdf8),
+    accentEmissive: new THREE.Color(0x0284c7),
+  },
+];
+
+const BOSS_ROTATION: readonly { kind: BossKind; name: string; accent: string }[] = [
+  { kind: 'sentry', name: 'SENTRY DRONE', accent: '#ef4444' },
+  { kind: 'vilgax', name: 'VILGAX DREADNOUGHT', accent: '#f97316' },
+  { kind: 'kevin11', name: 'KEVIN 11 AMALGAM', accent: '#a855f7' },
+  { kind: 'hex', name: 'HEX ARCANE', accent: '#e879f9' },
 ];
 
 const HIGH_SCORE_KEY = TUNING.HIGH_SCORE_KEY;
@@ -301,6 +356,7 @@ export class RunnerEngine {
   private entityBuilder!: WorldEntityBuilder;
   private particles!: ParticleBurstPool;
   private speedLines!: SpeedLinePool;
+  private weatherPool!: WeatherPool;
   private bossRig!: SentryBossRig;
 
   private obstacles: ActiveObstacle[] = [];
@@ -340,6 +396,8 @@ export class RunnerEngine {
   // Input buffer & multi-tap lane queue
   private jumpBuffer = 0;
   private slideBuffer = 0;
+  private inputBufferSec = 0.16;
+  private swipeThreshold = 24;
   private laneQueue: (-1 | 1)[] = [];
   private laneBufferTimer = 0;
 
@@ -350,6 +408,11 @@ export class RunnerEngine {
   private swipeConsumed = false;
 
   // Run progression & power-up
+  private runId = '';
+  private checkpointAccum = 0;
+  private isDailyChallenge = false;
+  private dailyChallengeDate = '';
+  private runRng: () => number = Math.random;
   private baseSpeed: number = TUNING.BASE_START_SPEED;
   private currentSpeed: number = TUNING.BASE_START_SPEED;
   private distance = 0;
@@ -373,6 +436,9 @@ export class RunnerEngine {
   private laneScratch: [number, number, number] = [0, 1, 2];
   private nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
   private bossActive = false;
+  private bossEncounterCount = 0;
+  private bossKind: BossKind = 'sentry';
+  private bossName = 'SENTRY DRONE';
   private bossPhase: 'idle' | 'warn' | 'fire' | 'cooldown' = 'idle';
   private bossPhaseTimer = 0;
   private bossSalvosRemaining = 0;
@@ -381,6 +447,7 @@ export class RunnerEngine {
   private lastHornElapsed = -10;
   private fourArmsTrainSmashUsed = false;
   private slowMoTimer = 0;
+  private equippedTrailColor = 0x65ff2e;
 
   private equippedHero: HeroForm = 'ben';
   private activeForm: HeroForm = 'ben';
@@ -426,10 +493,17 @@ export class RunnerEngine {
   private hudNoticeTimer = 0;
   private closeCall: { id: number } | null = null;
   private closeCallTimer = 0;
+  private styleCallout: StyleCallout | null = null;
+  private styleCalloutTimer = 0;
+  private styleSeq = 1;
+  private nearMissChain = 0;
+  private nearMissChainTimer = 0;
+  private lastSlideElapsed = -10;
   private orbComboCount = 0;
   private orbComboTimer = 0;
   private revivesUsedInRun = 0;
   private reviveCountdown = 0;
+  private revivePaused = false;
   private reviveSlowTimer = 0;
   private reviveHudAccum = 0;
   private deathElapsed = 0;
@@ -490,6 +564,9 @@ export class RunnerEngine {
     this.quality = settings.quality;
     this.swipeEnabled = settings.controlMode !== 'arrows';
     this.colorblindMode = settings.colorblindMode;
+    this.swipeThreshold = Math.round(24 / settings.swipeSensitivity);
+    this.inputBufferSec = settings.inputBufferMs / 1000;
+    soundManager.setHapticsEnabled(settings.hapticsEnabled);
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
       this.reducedMotion = this.reducedMotionQuery.matches;
@@ -660,6 +737,7 @@ export class RunnerEngine {
     this.particles = createParticleBurstPool(this.scene);
     this.particles.setQualityScale(initialHigh ? 1 : 0.35);
     this.speedLines = createSpeedLinePool(this.scene);
+    this.weatherPool = createWeatherPool(this.scene);
     this.bossRig = createSentryBossRig(this.scene, this.mats);
 
     // Populate parked Subway Express trains in the Waiting Lobby & distant horizon waves
@@ -672,7 +750,17 @@ export class RunnerEngine {
   private precompileShaders(): void {
     if (this.isSoftwareGl || this.isContextLost()) return;
     const formsToRestore = this.phase === 'title' ? this.previewForm : this.activeForm;
-    const allForms: HeroForm[] = ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'];
+    const allForms: HeroForm[] = [
+      'ben',
+      'xlr8',
+      'diamondhead',
+      'heatblast',
+      'fourarms',
+      'stinkfly',
+      'ghostfreak',
+      'upgrade',
+      'wildmutt',
+    ];
     for (let i = 0; i < allForms.length; i++) {
       this.hero.forms[allForms[i]].root.visible = true;
     }
@@ -698,6 +786,7 @@ export class RunnerEngine {
       'multiplier',
       'shield',
       'speed_pad',
+      'mystery_box',
     ];
     const tempObs: ActiveObstacle[] = [];
     const tempCol: ActiveCollectible[] = [];
@@ -889,22 +978,23 @@ export class RunnerEngine {
   }
 
   private spawnWave(anchorZ: number): number {
-    const shuffleLanes = shuffleLanesInto(this.laneScratch);
+    const rng = this.runRng;
+    const shuffleLanes = shuffleLanesInto(this.laneScratch, rng);
     const dist = this.distance;
     const candidates = getCandidatePatterns(dist);
-    const pattern = pickNonRepeatingPattern(candidates, this.lastPatternA, this.lastPatternB);
+    const pattern = pickNonRepeatingPattern(candidates, this.lastPatternA, this.lastPatternB, rng);
     this.lastPatternB = this.lastPatternA;
     this.lastPatternA = pattern;
 
-    const wave = buildWaveSpecs(dist, shuffleLanes, pattern);
+    const wave = buildWaveSpecs(dist, shuffleLanes, pattern, rng);
     const { frontZ, backZ } = getWaveZBounds(wave);
     const waveOriginZ = anchorZ - frontZ;
 
     // Pick one coherent TrainVariant per lane so multi-car coupled trains match cleanly
     const laneVariants: [TrainVariant, TrainVariant, TrainVariant] = [
-      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
-      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
-      TRAIN_VARIANTS[Math.floor(Math.random() * TRAIN_VARIANTS.length)],
+      TRAIN_VARIANTS[Math.floor(rng() * TRAIN_VARIANTS.length)],
+      TRAIN_VARIANTS[Math.floor(rng() * TRAIN_VARIANTS.length)],
+      TRAIN_VARIANTS[Math.floor(rng() * TRAIN_VARIANTS.length)],
     ];
 
     for (let i = 0; i < wave.obstacles.length; i++) {
@@ -1022,6 +1112,17 @@ export class RunnerEngine {
     }
   }
 
+  public setControlTuning(opts: { swipeSensitivity?: number; inputBufferMs?: number }): void {
+    if (typeof opts.swipeSensitivity === 'number' && Number.isFinite(opts.swipeSensitivity)) {
+      const clamped = Math.max(0.6, Math.min(1.6, opts.swipeSensitivity));
+      this.swipeThreshold = Math.round(24 / clamped);
+    }
+    if (typeof opts.inputBufferMs === 'number' && Number.isFinite(opts.inputBufferMs)) {
+      const clamped = Math.max(80, Math.min(260, opts.inputBufferMs));
+      this.inputBufferSec = clamped / 1000;
+    }
+  }
+
   public setUiBlocked(blocked: boolean): void {
     this.uiBlocked = blocked;
     if (blocked) {
@@ -1051,6 +1152,7 @@ export class RunnerEngine {
     equippedHero: HeroForm;
     upgrades: Record<PowerUpUpgradeKind, number>;
     armedBoosters: Record<BoosterKind, boolean>;
+    equippedCosmetics?: EquippedCosmetics;
     bestScore?: number;
     bestDistance?: number;
   }): void {
@@ -1078,12 +1180,43 @@ export class RunnerEngine {
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
     this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
 
+    if (config.equippedCosmetics && this.mats) {
+      const skinItem = COSMETIC_CATALOG.find((c) => c.id === config.equippedCosmetics!.skin);
+      const trailItem = COSMETIC_CATALOG.find((c) => c.id === config.equippedCosmetics!.trail);
+      if (skinItem) this.mats.setHeroSkin(skinItem.colorValue);
+      if (trailItem) this.equippedTrailColor = trailItem.colorValue;
+      this.mats.setTrainTheme(config.equippedCosmetics.trainTheme);
+    }
+
     if (this.phase === 'title' && (heroChanged || recordsChanged)) {
       if (heroChanged) {
         this.previewForm = config.equippedHero;
         this.hero.setForm(config.equippedHero);
       }
       this.emitHud();
+    }
+  }
+
+  private getFormAccentHex(form: HeroForm): number {
+    switch (form) {
+      case 'xlr8':
+        return 0x38bdf8;
+      case 'diamondhead':
+        return 0x2dd4bf;
+      case 'heatblast':
+        return 0xf97316;
+      case 'fourarms':
+        return 0xef4444;
+      case 'stinkfly':
+        return 0x84cc16;
+      case 'ghostfreak':
+        return 0xc084fc;
+      case 'upgrade':
+        return 0x22d3ee;
+      case 'wildmutt':
+        return 0xf59e0b;
+      default:
+        return 0x4ade80;
     }
   }
 
@@ -1098,16 +1231,7 @@ export class RunnerEngine {
     if (!silent) {
       this.formFlashTimer = this.reducedMotion ? 0 : 0.4;
       this.lobbyPoseTimer = 0.65;
-      const color =
-        form === 'xlr8'
-          ? 0x38bdf8
-          : form === 'diamondhead'
-            ? 0x2dd4bf
-            : form === 'heatblast'
-              ? 0xf97316
-              : form === 'fourarms'
-                ? 0xef4444
-                : 0x65ff2e;
+      const color = this.getFormAccentHex(form);
       this.particles.spawn(0, 1.1, 0, color, 18, 8);
     }
     this.emitHud();
@@ -1119,12 +1243,47 @@ export class RunnerEngine {
     );
   }
 
-  private finishAndRecordRun(): void {
+  private persistRunCheckpoint(): void {
+    if (
+      this.runRecorded ||
+      (this.phase !== 'playing' &&
+        this.phase !== 'paused' &&
+        this.phase !== 'dying' &&
+        this.phase !== 'revivePrompt')
+    ) {
+      return;
+    }
+    if (this.distance < 5 && this.orbs <= 0 && this.coinsEarned <= 0 && this.score <= 0) {
+      return;
+    }
+    const checkpoint: PendingRunCheckpoint = {
+      runId: this.runId || 'run',
+      timestamp: Date.now(),
+      coinsEarned: Math.floor(this.coinsEarned),
+      orbs: Math.floor(this.orbs),
+      distance: Math.floor(this.distance),
+      score: Math.floor(this.score),
+      pickups: this.pickupsCount,
+      smashedCount: this.smashedCount,
+      nearMissesCount: this.nearMissesCount,
+      maxCombo: this.maxCombo,
+      slidesCount: this.slidesCount,
+      distanceAsXlr8: Math.floor(this.distanceAsXlr8),
+      orbsAsHeatblast: this.orbsAsHeatblast,
+      sentryBossesDefeated: this.sentryBossesDefeated,
+      hero: this.equippedHero,
+      dailyChallenge: this.isDailyChallenge,
+    };
+    savePendingRun(checkpoint);
+  }
+
+  private finishAndRecordRun(aborted = false): void {
+    clearPendingRun();
     if (this.runRecorded || this.phase === 'countdown') return;
     this.runRecorded = true;
     this.onRunComplete?.({
       coinsEarned: this.coinsEarned,
-      distanceBonusCoins: this.getDistanceBonusCoins(),
+      distanceBonusCoins: aborted ? 0 : this.getDistanceBonusCoins(),
       orbs: this.orbs,
       distance: Math.floor(this.distance),
       score: Math.floor(this.score),
@@ -1137,10 +1296,12 @@ export class RunnerEngine {
       orbsAsHeatblast: this.orbsAsHeatblast,
       sentryBossesDefeated: this.sentryBossesDefeated,
       hero: this.equippedHero,
+      aborted,
+      dailyChallenge: this.isDailyChallenge,
     });
   }
 
-  public startRun(): void {
+  public startRun(options?: { dailyChallenge?: boolean; dateKey?: string }): void {
     const fromGameOver = this.phase === 'gameover';
     if (
       this.phase === 'playing' ||
@@ -1149,8 +1310,16 @@ export class RunnerEngine {
       this.phase === 'revivePrompt'
     ) {
       this.saveRecords();
-      this.finishAndRecordRun();
+      this.finishAndRecordRun(this.phase === 'playing' || this.phase === 'paused');
     }
+
+    const daily = Boolean(options?.dailyChallenge);
+    const dateKey = options?.dateKey || getTodayDateKey();
+    this.isDailyChallenge = daily;
+    this.dailyChallengeDate = daily ? dateKey : '';
+    this.runRng = daily ? createMulberry32(hashSeed(`ben10-daily-${dateKey}`)) : Math.random;
+    this.runId = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+    this.checkpointAccum = 0;
 
     soundManager.unlock();
     soundManager.setMusicContext('run');
@@ -1264,6 +1433,9 @@ export class RunnerEngine {
     this.orbRushSpawnAccum = 0;
     this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
     this.bossActive = false;
+    this.bossEncounterCount = 0;
+    this.bossKind = 'sentry';
+    this.bossName = 'SENTRY DRONE';
     this.bossPhase = 'idle';
     this.bossPhaseTimer = 0;
     this.bossSalvosRemaining = 0;
@@ -1274,7 +1446,14 @@ export class RunnerEngine {
     this.lastHornElapsed = -10;
     this.fourArmsTrainSmashUsed = false;
     this.slowMoTimer = 0;
-    this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.revivePaused = false;
+    this.styleCallout = null;
+    this.styleCalloutTimer = 0;
+    this.nearMissChain = 0;
+    this.nearMissChainTimer = 0;
+    this.lastSlideElapsed = -10;
+    this.bossRig.update(false, 0, this.bossWarningLanes, false, this.bossKind);
+    this.weatherPool?.update(0, 0);
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
@@ -1315,6 +1494,7 @@ export class RunnerEngine {
       this.swipeConsumed = false;
       soundManager.setMusicContext('none');
       this.saveRecords();
+      this.persistRunCheckpoint();
       this.emitHud();
     } else if (this.phase === 'paused') {
       this.phase = 'playing';
@@ -1332,8 +1512,15 @@ export class RunnerEngine {
       this.phase === 'paused' ||
       this.phase === 'revivePrompt'
     ) {
-      this.finishAndRecordRun();
+      // Bug #4 fix: Quitting manually from 'playing' or 'paused' banks collected orbs/XP as an aborted run without inflating totalRuns or best records
+      const aborted = this.phase === 'playing' || this.phase === 'paused';
+      this.finishAndRecordRun(aborted);
     }
+    this.isDailyChallenge = false;
+    this.dailyChallengeDate = '';
+    this.runRng = Math.random;
+    this.revivePaused = false;
+    this.weatherPool?.update(0, 0);
     this.phase = 'title';
     soundManager.setMusicContext('lobby');
     this.countdownTimer = 0;
@@ -1461,30 +1648,50 @@ export class RunnerEngine {
 
   public queueJump(): void {
     soundManager.unlock();
-    if (this.phase === 'title' || this.phase === 'gameover') {
+    // Bug #6 fix: Do not start a new run from Game Over via jump input
+    if (this.phase === 'title') {
       this.startRun();
       return;
     }
     if (this.phase !== 'playing') return;
-    this.jumpBuffer = 0.16;
+    this.jumpBuffer = this.inputBufferSec;
     this.onPlayerAction?.('jump');
   }
 
   public queueSlide(): void {
     soundManager.unlock();
     if (this.phase !== 'playing') return;
-    this.slideBuffer = 0.16;
+    this.slideBuffer = this.inputBufferSec;
     this.onPlayerAction?.('slide');
   }
 
-  private triggerTransform(): void {
-    const alienPool: HeroForm[] = ['xlr8', 'diamondhead', 'heatblast', 'fourarms'];
+  private awardStyle(label: string, points: number, accent: string, surgeGain = 5): void {
+    const mult = this.multiplierTimer > 0 ? 2 : 1;
+    const bonus = Math.round(points * mult);
+    this.score += bonus;
+    this.addSurgeCharge(surgeGain);
+    this.styleCallout = { label, points: bonus, accent, id: this.styleSeq++ };
+    this.styleCalloutTimer = 1.15;
+    soundManager.triggerHaptic(16);
+  }
+
+  private triggerTransform(duration: number = FORM_DURATION, customNotice?: string): void {
+    const alienPool: HeroForm[] = [
+      'xlr8',
+      'diamondhead',
+      'heatblast',
+      'fourarms',
+      'stinkfly',
+      'ghostfreak',
+      'upgrade',
+      'wildmutt',
+    ];
     const candidates = alienPool.filter((f) => f !== this.activeForm);
-    const nextForm = candidates[Math.floor(Math.random() * candidates.length)];
+    const nextForm = candidates[Math.floor(this.runRng() * candidates.length)];
 
     this.activeForm = nextForm;
     this.formPermanent = false;
-    this.formTimer = FORM_DURATION;
+    this.formTimer = duration;
     if (nextForm === 'fourarms') {
       this.fourArmsTrainSmashUsed = false;
     }
@@ -1492,28 +1699,32 @@ export class RunnerEngine {
     this.squashY = 1.28;
     this.shakeIntensity = 0.18;
     soundManager.play('transform');
-    const burstColor =
-      nextForm === 'xlr8'
-        ? 0x38bdf8
-        : nextForm === 'diamondhead'
-          ? 0x2dd4bf
-          : nextForm === 'heatblast'
-            ? 0xf97316
-            : 0xef4444;
-    const formNotice =
-      nextForm === 'xlr8'
-        ? { text: 'XLR8! 1.42x SPEED', accent: '#38bdf8' }
-        : nextForm === 'diamondhead'
-          ? { text: 'DIAMONDHEAD! SMASH', accent: '#2dd4bf' }
-          : nextForm === 'heatblast'
-            ? { text: 'HEATBLAST! 2X ORBS', accent: '#f97316' }
-            : { text: 'FOUR ARMS! TITAN SMASH', accent: '#ef4444' };
-    this.showNotice(formNotice.text, formNotice.accent, 1.4);
+    soundManager.triggerHaptic([20, 20, 28]);
+    const burstColor = this.getFormAccentHex(nextForm);
+    const formNoticeMap: Record<Exclude<HeroForm, 'ben'>, { text: string; accent: string }> = {
+      xlr8: { text: 'XLR8! 1.42x SPEED', accent: '#38bdf8' },
+      diamondhead: { text: 'DIAMONDHEAD! SMASH', accent: '#2dd4bf' },
+      heatblast: { text: 'HEATBLAST! 2X ORBS', accent: '#f97316' },
+      fourarms: { text: 'FOUR ARMS! TITAN SMASH', accent: '#ef4444' },
+      stinkfly: { text: 'STINKFLY! WING GLIDE', accent: '#84cc16' },
+      ghostfreak: { text: 'GHOSTFREAK! PHASE', accent: '#c084fc' },
+      upgrade: { text: 'UPGRADE! TECH SURGE', accent: '#22d3ee' },
+      wildmutt: { text: 'WILDMUTT! FERAL SPRINT', accent: '#f59e0b' },
+    };
+    const info = formNoticeMap[nextForm as Exclude<HeroForm, 'ben'>];
+    this.showNotice(customNotice ?? info.text, info.accent, 1.5);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, burstColor, 24, 10);
     this.emitHud();
   }
 
   private revertToBen(wasShieldBreak = false): void {
+    // Omnitrix Timeout Glitch Event: 28% chance of unstable form shift before reverting
+    if (!wasShieldBreak && this.activeForm !== 'ben' && this.runRng() < 0.28) {
+      this.score += 200 * (this.multiplierTimer > 0 ? 2 : 1);
+      this.triggerTransform(4.5, 'OMNITRIX TIMEOUT! GLITCH SHIFT +200');
+      return;
+    }
+
     if (!wasShieldBreak && this.equippedHero !== 'ben') {
       this.activeForm = this.equippedHero;
       this.formPermanent = true;
@@ -1533,6 +1744,7 @@ export class RunnerEngine {
       this.hitstopTimer = 0.045;
       this.shakeIntensity = 0.35;
       soundManager.play('smash');
+      soundManager.triggerHaptic([30, 20, 45]);
       this.showNotice('ALIEN ARMOR SAVED YOU!', '#84ff4d', 1.4);
     }
     this.emitHud();
@@ -1541,9 +1753,11 @@ export class RunnerEngine {
   private addSurgeCharge(amount: number): void {
     if (this.surgeTimer > 0) return;
     const prev = this.surgeCharge;
-    this.surgeCharge = Math.min(100, this.surgeCharge + amount);
+    const wildmuttBonus = this.activeForm === 'wildmutt' ? 1.5 : 1;
+    this.surgeCharge = Math.min(100, this.surgeCharge + amount * wildmuttBonus);
     if (prev < 100 && this.surgeCharge >= 100) {
       soundManager.play('transform');
+      soundManager.triggerHaptic([24, 18, 36]);
       this.showNotice('OMNITRIX SURGE READY! [E]', '#84ff4d', 1.6);
     }
   }
@@ -1557,6 +1771,7 @@ export class RunnerEngine {
     this.squashY = 1.18;
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
     soundManager.play('transform');
+    soundManager.triggerHaptic([28, 18, 42]);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 18, 9);
     this.showNotice('SURGE BOOST!', '#84ff4d', 1.4);
 
@@ -1593,7 +1808,8 @@ export class RunnerEngine {
       if (target?.closest('button, a, input, select, textarea, [role="dialog"]')) {
         return;
       }
-      if (this.phase === 'title' || this.phase === 'gameover') {
+      // Bug #6 fix: Do not accidentally start a new run on Space/Enter during Game Over
+      if (this.phase === 'title') {
         e.preventDefault();
         this.startRun();
         return;
@@ -1634,24 +1850,27 @@ export class RunnerEngine {
 
     if (!fromBooster) {
       soundManager.play('transform');
+      soundManager.triggerHaptic(20);
       this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
       this.recentPickup = { kind, id: this.pickupSeq++, extended: wasAlreadyActive };
       this.recentPickupTimer = 1.65;
     }
 
+    const techBoost = this.activeForm === 'upgrade' ? 1.2 : 1.0;
+
     if (kind === 'jetpack') {
       const wasFlying = this.jetpackTimer > 0;
-      this.jetpackTimer = this.jetpackDuration;
+      this.jetpackTimer = this.jetpackDuration * techBoost;
       this.slideTimer = 0;
       this.dizzyTimer = 0;
       this.velY = 0;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xf97316, 22, 10);
       if (!wasFlying) {
-        // Seed initial skyway orb stream along random lanes
+        // Seed initial skyway orb stream along seeded lanes
         let skyLane = this.lane;
         for (let z = -14; z >= -46; z -= 4) {
-          if (Math.random() < 0.35) {
-            skyLane = Math.max(0, Math.min(2, skyLane + (Math.random() < 0.5 ? -1 : 1)));
+          if (this.runRng() < 0.35) {
+            skyLane = Math.max(0, Math.min(2, skyLane + (this.runRng() < 0.5 ? -1 : 1)));
           }
           const orb = this.entityBuilder.acquireCollectible('orb', skyLane, 4.65, z);
           this.collectibles.push(orb);
@@ -1659,19 +1878,19 @@ export class RunnerEngine {
         }
       }
     } else if (kind === 'jump_shoes') {
-      this.jumpShoesTimer = this.jumpShoesDuration;
+      this.jumpShoesTimer = this.jumpShoesDuration * techBoost;
       this.airJumpsRemaining = 1;
       this.minAirJumpDelay = 0;
       this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0xa3ff33, 22, 9.5);
       this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0x38bdf8, 12, 7.5);
     } else if (kind === 'magnet') {
-      this.magnetTimer = this.magnetDuration;
+      this.magnetTimer = this.magnetDuration * techBoost;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9);
     } else if (kind === 'multiplier') {
-      this.multiplierTimer = this.multiplierDuration;
+      this.multiplierTimer = this.multiplierDuration * techBoost;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9);
     } else {
-      this.shieldTimer = this.shieldDuration;
+      this.shieldTimer = this.shieldDuration * techBoost;
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x2dd4bf, 22, 10);
     }
     this.emitHud();
@@ -1717,7 +1936,7 @@ export class RunnerEngine {
 
     const dx = e.clientX - this.swipeStartX;
     const dy = e.clientY - this.swipeStartY;
-    const threshold = 24;
+    const threshold = this.swipeThreshold;
     if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
 
     if (Math.abs(dx) > Math.abs(dy)) {
@@ -1789,19 +2008,48 @@ export class RunnerEngine {
   };
 
   private handleBlur = (): void => {
+    this.persistRunCheckpoint();
     if (this.phase === 'playing') {
       this.togglePause();
+    } else if (this.phase === 'revivePrompt' && !this.revivePaused) {
+      // Bug #3 fix: Pause 5s revive timer if window loses focus
+      this.revivePaused = true;
+      this.emitHud();
     }
+  };
+
+  private handleFocus = (): void => {
+    this.clock.getDelta();
+    if (
+      this.phase === 'revivePrompt' &&
+      this.revivePaused &&
+      (typeof document === 'undefined' || !document.hidden)
+    ) {
+      this.revivePaused = false;
+      this.emitHud();
+    }
+  };
+
+  private handlePageHide = (): void => {
+    this.persistRunCheckpoint();
   };
 
   private handleVisibilityChange = (): void => {
     if (document.hidden) {
+      this.persistRunCheckpoint();
       if (this.phase === 'playing') {
         this.togglePause();
+      } else if (this.phase === 'revivePrompt' && !this.revivePaused) {
+        this.revivePaused = true;
+        this.emitHud();
       }
     } else {
       this.clock.getDelta();
       soundManager.resumeIfNeeded();
+      if (this.phase === 'revivePrompt' && this.revivePaused) {
+        this.revivePaused = false;
+        this.emitHud();
+      }
     }
   };
 
@@ -1811,6 +2059,9 @@ export class RunnerEngine {
     window.addEventListener('resize', this.handleResize);
     window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('blur', this.handleBlur);
+    window.addEventListener('focus', this.handleFocus);
+    window.addEventListener('pagehide', this.handlePageHide);
+    window.addEventListener('beforeunload', this.handlePageHide);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
     canvas.addEventListener('pointerdown', this.handlePointerDown);
@@ -1828,6 +2079,9 @@ export class RunnerEngine {
     window.removeEventListener('resize', this.handleResize);
     window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('blur', this.handleBlur);
+    window.removeEventListener('focus', this.handleFocus);
+    window.removeEventListener('pagehide', this.handlePageHide);
+    window.removeEventListener('beforeunload', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('pointerdown', this.handleAudioUnlock);
     canvas.removeEventListener('pointerdown', this.handlePointerDown);
@@ -1885,15 +2139,19 @@ export class RunnerEngine {
       comboCount: this.orbComboCount,
       comboMultiplier: this.getComboMultiplier(),
       closeCall: this.closeCall,
+      styleCallout: this.styleCallout,
       recentPickup: this.recentPickup,
       hudNotice: this.hudNotice,
       revivesUsed: this.revivesUsedInRun,
-      reviveCost: TUNING.REVIVE_COSTS[Math.min(this.revivesUsedInRun, TUNING.REVIVE_COSTS.length - 1)],
+      reviveCost: this.getReviveCost(),
       reviveTimer: this.reviveCountdown,
       reviveDuration: TUNING.REVIVE_COUNTDOWN_SEC,
+      revivePaused: this.revivePaused,
       countdownText: this.getCountdownLabel(),
       trainWarningLane: this.trainWarningLane,
       bossActive: this.bossActive,
+      bossKind: this.bossKind,
+      bossName: this.bossName,
       bossWarningLanes: [
         this.bossWarningLanes[0],
         this.bossWarningLanes[1],
@@ -1906,13 +2164,28 @@ export class RunnerEngine {
       surgeDuration: TUNING.SURGE_DURATION,
       zoneIndex: this.currentZoneIndex,
       zoneLabel: ZONE_PALETTES[this.currentZoneIndex].label,
+      dailyChallenge: this.isDailyChallenge,
+      dailyChallengeDate: this.dailyChallengeDate,
     });
   }
 
+  public getReviveCost(): number {
+    return TUNING.REVIVE_COSTS[Math.min(this.revivesUsedInRun, TUNING.REVIVE_COSTS.length - 1)];
+  }
+
+  public canRevive(): boolean {
+    return (
+      this.phase === 'revivePrompt' &&
+      this.revivesUsedInRun < TUNING.MAX_REVIVES_PER_RUN
+    );
+  }
+
   public reviveRun(): boolean {
-    if (this.phase !== 'revivePrompt') return false;
+    // Bug #1 fix: enforce phase + revive limit strictly
+    if (!this.canRevive()) return false;
     this.revivesUsedInRun += 1;
     this.reviveCountdown = 0;
+    this.revivePaused = false;
     this.invulnTimer = TUNING.REVIVE_INVULN_DURATION;
     this.reviveSlowTimer = TUNING.REVIVE_SLOW_DURATION;
     this.slowMoTimer = 0;
@@ -1935,6 +2208,10 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
     this.minAirJumpDelay = 0;
+    // Bug #5 fix: clamp lane & snap player squarely onto ground before clearing swept obstacles
+    this.lane = Math.max(0, Math.min(2, this.lane));
+    this.prevLane = this.lane;
+    this.playerX = LANE_X[this.lane];
     this.velY = 0;
     this.groundY = 0;
     this.playerY = 0;
@@ -1954,10 +2231,13 @@ export class RunnerEngine {
     this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
     this.hero.wrapper.visible = true;
 
-    // Clear all obstacles intersecting the next 40m safe corridor (footprint-aware for long trains)
+    // Clear all obstacles (including rail_gap pits & trailing train hulls) intersecting [-40m, +14m]
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
-      if (o.z + o.halfZ >= -TUNING.REVIVE_CLEAR_METERS && o.z - o.halfZ <= 12) {
+      if (
+        o.z + o.halfZ >= -TUNING.REVIVE_CLEAR_METERS &&
+        Math.min(o.z, o.prevZ) - o.halfZ <= 14
+      ) {
         this.removeObstacleAt(i);
       }
     }
@@ -1974,6 +2254,7 @@ export class RunnerEngine {
     soundManager.setMusicContext('run');
     this.clock.getDelta();
     soundManager.play('transform');
+    soundManager.triggerHaptic([24, 16, 36]);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x39e600, 26, 11);
     this.showNotice('REVIVED!', '#39e600', 1.6);
     this.emitHud();
@@ -1992,7 +2273,7 @@ export class RunnerEngine {
   }
 
   private pickBossTargetLanes(): void {
-    const shuffled = shuffleLanesInto(this.laneScratch);
+    const shuffled = shuffleLanesInto(this.laneScratch, this.runRng);
     this.bossWarningLanes[0] = false;
     this.bossWarningLanes[1] = false;
     this.bossWarningLanes[2] = false;
@@ -2054,6 +2335,18 @@ export class RunnerEngine {
         this.closeCall = null;
       }
     }
+    if (this.styleCalloutTimer > 0) {
+      this.styleCalloutTimer -= dt;
+      if (this.styleCalloutTimer <= 0) {
+        this.styleCallout = null;
+      }
+    }
+    if (this.nearMissChainTimer > 0) {
+      this.nearMissChainTimer -= dt;
+      if (this.nearMissChainTimer <= 0) {
+        this.nearMissChain = 0;
+      }
+    }
     if (this.orbComboTimer > 0) {
       this.orbComboTimer -= dt;
       if (this.orbComboTimer <= 0) {
@@ -2083,14 +2376,18 @@ export class RunnerEngine {
     const formBoost =
       this.activeForm === 'xlr8'
         ? 1.42
-        : this.activeForm === 'heatblast'
-          ? 1.18
-          : this.activeForm === 'diamondhead'
-            ? 1.12
-            : this.activeForm === 'fourarms'
-              ? 1.10
-              : 1.0;
-    const jetBoost = isFlying ? 1.35 : 1.0;
+        : this.activeForm === 'wildmutt'
+          ? 1.24
+          : this.activeForm === 'heatblast'
+            ? 1.18
+            : this.activeForm === 'stinkfly'
+              ? 1.15
+              : this.activeForm === 'diamondhead'
+                ? 1.12
+                : this.activeForm === 'fourarms'
+                  ? 1.10
+                  : 1.0;
+    const jetBoost = isFlying ? (this.upgradeLevels.jetpack >= 5 ? 1.52 : 1.35) : 1.0;
     const surgeBoost = isSurging ? 1.14 : 1.0;
     const turboBoost = isTurbo ? 1.28 : 1.0;
     this.baseSpeed = rampSpeed;
@@ -2107,7 +2404,23 @@ export class RunnerEngine {
       this.distanceAsXlr8 += stepZ;
     }
     this.updateZoneTransition(dt);
+    const stormIntensity = this.currentZoneIndex === 4 ? 1.0 : 0;
+    this.weatherPool?.update(dt, stormIntensity);
+    soundManager.setMusicIntensity({
+      speedRatio: Math.max(
+        0,
+        Math.min(1, (this.currentSpeed - TUNING.BASE_START_SPEED) / (TUNING.MAX_RAMP_SPEED - TUNING.BASE_START_SPEED))
+      ),
+      bossActive: this.bossActive,
+      overdrive: isSurging,
+    });
     this.score += stepZ * (this.activeForm === 'ben' ? 1.5 : 2.5) * scoreMult;
+
+    this.checkpointAccum += dt;
+    if (this.checkpointAccum >= 1.5) {
+      this.checkpointAccum = 0;
+      this.persistRunCheckpoint();
+    }
 
     if (this.score > this.bestScore) this.bestScore = this.score;
     if (this.distance > this.bestDistance) this.bestDistance = this.distance;
@@ -2193,16 +2506,21 @@ export class RunnerEngine {
       this.nextSpawnZ = -85;
     }
 
-    // Trigger Sentry Boss Wave every 1500m (when not in Orb Rush)
+    // Trigger Rotating Boss Wave every 1500m (when not in Orb Rush)
     if (!this.bossActive && this.orbRushTimer <= 0 && this.distance >= this.nextBossDist) {
+      const bossEntry = BOSS_ROTATION[this.bossEncounterCount % BOSS_ROTATION.length];
+      this.bossEncounterCount += 1;
+      this.bossKind = bossEntry.kind;
+      this.bossName = bossEntry.name;
       this.bossActive = true;
       this.nextBossDist += TUNING.SENTRY_BOSS_INTERVAL_DIST;
       this.bossSalvosRemaining = TUNING.SENTRY_BOSS_SALVOS;
       this.bossPhase = 'warn';
       this.bossPhaseTimer = TUNING.SENTRY_BOSS_WARN_SEC;
       this.pickBossTargetLanes();
-      this.showNotice('SENTRY BOSS INCOMING!', '#ef4444', 2.0);
+      this.showNotice(`${bossEntry.name} INCOMING!`, bossEntry.accent, 2.0);
       soundManager.play('smash');
+      soundManager.triggerHaptic([24, 18, 36]);
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
         const cutoffZ =
@@ -2236,6 +2554,7 @@ export class RunnerEngine {
         this.bossPhaseTimer = TUNING.SENTRY_BOSS_FIRE_SEC;
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
         soundManager.play('smash');
+        soundManager.triggerHaptic([18, 16, 30]);
       } else if (this.bossPhase === 'fire') {
         if (
           !isFlying &&
@@ -2246,7 +2565,10 @@ export class RunnerEngine {
         ) {
           if (this.shieldTimer > 0) {
             this.shieldTimer = 0;
-            this.invulnTimer = 0.9;
+            this.invulnTimer = this.upgradeLevels.shield >= 4 ? 1.35 : 0.9;
+            if (this.upgradeLevels.shield >= 5) {
+              this.score += 150 * scoreMult;
+            }
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.36;
             soundManager.play('smash');
@@ -2256,7 +2578,7 @@ export class RunnerEngine {
             this.invulnTimer = 0.9;
             this.revertToBen(true);
           } else {
-            this.bossRig.update(false, elapsed, this.bossWarningLanes, false);
+            this.bossRig.update(false, elapsed, this.bossWarningLanes, false, this.bossKind);
             this.triggerCrash('boss_laser');
             return;
           }
@@ -2276,7 +2598,7 @@ export class RunnerEngine {
             soundManager.play('transform');
             this.particles.spawn(0, 3.3, -15, 0x39e600, 28, 12);
             this.showNotice(
-              `BOSS DEFEATED! +${TUNING.SENTRY_BOSS_SCORE} PTS · +${TUNING.SENTRY_BOSS_COINS} ORBS`,
+              `${this.bossName} DEFEATED! +${TUNING.SENTRY_BOSS_SCORE} PTS · +${TUNING.SENTRY_BOSS_COINS} ORBS`,
               '#39e600',
               2.2
             );
@@ -2301,14 +2623,21 @@ export class RunnerEngine {
       }
     }
 
-    this.bossRig.update(this.bossActive, elapsed, this.bossWarningLanes, this.bossPhase === 'fire');
+    this.bossRig.update(
+      this.bossActive,
+      elapsed,
+      this.bossWarningLanes,
+      this.bossPhase === 'fire',
+      this.bossKind
+    );
 
-    // Spawn ongoing sky orbs while jetpack flight is active
+    // Spawn ongoing sky orbs while jetpack flight is active (Upgrade Lv3+ spawns denser streams)
     if (isFlying && this.jetpackTimer > 1.2) {
       this.jetpackOrbAccum += stepZ;
-      if (this.jetpackOrbAccum >= 4.2) {
+      const jetOrbStep = this.upgradeLevels.jetpack >= 3 ? 2.8 : 4.2;
+      if (this.jetpackOrbAccum >= jetOrbStep) {
         this.jetpackOrbAccum = 0;
-        const skyLane = Math.floor(Math.random() * 3);
+        const skyLane = Math.floor(this.runRng() * 3);
         const skyOrb = this.entityBuilder.acquireCollectible('orb', skyLane, 4.65, -48);
         this.collectibles.push(skyOrb);
         this.scene.add(skyOrb.mesh);
@@ -2456,7 +2785,11 @@ export class RunnerEngine {
         }
       }
     }
+    const prevGroundY = this.groundY;
     this.groundY = supportY;
+    if (prevGroundY < 2.4 && supportY >= 2.95) {
+      this.awardStyle('ROOF TRANSFER!', 120, '#38bdf8', 5);
+    }
 
     // Coyote time, Jump Shoes Super-Jump + Double-Jump & jump/slide buffers (suppressed while flying with jetpack)
     const hasJumpShoes = this.jumpShoesTimer > 0;
@@ -2483,15 +2816,23 @@ export class RunnerEngine {
       if (this.jumpBuffer > 0) {
         this.jumpBuffer -= dt;
         if (this.coyoteTimer > 0) {
-          this.velY = hasJumpShoes ? 17.5 : 14.5;
+          const jumpBase = this.activeForm === 'stinkfly' ? 16.5 : 14.5;
+          const shoeJump = this.upgradeLevels.jump_shoes >= 3 ? 19.0 : 17.5;
+          this.velY = hasJumpShoes ? shoeJump : jumpBase;
           this.isGrounded = false;
           this.coyoteTimer = 0;
           this.jumpBuffer = 0;
+          if (elapsed - this.lastSlideElapsed < 0.65) {
+            this.awardStyle('VAULT COMBO!', 90, '#4ade80', 4);
+          }
           this.slideTimer = 0;
           this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
           this.minAirJumpDelay = 0.1;
           this.squashY = hasJumpShoes ? 1.32 : 1.26;
           soundManager.play('jump');
+          if (hasJumpShoes && this.upgradeLevels.jump_shoes >= 4) {
+            this.score += 35 * scoreMult;
+          }
           this.particles.spawn(
             this.playerX,
             this.playerY + 0.15,
@@ -2523,13 +2864,18 @@ export class RunnerEngine {
           this.slideTimer = 0.7;
           this.slideBuffer = 0;
           this.slidesCount += 1;
+          this.lastSlideElapsed = elapsed;
           soundManager.play('slide');
         } else {
           this.velY = Math.min(this.velY, -25);
           this.slideTimer = 0.52;
           this.slideBuffer = 0;
           this.slidesCount += 1;
+          this.lastSlideElapsed = elapsed;
           soundManager.play('slide');
+          if (this.playerY > 1.8) {
+            this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
+          }
         }
       }
 
@@ -2537,8 +2883,10 @@ export class RunnerEngine {
         this.slideTimer = Math.max(0, this.slideTimer - dt);
       }
 
-      // STEP 3: Vertical gravity integration & seamless ramp/rooftop grounding
-      this.velY -= 38 * dt;
+      // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending)
+      const gravRate =
+        this.activeForm === 'stinkfly' && this.velY < 0 && this.slideTimer <= 0 ? 22 : 38;
+      this.velY -= gravRate * dt;
       this.playerY += this.velY * dt;
 
       const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.7 && this.velY <= 0.5;
@@ -2645,6 +2993,21 @@ export class RunnerEngine {
           continue;
         }
 
+        // Ghostfreak Passive: Spectral phase cleanly through barriers, laser gates & drones
+        if (
+          this.activeForm === 'ghostfreak' &&
+          !isTrain &&
+          o.kind !== 'rail_gap'
+        ) {
+          if (!o.nearMissAwarded) {
+            o.nearMissAwarded = true;
+            this.smashedCount += 1;
+            this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
+            this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
+          }
+          continue;
+        }
+
         // Four Arms Passive: Smash 1 oncoming Moving Train per Four Arms transformation
         if (
           TUNING.FOURARMS_TRAIN_SMASH &&
@@ -2661,6 +3024,7 @@ export class RunnerEngine {
           this.hitstopTimer = 0.055;
           this.shakeIntensity = 0.42;
           soundManager.play('smash');
+          soundManager.triggerHaptic(32);
           this.particles.spawn(ox, 1.4, oz, 0xef4444, 30, 12);
           this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
           this.emitHud();
@@ -2684,6 +3048,7 @@ export class RunnerEngine {
           this.hitstopTimer = 0.04;
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
+          soundManager.triggerHaptic(24);
           const smashColor = this.activeForm === 'fourarms' ? 0xef4444 : 0x2dd4bf;
           this.particles.spawn(ox, oy, oz, smashColor, 22, 11);
           this.emitHud();
@@ -2714,7 +3079,7 @@ export class RunnerEngine {
         // Active Energy Shield absorbs 1 crash of any kind!
         if (this.shieldTimer > 0) {
           this.shieldTimer = 0;
-          this.invulnTimer = 0.9;
+          this.invulnTimer = this.upgradeLevels.shield >= 4 ? 1.35 : 0.9;
           this.slideTimer = 0;
           if (isTrain) {
             this.playerY = o.maxY + 0.1;
@@ -2730,9 +3095,21 @@ export class RunnerEngine {
           } else {
             this.removeObstacleAt(i);
           }
+          if (this.upgradeLevels.shield >= 3) {
+            for (let k = this.obstacles.length - 1; k >= 0; k--) {
+              const adj = this.obstacles[k];
+              if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                this.removeObstacleAt(k);
+              }
+            }
+          }
+          if (this.upgradeLevels.shield >= 5) {
+            this.score += 150 * scoreMult;
+          }
           this.hitstopTimer = 0.045;
           this.shakeIntensity = 0.36;
           soundManager.play('smash');
+          soundManager.triggerHaptic([28, 16, 40]);
           this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
           this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
           this.emitHud();
@@ -2766,34 +3143,45 @@ export class RunnerEngine {
         return;
       }
 
-      // Near-miss check (award +50 once per obstacle when dodging tightly beside or jumping narrowly over non-rooftop hazards)
+      // Near-miss check (Wildmutt widens dodge detection + doubles bonus)
       if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
+        const horizPad = this.activeForm === 'wildmutt' ? 0.35 : 0;
         const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
         const closeHoriz =
           !overlapX &&
           horizGap >= 0 &&
-          horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN &&
+          horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN + horizPad &&
           overlapY;
         const closeAbove =
           !isTrain &&
           overlapX &&
           !overlapY &&
           playerMinY >= o.maxY - roofClearance &&
-          playerMinY - o.maxY < TUNING.NEAR_MISS_VERT_MARGIN;
+          playerMinY - o.maxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
         const closeUnder =
           overlapX &&
           !overlapY &&
           o.minY > 0.5 &&
           playerMaxY <= o.minY + 0.06 &&
-          o.minY - playerMaxY < TUNING.NEAR_MISS_VERT_MARGIN;
+          o.minY - playerMaxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
 
         if (closeHoriz || closeAbove || closeUnder) {
           o.nearMissAwarded = true;
           this.nearMissesCount += 1;
-          this.score += TUNING.NEAR_MISS_POINTS * scoreMult;
-          this.addSurgeCharge(6);
+          this.nearMissChain += 1;
+          this.nearMissChainTimer = 3.5;
+          const wildMult = this.activeForm === 'wildmutt' ? 2 : 1;
+          this.score += TUNING.NEAR_MISS_POINTS * scoreMult * wildMult;
+          this.addSurgeCharge(6 * wildMult);
           this.closeCall = { id: this.closeSeq++ };
           this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
+          if (this.nearMissChain >= 3) {
+            this.awardStyle('UNTOUCHABLE x3!', 240, '#facc15', 8);
+          } else if (this.nearMissChain === 2) {
+            this.awardStyle('PERFECT DODGE!', 140, '#38bdf8', 6);
+          } else {
+            soundManager.triggerHaptic(14);
+          }
           if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
             this.slowMoTimer = TUNING.XLR8_SLOWMO_DURATION;
           }
@@ -2802,17 +3190,31 @@ export class RunnerEngine {
       }
     }
 
-    // Update collectibles & magnet pull with swept Z check
+    // Update collectibles & magnet pull with swept Z check + Upgrade Tree magnet milestones
     const baseMagnetRange =
       this.magnetTimer > 0
-        ? 9.5
+        ? this.upgradeLevels.magnet >= 3
+          ? 12.0
+          : 9.5
         : this.activeForm === 'xlr8'
           ? 4.4
-          : this.activeForm === 'fourarms'
-            ? 3.2
-            : 1.45;
+          : this.activeForm === 'upgrade'
+            ? 3.8
+            : this.activeForm === 'fourarms'
+              ? 3.2
+              : hasJumpShoes && this.upgradeLevels.jump_shoes >= 5 && !this.isGrounded
+                ? 2.8
+                : 1.45;
     const magnetRange = isSurging ? Math.max(baseMagnetRange, 3.6) : baseMagnetRange;
-    const magnetZRange = this.magnetTimer > 0 ? 12.5 : isSurging ? 6.5 : 4.5;
+    const magnetZRange =
+      this.magnetTimer > 0
+        ? this.upgradeLevels.magnet >= 5
+          ? 16.0
+          : 12.5
+        : isSurging
+          ? 6.5
+          : 4.5;
+    const magnetDamp = this.magnetTimer > 0 && this.upgradeLevels.magnet >= 4 ? 22 : 15;
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
       const prevZ = c.z;
@@ -2824,9 +3226,9 @@ export class RunnerEngine {
         c.z < 3.0 &&
         Math.abs(this.playerX - c.x) < magnetRange
       ) {
-        c.x = THREE.MathUtils.damp(c.x, this.playerX, 15, dt);
-        c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, 15, dt);
-        c.z = THREE.MathUtils.damp(c.z, 0, 15, dt);
+        c.x = THREE.MathUtils.damp(c.x, this.playerX, magnetDamp, dt);
+        c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, magnetDamp, dt);
+        c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, dt);
       }
 
       if (c.kind === 'speed_pad' || c.z < -72) {
@@ -2866,12 +3268,24 @@ export class RunnerEngine {
           if (this.activeForm === 'heatblast') {
             this.orbsAsHeatblast += 1;
           }
-          this.orbComboTimer = TUNING.COMBO_WINDOW;
+          this.orbComboTimer =
+            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 4
+              ? TUNING.COMBO_WINDOW + 0.5
+              : TUNING.COMBO_WINDOW;
           const comboMult = this.getComboMultiplier();
           this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
-          this.score += TUNING.ORB_BASE_SCORE * scoreMult * comboMult;
-          this.addSurgeCharge(2);
+          const upgradeScoreBoost = this.activeForm === 'upgrade' ? 1.5 : 1.0;
+          const multMastery =
+            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 5 ? 25 : 0;
+          this.score +=
+            Math.round((TUNING.ORB_BASE_SCORE * upgradeScoreBoost + multMastery) * scoreMult * comboMult);
+          const multSurge =
+            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
+          this.addSurgeCharge(multSurge);
           soundManager.play('orb');
+          if (this.orbComboCount % 10 === 0) {
+            soundManager.triggerHaptic(12);
+          }
           this.particles.spawn(
             cx,
             cy,
@@ -2885,6 +3299,7 @@ export class RunnerEngine {
           this.score += 100 * scoreMult;
           this.addSurgeCharge(8);
           soundManager.play('transform');
+          soundManager.triggerHaptic(18);
           this.showNotice('TURBO BOOST!', '#39e600', 1.15);
           this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
         } else if (kind === 'core') {
@@ -2892,6 +3307,34 @@ export class RunnerEngine {
           this.score += 150 * scoreMult;
           this.addSurgeCharge(6);
           this.triggerTransform();
+        } else if (kind === 'mystery_box') {
+          this.pickupsCount += 1;
+          soundManager.play('transform');
+          soundManager.triggerHaptic([18, 16, 26]);
+          const boxRoll = this.runRng();
+          if (boxRoll < 0.30) {
+            this.coinsEarned += 45;
+            this.showNotice('MYSTERY BOX! +45 ORB COINS', '#facc15', 1.8);
+          } else if (boxRoll < 0.56) {
+            const puList: readonly PowerUpKind[] = [
+              'jetpack',
+              'magnet',
+              'multiplier',
+              'shield',
+              'jump_shoes',
+            ];
+            const pu = puList[Math.floor(this.runRng() * puList.length)];
+            this.activatePowerUp(pu, false);
+            this.showNotice('MYSTERY BOX! GEAR DROP', '#c084fc', 1.6);
+          } else if (boxRoll < 0.82) {
+            this.addSurgeCharge(50);
+            this.triggerTransform(FORM_DURATION, 'MYSTERY CORE! ALIEN SHIFT');
+          } else {
+            this.coinsEarned += 25;
+            this.score += 500 * scoreMult;
+            this.showNotice('MYSTERY JACKPOT! +500 PTS · +25 ORBS', '#38bdf8', 1.8);
+          }
+          this.particles.spawn(cx, cy, cz, 0xc084fc, 22, 10);
         } else {
           this.pickupsCount += 1;
           this.addSurgeCharge(6);
@@ -2913,17 +3356,7 @@ export class RunnerEngine {
       elapsed
     );
 
-    const accentHex = isSurging
-      ? 0xfacc15
-      : this.activeForm === 'xlr8'
-        ? 0x38bdf8
-        : this.activeForm === 'diamondhead'
-          ? 0x2dd4bf
-          : this.activeForm === 'heatblast'
-            ? 0xf97316
-            : this.activeForm === 'fourarms'
-              ? 0xef4444
-              : 0x4ade80;
+    const accentHex = isSurging ? 0xfacc15 : this.getFormAccentHex(this.activeForm);
     this.heroLight.color.setHex(accentHex);
     this.heroLight.position.set(this.playerX, this.playerY + 1.5, 0.8);
     this.heroLight.intensity = isSurging ? 2.0 : 1.7;
@@ -2961,12 +3394,10 @@ export class RunnerEngine {
         this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
       } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
         this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
-      } else if (this.activeForm === 'xlr8' && Math.random() < dt * 28) {
-        this.particles.spawn(this.playerX, this.playerY + 0.45, 0.5, 0x38bdf8, 2, 3.5);
-      } else if (this.activeForm === 'heatblast' && Math.random() < dt * 28) {
-        this.particles.spawn(this.playerX, this.playerY + 0.85, 0.45, 0xf97316, 2, 3.8);
-      } else if (this.activeForm === 'fourarms' && Math.random() < dt * 22) {
-        this.particles.spawn(this.playerX, this.playerY + 0.65, 0.45, 0xef4444, 2, 3.2);
+      } else if (this.activeForm !== 'ben' && Math.random() < dt * 26) {
+        this.particles.spawn(this.playerX, this.playerY + 0.6, 0.45, accentHex, 2, 3.5);
+      } else if (this.equippedTrailColor !== 0x65ff2e && Math.random() < dt * 18) {
+        this.particles.spawn(this.playerX, this.playerY + 0.35, 0.4, this.equippedTrailColor, 2, 3.0);
       }
     }
 
@@ -3094,7 +3525,9 @@ export class RunnerEngine {
                 : this.deathFallDir * (this.deathVariant === 1 ? 0.56 : 0.25);
     this.deathSparkAccum = 0;
     soundManager.play('crash');
+    soundManager.triggerHaptic([45, 30, 75]);
     soundManager.setMusicContext('none');
+    this.weatherPool?.update(0, 0);
 
     // Cause-specific initial impact flash & particle burst
     if (cause === 'laser_gate') {
@@ -3135,6 +3568,7 @@ export class RunnerEngine {
     }
 
     this.saveRecords();
+    this.persistRunCheckpoint();
     this.emitHud();
   }
 
@@ -3337,7 +3771,10 @@ export class RunnerEngine {
       if (this.revivesUsedInRun < TUNING.MAX_REVIVES_PER_RUN) {
         this.phase = 'revivePrompt';
         this.reviveCountdown = TUNING.REVIVE_COUNTDOWN_SEC;
+        this.revivePaused =
+          typeof document !== 'undefined' && (document.hidden || !document.hasFocus?.());
         this.reviveHudAccum = 0;
+        this.persistRunCheckpoint();
         this.emitHud();
       } else {
         this.finalizeGameOver();
@@ -3347,11 +3784,12 @@ export class RunnerEngine {
 
   private finalizeGameOver(): void {
     this.phase = 'gameover';
+    this.revivePaused = false;
     this.slowMoTimer = 0;
     soundManager.setMusicContext('none');
     this.reviveCountdown = 0;
     this.saveRecords();
-    this.finishAndRecordRun();
+    this.finishAndRecordRun(false);
     this.emitHud();
   }
 
@@ -3506,16 +3944,7 @@ export class RunnerEngine {
       this.lobbyPoseTimer = Math.max(0, this.lobbyPoseTimer - dt);
     }
 
-    const previewHex =
-      this.previewForm === 'xlr8'
-        ? 0x38bdf8
-        : this.previewForm === 'diamondhead'
-          ? 0x2dd4bf
-          : this.previewForm === 'heatblast'
-            ? 0xf97316
-            : this.previewForm === 'fourarms'
-              ? 0xef4444
-              : 0x4ade80;
+    const previewHex = this.getFormAccentHex(this.previewForm);
     this.heroLight.color.setHex(previewHex);
     this.heroLight.position.set(0, 1.65, 1.2);
     this.heroLight.intensity = 2.0;
@@ -3608,13 +4037,16 @@ export class RunnerEngine {
         this.deathVariant
       );
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.6);
-      this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
-      this.reviveHudAccum += dt;
-      if (this.reviveCountdown <= 0) {
-        this.declineRevive();
-      } else if (this.reviveHudAccum >= 0.06) {
-        this.reviveHudAccum = 0;
-        this.emitHud();
+      // Bug #3 fix: only tick down reviveCountdown while window/tab is focused & visible
+      if (!this.revivePaused) {
+        this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
+        this.reviveHudAccum += dt;
+        if (this.reviveCountdown <= 0) {
+          this.declineRevive();
+        } else if (this.reviveHudAccum >= 0.06) {
+          this.reviveHudAccum = 0;
+          this.emitHud();
+        }
       }
     } else if (this.phase === 'gameover') {
       this.deathElapsed += dt;
@@ -3718,6 +4150,7 @@ export class RunnerEngine {
     this.hero.dispose();
     this.particles.dispose();
     this.speedLines?.dispose();
+    this.weatherPool?.dispose();
     this.mats.dispose();
     this.envTexture?.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

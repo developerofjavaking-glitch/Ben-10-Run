@@ -1,34 +1,45 @@
-import { Check, Eye, Hand, Volume2, X } from 'lucide-react';
+import { Calendar, Check, Eye, Hand, Smartphone, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion, useDragControls } from 'motion/react';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { HeroForm } from '../game/characterModels';
+import { defaultLeaderboardProvider, LeaderboardEntry } from '../game/leaderboard';
 import {
   AchievementId,
   BOOSTER_CATALOG,
   BoosterKind,
+  COSMETIC_CATALOG,
+  CosmeticCategory,
+  CosmeticId,
   DailyMission,
   getAchievementList,
   getPowerUpDuration,
+  getTodayDateKey,
+  getWelcomeBonusStatus,
   HERO_CATALOG,
   MAX_UPGRADE_LEVEL,
   PowerUpUpgradeKind,
   ProgressionState,
   UPGRADE_COSTS,
+  UPGRADE_TREE_PERKS,
+  WELCOME_BONUS_REWARDS,
 } from '../game/progression';
-import { ControlMode, GameSettings, GraphicsQuality, OneHandMode } from '../game/settings';
+import {
+  ButtonScale,
+  ControlMode,
+  GameSettings,
+  GraphicsQuality,
+  OneHandMode,
+} from '../game/settings';
 import { AnimatedIcon, AnimatedIconName } from './AnimatedIcon';
 import { PWAInstallButton } from './PwaStatus';
+import {
+  CosmeticsPaletteSvg,
+  DailyChallengeSvg,
+  HeroAvatarIcon,
+} from './SvgIcons';
 import { useAccessibleModal } from './useAccessibleModal';
 
-export type ShopTab = 'heroes' | 'upgrades' | 'boosters';
-
-const HERO_ICONS: Record<HeroForm, AnimatedIconName> = {
-  ben: 'ben',
-  xlr8: 'xlr8',
-  diamondhead: 'diamondhead',
-  heatblast: 'heatblast',
-  fourarms: 'fourarms',
-};
+export type ShopTab = 'heroes' | 'upgrades' | 'boosters' | 'cosmetics';
 
 const HERO_MAP = new Map(HERO_CATALOG.map((h) => [h.id, h]));
 
@@ -99,6 +110,7 @@ interface ShopModalProps {
   onUpgradePowerUp: (kind: PowerUpUpgradeKind) => void;
   onBuyBooster: (kind: BoosterKind) => void;
   onToggleArmBooster: (kind: BoosterKind) => void;
+  onBuyOrEquipCosmetic: (id: CosmeticId) => void;
 }
 
 export const ShopModal = memo(function ShopModal({
@@ -113,6 +125,7 @@ export const ShopModal = memo(function ShopModal({
   onUpgradePowerUp,
   onBuyBooster,
   onToggleArmBooster,
+  onBuyOrEquipCosmetic,
 }: ShopModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useAccessibleModal(open, panelRef, onClose);
@@ -186,12 +199,13 @@ export const ShopModal = memo(function ShopModal({
             </div>
 
             {/* Category Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#070e16]/80 border-b border-white/10 shrink-0">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#070e16]/80 border-b border-white/10 shrink-0">
               {(
                 [
                   { id: 'heroes', label: 'Heroes', icon: 'omnitrix' as AnimatedIconName },
                   { id: 'upgrades', label: 'Upgrades', icon: 'speed' as AnimatedIconName },
                   { id: 'boosters', label: 'Boosters', icon: 'headstart' as AnimatedIconName },
+                  { id: 'cosmetics', label: 'Styles', icon: null },
                 ] as const
               ).map((tab) => {
                 const selected = activeTab === tab.id;
@@ -200,18 +214,22 @@ export const ShopModal = memo(function ShopModal({
                     key={tab.id}
                     type="button"
                     onClick={() => onTabChange(tab.id)}
-                    className={`inline-flex items-center justify-center gap-1 sm:gap-2 min-h-[44px] px-1.5 sm:px-3 py-2 rounded-xl border text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center justify-center gap-1 sm:gap-2 min-h-[44px] px-1.5 sm:px-3 py-2 rounded-xl border text-[11px] sm:text-sm font-display font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       selected
                         ? 'bg-[#122b1b] border-[#39e600]/80 text-[#84ff4d]'
                         : 'bg-[#0b1622] hover:bg-[#132232] border-white/10 text-slate-300'
                     }`}
                   >
-                    <AnimatedIcon
-                      name={tab.icon}
-                      alt=""
-                      lazy
-                      className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
-                    />
+                    {tab.icon ? (
+                      <AnimatedIcon
+                        name={tab.icon}
+                        alt=""
+                        lazy
+                        className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
+                      />
+                    ) : (
+                      <CosmeticsPaletteSvg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                    )}
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -247,8 +265,8 @@ export const ShopModal = memo(function ShopModal({
                           className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-1.5"
                           style={{ borderColor: `${hero.accent}66` }}
                         >
-                          <AnimatedIcon
-                            name={HERO_ICONS[hero.id]}
+                          <HeroAvatarIcon
+                            form={hero.id}
                             alt={hero.name}
                             lazy
                             className="w-full h-full object-contain"
@@ -335,81 +353,121 @@ export const ShopModal = memo(function ShopModal({
                   const canAfford = !maxed && progression.coins >= cost;
                   const currentSec = getPowerUpDuration(kind, level);
                   const nextSec = maxed ? currentSec : getPowerUpDuration(kind, level + 1);
+                  const tree = UPGRADE_TREE_PERKS[kind].tiers;
+                  const nextTierInfo = maxed ? tree[MAX_UPGRADE_LEVEL - 1] : tree[level];
 
                   return (
                     <div
                       key={kind}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#070e16] border border-white/10 p-3.5 sm:p-4"
+                      className="rounded-xl bg-[#070e16] border border-white/10 p-3.5 sm:p-4 space-y-2.5"
                     >
-                      <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                        <div
-                          className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-2"
-                          style={{ borderColor: `${meta.accent}55` }}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                          <div
+                            className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-2"
+                            style={{ borderColor: `${meta.accent}55` }}
+                          >
+                            <AnimatedIcon
+                              name={meta.icon}
+                              alt={meta.name}
+                              lazy
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3
+                                className="font-display text-base font-bold truncate"
+                                style={{ color: meta.accent }}
+                              >
+                                {meta.name}
+                              </h3>
+                              <span className="font-mono-num text-xs font-bold text-slate-300 shrink-0">
+                                Lv.{level}/{MAX_UPGRADE_LEVEL}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-0.5">{meta.desc}</p>
+                            <div className="mt-2 flex items-center gap-1.5">
+                              {Array.from({ length: MAX_UPGRADE_LEVEL }).map((_, idx) => (
+                                <div
+                                  key={idx}
+                                  className="h-2 flex-1 rounded-full transition-colors"
+                                  style={{
+                                    backgroundColor:
+                                      idx < level ? meta.accent : 'rgba(148, 163, 184, 0.18)',
+                                  }}
+                                />
+                              ))}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-slate-300">
+                              <span>
+                                {maxed
+                                  ? `Max Duration · ${currentSec.toFixed(1)}s`
+                                  : `Duration · ${currentSec.toFixed(1)}s → ${nextSec.toFixed(1)}s`}
+                              </span>
+                              <span className="text-slate-500">·</span>
+                              <span className="font-sans text-slate-300">
+                                {maxed ? 'Mastery:' : `Next Lv.${nextTierInfo.tier}:`}{' '}
+                                <strong style={{ color: meta.accent }}>{nextTierInfo.title}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={maxed || !canAfford}
+                          onClick={() => onUpgradePowerUp(kind)}
+                          className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[122px] px-4 py-2 rounded-xl font-display font-bold text-sm shrink-0 transition-transform active:scale-95 ${
+                            maxed
+                              ? 'bg-[#142d1f] border border-[#39e600]/50 text-[#84ff4d] cursor-default'
+                              : canAfford
+                                ? 'bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] cursor-pointer'
+                                : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed opacity-70'
+                          }`}
                         >
-                          <AnimatedIcon
-                            name={meta.icon}
-                            alt={meta.name}
-                            lazy
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3
-                              className="font-display text-base font-bold truncate"
-                              style={{ color: meta.accent }}
-                            >
-                              {meta.name}
-                            </h3>
-                            <span className="font-mono-num text-xs font-bold text-slate-300 shrink-0">
-                              Lv.{level}/{MAX_UPGRADE_LEVEL}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-400 mt-0.5">{meta.desc}</p>
-                          <div className="mt-2 flex items-center gap-1.5">
-                            {Array.from({ length: MAX_UPGRADE_LEVEL }).map((_, idx) => (
-                              <div
-                                key={idx}
-                                className="h-2 flex-1 rounded-full transition-colors"
-                                style={{
-                                  backgroundColor:
-                                    idx < level ? meta.accent : 'rgba(148, 163, 184, 0.18)',
-                                }}
-                              />
-                            ))}
-                          </div>
-                          <div className="mt-1.5 text-[11px] font-mono-num text-slate-300">
-                            {maxed
-                              ? `Max Duration · ${currentSec.toFixed(1)}s`
-                              : `Duration · ${currentSec.toFixed(1)}s → ${nextSec.toFixed(1)}s`}
-                          </div>
-                        </div>
+                          {maxed ? (
+                            <>
+                              <Check className="w-4 h-4" />
+                              <span>Maxed</span>
+                            </>
+                          ) : (
+                            <>
+                              <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
+                              <span className="font-mono-num">Upgrade {cost}</span>
+                            </>
+                          )}
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={maxed || !canAfford}
-                        onClick={() => onUpgradePowerUp(kind)}
-                        className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[122px] px-4 py-2 rounded-xl font-display font-bold text-sm shrink-0 transition-transform active:scale-95 ${
-                          maxed
-                            ? 'bg-[#142d1f] border border-[#39e600]/50 text-[#84ff4d] cursor-default'
-                            : canAfford
-                              ? 'bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] cursor-pointer'
-                              : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed opacity-70'
-                        }`}
-                      >
-                        {maxed ? (
-                          <>
-                            <Check className="w-4 h-4" />
-                            <span>Maxed</span>
-                          </>
-                        ) : (
-                          <>
-                            <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
-                            <span className="font-mono-num">Upgrade {cost}</span>
-                          </>
-                        )}
-                      </button>
+                      {/* Lv 1-5 Upgrade Perk Tree */}
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 pt-1 border-t border-white/8">
+                        {tree.map((node) => {
+                          const unlockedTier = level >= node.tier;
+                          const isNextTier = !maxed && level + 1 === node.tier;
+                          return (
+                            <div
+                              key={node.tier}
+                              className={`rounded-lg border px-2 py-1.5 text-[10px] leading-snug ${
+                                unlockedTier
+                                  ? 'bg-[#0f2317] border-[#39e600]/45 text-slate-100'
+                                  : isNextTier
+                                    ? 'bg-[#0e1b29] border-sky-400/50 text-slate-200'
+                                    : 'bg-[#050b11] border-white/8 text-slate-500'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1 font-display font-bold">
+                                <span style={{ color: unlockedTier || isNextTier ? meta.accent : undefined }}>
+                                  Lv.{node.tier}
+                                </span>
+                                {unlockedTier && <Check className="w-3 h-3 text-[#84ff4d]" />}
+                              </div>
+                              <div className="font-semibold truncate mt-0.5">{node.title}</div>
+                              <div className="text-[9px] opacity-85 line-clamp-2">{node.effect}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 })}
@@ -491,6 +549,108 @@ export const ShopModal = memo(function ShopModal({
                           <span className="font-mono-num">Buy {meta.price}</span>
                         </button>
                       </div>
+                    </div>
+                  );
+                })}
+
+              {activeTab === 'cosmetics' &&
+                (
+                  [
+                    { category: 'skin', title: 'Omnitrix Suit Skins' },
+                    { category: 'trail', title: 'Sprint Particle Trails' },
+                    { category: 'trainTheme', title: 'Express Train Liveries' },
+                  ] as { category: CosmeticCategory; title: string }[]
+                ).map((group) => {
+                  const items = COSMETIC_CATALOG.filter((c) => c.category === group.category);
+                  return (
+                    <div key={group.category} className="space-y-2">
+                      <h3 className="font-display text-xs uppercase tracking-wider text-slate-400 px-1">
+                        {group.title}
+                      </h3>
+                      {items.map((item) => {
+                        const unlocked = progression.unlockedCosmetics.includes(item.id);
+                        const equipped =
+                          (item.category === 'skin' &&
+                            progression.equippedCosmetics.skin === item.id) ||
+                          (item.category === 'trail' &&
+                            progression.equippedCosmetics.trail === item.id) ||
+                          (item.category === 'trainTheme' &&
+                            progression.equippedCosmetics.trainTheme === item.id);
+                        const canAfford = progression.coins >= item.price;
+
+                        return (
+                          <div
+                            key={item.id}
+                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                              equipped
+                                ? 'bg-[#0f2317] border-[#39e600]/70'
+                                : 'bg-[#070e16] border-white/10'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-11 h-11 rounded-xl border border-white/15 shrink-0 flex items-center justify-center"
+                                style={{
+                                  background: `radial-gradient(circle at 35% 35%, ${item.swatchHex}, #081018 82%)`,
+                                  boxShadow: `0 0 16px ${item.swatchHex}44`,
+                                }}
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-baseline gap-2">
+                                  <span
+                                    className="font-display text-sm sm:text-base font-bold truncate"
+                                    style={{ color: item.swatchHex }}
+                                  >
+                                    {item.name}
+                                  </span>
+                                  <span className="text-[11px] font-display font-bold uppercase text-slate-400">
+                                    {equipped
+                                      ? '· Equipped'
+                                      : unlocked
+                                        ? '· Owned'
+                                        : `· ${item.price} Orbs`}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-400 mt-0.5">{item.desc}</p>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={equipped || (!unlocked && !canAfford)}
+                              onClick={() => onBuyOrEquipCosmetic(item.id)}
+                              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[116px] px-4 py-2 rounded-xl font-display font-bold text-sm shrink-0 transition-transform active:scale-95 ${
+                                equipped
+                                  ? 'bg-[#173623] border border-[#39e600]/60 text-[#84ff4d] cursor-default'
+                                  : unlocked
+                                    ? 'bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] cursor-pointer'
+                                    : canAfford
+                                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
+                                      : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed opacity-70'
+                              }`}
+                            >
+                              {equipped ? (
+                                <>
+                                  <Check className="w-4 h-4" />
+                                  <span>Equipped</span>
+                                </>
+                              ) : unlocked ? (
+                                <span>Equip</span>
+                              ) : (
+                                <>
+                                  <AnimatedIcon
+                                    name="orb"
+                                    alt=""
+                                    lazy
+                                    className="w-4 h-4 object-contain"
+                                  />
+                                  <span className="font-mono-num">Unlock {item.price}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
                 })}
@@ -767,8 +927,8 @@ export const LoadoutDrawer = memo(function LoadoutDrawer({
               {/* Active Hero Preview Info */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <AnimatedIcon
-                    name={HERO_ICONS[previewCatalog.id]}
+                  <HeroAvatarIcon
+                    form={previewCatalog.id}
                     alt={previewCatalog.name}
                     lazy
                     className="w-9 h-9 shrink-0 object-contain"
@@ -845,7 +1005,7 @@ export const LoadoutDrawer = memo(function LoadoutDrawer({
                 ))}
               </div>
 
-              {/* 5-Hero Selector Strip */}
+              {/* 9-Hero Selector Strip */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 {HERO_CATALOG.map((hero) => {
                   const unlocked = progression.unlockedHeroes.includes(hero.id);
@@ -866,8 +1026,8 @@ export const LoadoutDrawer = memo(function LoadoutDrawer({
                               : 'bg-[#070e16] hover:bg-[#111c28] text-slate-400 border-white/10'
                       }`}
                     >
-                      <AnimatedIcon
-                        name={HERO_ICONS[hero.id]}
+                      <HeroAvatarIcon
+                        form={hero.id}
                         alt={hero.name}
                         lazy
                         className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
@@ -1185,6 +1345,120 @@ export const SettingsModal = memo(function SettingsModal({
                 </div>
               </div>
 
+              {/* Swipe Sensitivity & Input Buffer Tuning */}
+              <div className="space-y-4">
+                <label className="block">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-2">
+                    <span>Swipe Sensitivity</span>
+                    <span className="font-mono-num text-[#84ff4d]">
+                      {settings.swipeSensitivity.toFixed(2)}x
+                    </span>
+                  </div>
+                  <div className="py-1">
+                    <input
+                      type="range"
+                      min={60}
+                      max={160}
+                      step={5}
+                      value={Math.round(settings.swipeSensitivity * 100)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          swipeSensitivity: Number(e.target.value) / 100,
+                        })
+                      }
+                      className="omni-slider"
+                    />
+                  </div>
+                </label>
+
+                <label className="block">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-2">
+                    <span>Jump / Slide Input Buffer</span>
+                    <span className="font-mono-num text-sky-300">
+                      {settings.inputBufferMs} ms
+                    </span>
+                  </div>
+                  <div className="py-1">
+                    <input
+                      type="range"
+                      min={80}
+                      max={260}
+                      step={10}
+                      value={settings.inputBufferMs}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          inputBufferMs: Number(e.target.value),
+                        })
+                      }
+                      className="omni-slider omni-slider-sky"
+                    />
+                  </div>
+                </label>
+              </div>
+
+              {/* On-Screen Button Size */}
+              <div>
+                <div className="text-xs font-semibold text-slate-200 mb-2">
+                  On-Screen Button Size
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'compact', label: 'Compact' },
+                      { id: 'normal', label: 'Normal' },
+                      { id: 'large', label: 'Large' },
+                    ] as { id: ButtonScale; label: string }[]
+                  ).map((opt) => {
+                    const active = settings.buttonScale === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, buttonScale: opt.id })}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs font-display font-bold text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#122a1c] border-[#39e600]/80 text-[#84ff4d]'
+                            : 'bg-[#070e16] hover:bg-[#12202e] border-white/12 text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Haptic Feedback Switch */}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Smartphone className="w-4 h-4 text-[#84ff4d] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-100">Haptic Vibration</div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Mobile pulse on orbs, smashes &amp; crashes
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.hapticsEnabled}
+                  aria-label="Toggle haptic vibration"
+                  onClick={() =>
+                    onUpdateSettings({ ...settings, hapticsEnabled: !settings.hapticsEnabled })
+                  }
+                  className={`min-w-[60px] min-h-[44px] px-3 rounded-xl border font-display text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                    settings.hapticsEnabled
+                      ? 'bg-[#39e600] border-[#84ff4d] text-[#07110a]'
+                      : 'bg-[#111e2b] border-white/15 text-slate-300'
+                  }`}
+                >
+                  {settings.hapticsEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
               {/* Colorblind-Friendly Palette */}
               <div className="flex items-center justify-between gap-3 rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1372,6 +1646,148 @@ export const AchievementsModal = memo(function AchievementsModal({
   );
 });
 
+interface WelcomeBonusModalProps {
+  open: boolean;
+  onClose: () => void;
+  progression: ProgressionState;
+  onClaimWelcomeBonus: () => void;
+}
+
+export const WelcomeBonusModal = memo(function WelcomeBonusModal({
+  open,
+  onClose,
+  progression,
+  onClaimWelcomeBonus,
+}: WelcomeBonusModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleModal(open, panelRef, onClose);
+  const status = useMemo(() => getWelcomeBonusStatus(progression), [progression]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="welcome-modal-backdrop"
+          data-no-swipe
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-3 sm:p-5"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="welcome-modal-title"
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            data-no-swipe
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-[#39e600]/35 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#102419] border border-[#39e600]/45 flex items-center justify-center">
+                  <AnimatedIcon name="gift" alt="" lazy className="w-7 h-7 object-contain" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="welcome-modal-title"
+                    className="font-display text-base sm:text-xl font-bold text-white truncate"
+                  >
+                    7-Day Season Welcome Pack
+                  </h2>
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                    {status.claimedDays}/7 Cadet Supply Drops Claimed
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close welcome bonus"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-5 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {WELCOME_BONUS_REWARDS.map((item) => {
+                  const claimed = item.day <= status.claimedDays;
+                  const isToday = !status.completed && status.canClaimToday && item.day === status.nextDay;
+                  return (
+                    <div
+                      key={item.day}
+                      className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
+                        item.day === 7 ? 'col-span-2' : ''
+                      } ${
+                        claimed
+                          ? 'bg-[#0a1712] border-[#39e600]/35 opacity-80'
+                          : isToday
+                            ? 'bg-[#122b1b] border-[#39e600]'
+                            : 'bg-[#070e16] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-display font-bold">
+                        <span className={isToday ? 'text-[#84ff4d]' : 'text-slate-300'}>
+                          Day {item.day}
+                        </span>
+                        {claimed && <Check className="w-3.5 h-3.5 text-[#84ff4d]" />}
+                      </div>
+                      <div className="text-xs font-bold text-white leading-tight">{item.title}</div>
+                      <div className="text-[11px] font-mono-num text-[#84ff4d] font-bold">
+                        +{item.coins} Orbs
+                        {item.booster && item.boosterCount
+                          ? ` + ${item.boosterCount}x ${
+                              item.booster === 'headstart' ? 'Headstart' : 'Shield'
+                            }`
+                          : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-1">
+                {status.completed ? (
+                  <div className="rounded-xl bg-[#102419] border border-[#39e600]/45 px-4 py-3 text-center text-xs font-display font-bold text-[#84ff4d]">
+                    All 7 Season Welcome Drops Claimed!
+                  </div>
+                ) : status.canClaimToday && status.reward ? (
+                  <button
+                    type="button"
+                    onClick={onClaimWelcomeBonus}
+                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] font-display font-bold text-sm sm:text-base cursor-pointer animate-cta-glow"
+                  >
+                    <AnimatedIcon name="gift" alt="" lazy className="w-5 h-5 object-contain" />
+                    <span>
+                      Claim Day {status.nextDay}: +{status.reward.coins} Orbs
+                      {status.reward.boosterCount
+                        ? ` & ${status.reward.boosterCount}x Booster`
+                        : ''}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="rounded-xl bg-[#070e16] border border-white/10 px-4 py-3 text-center text-xs text-slate-300">
+                    Next Welcome Supply Drop unlocks tomorrow!
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+});
+
 interface BestRunsModalProps {
   open: boolean;
   onClose: () => void;
@@ -1385,6 +1801,54 @@ export const BestRunsModal = memo(function BestRunsModal({
 }: BestRunsModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useAccessibleModal(open, panelRef, onClose);
+  const [modeTab, setModeTab] = useState<'standard' | 'daily'>('standard');
+  const [dailyEntries, setDailyEntries] = useState<LeaderboardEntry[]>([]);
+  const [standardEntries, setStandardEntries] = useState<LeaderboardEntry[]>([]);
+  const todayKey = getTodayDateKey();
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void Promise.all([
+      defaultLeaderboardProvider.top(10, { mode: 'standard' }),
+      defaultLeaderboardProvider.top(10, { mode: 'daily', challengeDate: todayKey }),
+    ]).then(([std, daily]) => {
+      if (!active) return;
+      setStandardEntries(std);
+      setDailyEntries(daily);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, todayKey, progression.bestRuns]);
+
+  const rows =
+    modeTab === 'daily'
+      ? dailyEntries.map((e) => ({
+          id: e.id,
+          score: e.score,
+          distance: e.distance,
+          hero: e.hero,
+          date: e.challengeDate ?? e.date,
+          coins: null as number | null,
+        }))
+      : standardEntries.length > 0
+        ? standardEntries.map((e) => ({
+            id: e.id,
+            score: e.score,
+            distance: e.distance,
+            hero: e.hero,
+            date: e.date,
+            coins: null as number | null,
+          }))
+        : progression.bestRuns.map((r) => ({
+            id: r.id,
+            score: r.score,
+            distance: r.distance,
+            hero: r.hero,
+            date: r.date,
+            coins: r.coins,
+          }));
 
   return (
     <AnimatePresence>
@@ -1416,17 +1880,28 @@ export const BestRunsModal = memo(function BestRunsModal({
             <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center">
-                  <AnimatedIcon name="trophy" alt="" lazy className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
+                  {modeTab === 'daily' ? (
+                    <DailyChallengeSvg className="w-6 h-6 sm:w-7 sm:h-7" />
+                  ) : (
+                    <AnimatedIcon
+                      name="trophy"
+                      alt=""
+                      lazy
+                      className="w-7 h-7 sm:w-8 sm:h-8 object-contain"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="bestruns-modal-title"
                     className="font-display text-base sm:text-xl font-bold text-white truncate"
                   >
-                    Top 5 Station Runs
+                    {modeTab === 'daily' ? `Daily Track · ${todayKey}` : 'Station Hall of Fame'}
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-                    Local Bellwood Express Hall of Fame
+                    {modeTab === 'daily'
+                      ? 'Seeded daily wave leaderboard'
+                      : 'Local Bellwood Express best runs'}
                   </p>
                 </div>
               </div>
@@ -1441,13 +1916,42 @@ export const BestRunsModal = memo(function BestRunsModal({
               </button>
             </div>
 
+            <div className="grid grid-cols-2 gap-2 px-4 sm:px-6 py-2.5 bg-[#070e16]/80 border-b border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={() => setModeTab('standard')}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-1.5 rounded-xl border text-xs font-display font-bold cursor-pointer ${
+                  modeTab === 'standard'
+                    ? 'bg-[#122b1b] border-[#39e600]/80 text-[#84ff4d]'
+                    : 'bg-[#0b1622] border-white/10 text-slate-300'
+                }`}
+              >
+                <AnimatedIcon name="trophy" alt="" lazy className="w-4 h-4 object-contain" />
+                <span>All Runs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModeTab('daily')}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-1.5 rounded-xl border text-xs font-display font-bold cursor-pointer ${
+                  modeTab === 'daily'
+                    ? 'bg-[#0f2536] border-sky-400/80 text-sky-300'
+                    : 'bg-[#0b1622] border-white/10 text-slate-300'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Daily Challenge</span>
+              </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-2.5">
-              {progression.bestRuns.length === 0 ? (
+              {rows.length === 0 ? (
                 <div className="rounded-xl bg-[#070e16] border border-white/10 p-6 text-center text-sm text-slate-400">
-                  Board the Express and complete a run to set your first record!
+                  {modeTab === 'daily'
+                    ? `No runs recorded on today's Daily Seed (${todayKey}) yet!`
+                    : 'Board the Express and complete a run to set your first record!'}
                 </div>
               ) : (
-                progression.bestRuns.map((run, index) => {
+                rows.map((run, index) => {
                   const heroMeta = HERO_MAP.get(run.hero) ?? HERO_CATALOG[0];
                   return (
                     <div
@@ -1468,8 +1972,8 @@ export const BestRunsModal = memo(function BestRunsModal({
                         >
                           #{index + 1}
                         </span>
-                        <AnimatedIcon
-                          name={HERO_ICONS[heroMeta.id]}
+                        <HeroAvatarIcon
+                          form={heroMeta.id}
                           alt={heroMeta.name}
                           lazy
                           className="w-9 h-9 shrink-0 object-contain"
@@ -1489,10 +1993,12 @@ export const BestRunsModal = memo(function BestRunsModal({
                         </div>
                       </div>
 
-                      <div className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#84ff4d] shrink-0">
-                        <AnimatedIcon name="orb" alt="" lazy className="w-3.5 h-3.5 object-contain" />
-                        <span>+{run.coins}</span>
-                      </div>
+                      {run.coins !== null && (
+                        <div className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#84ff4d] shrink-0">
+                          <AnimatedIcon name="orb" alt="" lazy className="w-3.5 h-3.5 object-contain" />
+                          <span>+{run.coins}</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })
