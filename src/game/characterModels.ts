@@ -3,6 +3,15 @@ import { GameMaterialLibrary } from './materials';
 
 export type HeroForm = 'ben' | 'xlr8' | 'diamondhead' | 'heatblast' | 'fourarms';
 
+export type DeathCause =
+  | 'hover_train'
+  | 'moving_train'
+  | 'low_barrier'
+  | 'laser_gate'
+  | 'drone'
+  | 'rail_gap'
+  | 'boss_laser';
+
 export interface ArticulatedHero {
   root: THREE.Group;
   bodyPivot: THREE.Group;
@@ -45,7 +54,8 @@ export interface HeroSuite {
     deathElapsed: number,
     duration: number,
     fallDir: number,
-    elapsed: number
+    elapsed: number,
+    cause?: DeathCause
   ) => void;
   resetDeathPose: () => void;
   dispose: () => void;
@@ -1028,7 +1038,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   overdriveRig.add(overdriveRingTilt);
   wrapper.add(overdriveRig);
 
-  // 6) Crash Impact Shockwave Ring
+  // 6) Crash Impact Dual Shockwave Rings
   const deathRingMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0xff453a,
@@ -1046,6 +1056,24 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   deathRing.position.set(0, 0.08, 0);
   deathRing.visible = false;
   wrapper.add(deathRing);
+
+  const deathRing2Mat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const deathRing2 = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.24, 0.44, 24)),
+    deathRing2Mat
+  );
+  deathRing2.rotation.x = -Math.PI / 2;
+  deathRing2.position.set(0, 0.1, 0);
+  deathRing2.visible = false;
+  wrapper.add(deathRing2);
 
   const FORM_KEYS: readonly HeroForm[] = ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'];
   let activeForm: HeroForm = 'ben';
@@ -1231,6 +1259,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     deathRing.visible = false;
     deathRing.scale.setScalar(1);
     deathRingMat.opacity = 0;
+    deathRing2.visible = false;
+    deathRing2.scale.setScalar(1);
+    deathRing2Mat.opacity = 0;
     for (let i = 0; i < FORM_KEYS.length; i++) {
       const formKey = FORM_KEYS[i];
       const hero = forms[formKey];
@@ -1260,89 +1291,432 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     deathElapsed: number,
     duration: number,
     fallDir: number,
-    elapsed: number
+    elapsed: number,
+    cause: DeathCause = 'hover_train'
   ) => {
     const hero = forms[activeForm];
     const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     const p = Math.min(1, Math.max(0, deathElapsed / Math.max(0.1, duration)));
 
-    hero.contactShadow.visible = true;
-
-    // Expanding ground shockwave ring on impact
-    if (p < 0.65) {
-      const rp = p / 0.65;
-      const ringEase = 1 - Math.pow(1 - rp, 2.4);
-      deathRing.visible = true;
-      deathRing.scale.setScalar(0.5 + ringEase * 3.4);
-      deathRingMat.opacity = (1 - rp) * 0.85;
+    // Tint dual shockwave rings based on obstacle cause
+    if (cause === 'laser_gate') {
+      deathRingMat.color.setHex(Math.sin(elapsed * 45) > 0 ? 0x38bdf8 : 0xef4444);
+      deathRing2Mat.color.setHex(0x7dd3fc);
+    } else if (cause === 'low_barrier') {
+      deathRingMat.color.setHex(0xfacc15);
+      deathRing2Mat.color.setHex(0xfb923c);
+    } else if (cause === 'moving_train' || cause === 'boss_laser') {
+      deathRingMat.color.setHex(0xff3b30);
+      deathRing2Mat.color.setHex(0xfacc15);
+    } else if (cause === 'drone') {
+      deathRingMat.color.setHex(0xef4444);
+      deathRing2Mat.color.setHex(0x38bdf8);
+    } else if (cause === 'rail_gap') {
+      deathRingMat.color.setHex(0xef4444);
+      deathRing2Mat.color.setHex(0x65ff2e);
     } else {
-      deathRing.visible = false;
+      deathRingMat.color.setHex(0xff453a);
+      deathRing2Mat.color.setHex(0xfbbf24);
     }
 
-    if (p < 0.48) {
-      // Stage 1: Impact recoil launch & backward tumble onto track
-      const t = p / 0.48;
-      const easeOut = 1 - Math.pow(1 - t, 3);
-      const arcY = Math.sin(t * Math.PI) * 0.92;
-      hero.bodyPivot.position.y = THREE.MathUtils.lerp(baseHeight, 0.24, t * t) + arcY;
-      hero.bodyPivot.rotation.set(
-        THREE.MathUtils.lerp(-0.15, Math.PI * 0.48, easeOut),
-        Math.PI + fallDir * 0.34 * easeOut,
-        fallDir * 0.26 * Math.sin(t * Math.PI * 0.7)
-      );
-      hero.leftArm.rotation.set(-1.35 * (1 - t) - 0.32 * t, 0, -0.22 - 1.08 * easeOut);
-      hero.rightArm.rotation.set(-1.1 * (1 - t) - 0.24 * t, 0, 0.22 + 1.08 * easeOut);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 * t, 0, -0.35 - 0.72 * easeOut);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 * t, 0, 0.35 + 0.72 * easeOut);
-      hero.leftLeg.rotation.set(-0.62 * Math.sin(t * Math.PI) + 0.16 * t, 0, -0.22 * easeOut);
-      hero.rightLeg.rotation.set(0.54 * Math.sin(t * Math.PI) + 0.1 * t, 0, 0.22 * easeOut);
-      hero.headGroup.rotation.set(-0.42 * easeOut, fallDir * 0.24 * easeOut, 0);
-      if (hero.tailGroup) {
-        hero.tailGroup.rotation.set(0.45 * easeOut, fallDir * 0.45 * Math.sin(t * Math.PI), 0);
+    // Dual expanding shockwave rings
+    if (cause === 'rail_gap') {
+      if (p < 0.34) {
+        const rp = p / 0.34;
+        deathRing.visible = true;
+        deathRing.scale.setScalar(0.6 + rp * 2.2);
+        deathRingMat.opacity = (1 - rp) * 0.72;
+      } else {
+        deathRing.visible = false;
       }
-      hero.bodyPivot.scale.set(1, 1, 1);
-      hero.contactShadow.scale.setScalar(0.85 + 0.45 * t);
-    } else if (p < 0.75) {
-      // Stage 2: Hard ground slam + elastic rebound + squash
-      const bt = (p - 0.48) / 0.27;
-      const bounce = Math.sin(bt * Math.PI) * 0.2 * (1 - bt);
-      const limbBounce = Math.sin(bt * Math.PI) * 0.24;
-      hero.bodyPivot.position.y = 0.24 + bounce;
-      hero.bodyPivot.rotation.set(
-        Math.PI * 0.48 - Math.sin(bt * Math.PI) * 0.14,
-        Math.PI + fallDir * 0.34,
-        fallDir * 0.14 * (1 - bt)
-      );
-      hero.leftArm.rotation.set(-0.32 + limbBounce, 0, -1.3 + limbBounce * 0.5);
-      hero.rightArm.rotation.set(-0.24 + limbBounce, 0, 1.3 - limbBounce * 0.5);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 + limbBounce * 0.6, 0, -1.07);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 + limbBounce * 0.6, 0, 1.07);
-      hero.leftLeg.rotation.set(0.16 - limbBounce * 0.6, 0, -0.22);
-      hero.rightLeg.rotation.set(0.1 - limbBounce * 0.6, 0, 0.22);
-      hero.headGroup.rotation.set(-0.42 + limbBounce * 0.5, fallDir * 0.24, 0);
-      if (hero.tailGroup) {
-        hero.tailGroup.rotation.set(0.12, fallDir * 0.25, 0);
-      }
-      const squash = bt < 0.35 ? Math.sin((bt / 0.35) * Math.PI) * 0.12 : 0;
-      hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.8, 1 + squash * 0.6);
-      hero.contactShadow.scale.setScalar(1.3);
+      deathRing2.visible = false;
     } else {
-      // Stage 3: Knocked-out settle with subtle exhausted motion
-      const twitch = Math.sin(elapsed * 2.2) * 0.025;
-      hero.bodyPivot.position.y = 0.24;
-      hero.bodyPivot.rotation.set(Math.PI * 0.48, Math.PI + fallDir * 0.34, 0);
-      hero.leftArm.rotation.set(-0.32 + twitch, 0, -1.3);
-      hero.rightArm.rotation.set(-0.24 - twitch, 0, 1.3);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45, 0, -1.07);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45, 0, 1.07);
-      hero.leftLeg.rotation.set(0.16, 0, -0.22);
-      hero.rightLeg.rotation.set(0.1, 0, 0.22);
-      hero.headGroup.rotation.set(-0.42, fallDir * 0.24 + twitch * 0.8, 0);
-      if (hero.tailGroup) {
-        hero.tailGroup.rotation.set(0.08, fallDir * 0.22, 0);
+      if (p < 0.65) {
+        const rp = p / 0.65;
+        const ringEase = 1 - Math.pow(1 - rp, 2.4);
+        deathRing.visible = true;
+        deathRing.scale.setScalar(0.5 + ringEase * (cause === 'moving_train' || cause === 'boss_laser' ? 4.2 : 3.4));
+        deathRingMat.opacity = (1 - rp) * 0.85;
+      } else {
+        deathRing.visible = false;
       }
-      hero.bodyPivot.scale.set(1, 1, 1);
-      hero.contactShadow.scale.setScalar(1.32);
+      if (p > 0.08 && p < 0.74) {
+        const rp2 = (p - 0.08) / 0.66;
+        const ease2 = 1 - Math.pow(1 - rp2, 2.2);
+        deathRing2.visible = true;
+        deathRing2.scale.setScalar(0.4 + ease2 * 3.1);
+        deathRing2Mat.opacity = (1 - rp2) * 0.75;
+      } else {
+        deathRing2.visible = false;
+      }
+    }
+
+    if (cause === 'low_barrier') {
+      // Trip-Somersault & Faceplant onto stomach
+      hero.contactShadow.visible = true;
+      if (p < 0.48) {
+        const t = p / 0.48;
+        const easeOut = 1 - Math.pow(1 - t, 2.6);
+        const arcY = Math.sin(t * Math.PI) * 1.24;
+        hero.bodyPivot.position.set(0, THREE.MathUtils.lerp(baseHeight, 0.22, t * t) + arcY, 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(-0.2, -Math.PI * 2.48, easeOut),
+          Math.PI + fallDir * 0.22 * easeOut,
+          fallDir * 0.24 * Math.sin(t * Math.PI)
+        );
+        const windmill = Math.sin(t * Math.PI * 2.4);
+        hero.leftArm.rotation.set(-2.1 * t + windmill * 0.45, 0, -0.35 - 0.65 * easeOut);
+        hero.rightArm.rotation.set(-2.0 * t - windmill * 0.45, 0, 0.35 + 0.65 * easeOut);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.6 * t, 0, -0.7);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-1.6 * t, 0, 0.7);
+        hero.leftLeg.rotation.set(0.72 * Math.sin(t * Math.PI), 0, -0.16 * easeOut);
+        hero.rightLeg.rotation.set(-0.62 * Math.sin(t * Math.PI), 0, 0.16 * easeOut);
+        hero.headGroup.rotation.set(0.35 * (1 - t) - 0.2 * t, fallDir * 0.45 * easeOut, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(-0.35 * easeOut, fallDir * 0.35, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(0.8 + 0.55 * t);
+      } else if (p < 0.76) {
+        // Hard belly/faceplant slap + upward heel kick rebound
+        const bt = (p - 0.48) / 0.28;
+        const bounce = Math.sin(bt * Math.PI) * 0.14 * (1 - bt);
+        const heelKick = Math.sin(bt * Math.PI) * 0.68 * (1 - bt * 0.4);
+        hero.bodyPivot.position.set(0, 0.22 + bounce, 0);
+        hero.bodyPivot.rotation.set(
+          -Math.PI * 2.48 + Math.sin(bt * Math.PI) * 0.12,
+          Math.PI + fallDir * 0.22,
+          fallDir * 0.1 * (1 - bt)
+        );
+        hero.leftArm.rotation.set(-2.15 + heelKick * 0.25, 0, -1.0);
+        hero.rightArm.rotation.set(-1.95 + heelKick * 0.25, 0, 1.0);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.6, 0, -0.7);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-1.6, 0, 0.7);
+        hero.leftLeg.rotation.set(-heelKick, 0, -0.2);
+        hero.rightLeg.rotation.set(-heelKick * 0.78, 0, 0.24);
+        hero.headGroup.rotation.set(-0.22, fallDir * 0.48, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(-0.2 + heelKick * 0.4, fallDir * 0.25, 0);
+        const squash = bt < 0.38 ? Math.sin((bt / 0.38) * Math.PI) * 0.18 : 0;
+        hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.85, 1 + squash * 0.8);
+        hero.contactShadow.scale.setScalar(1.36);
+      } else {
+        const twitch = Math.sin(elapsed * 2.4) * 0.025;
+        hero.bodyPivot.position.set(0, 0.22, 0);
+        hero.bodyPivot.rotation.set(-Math.PI * 2.48, Math.PI + fallDir * 0.22, 0);
+        hero.leftArm.rotation.set(-2.15 + twitch, 0, -1.0);
+        hero.rightArm.rotation.set(-1.95 - twitch, 0, 1.0);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.6, 0, -0.7);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-1.6, 0, 0.7);
+        hero.leftLeg.rotation.set(0.06, 0, -0.2);
+        hero.rightLeg.rotation.set(-0.04, 0, 0.24);
+        hero.headGroup.rotation.set(-0.22, fallDir * 0.48 + twitch, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(-0.12, fallDir * 0.25, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(1.38);
+      }
+    } else if (cause === 'laser_gate') {
+      // High-Voltage Electrocution Freeze -> Limp Ragdoll Crumple
+      hero.contactShadow.visible = true;
+      if (p < 0.44) {
+        const t = p / 0.44;
+        const jx = Math.sin(elapsed * 94) * 0.055 * (1 - t * 0.25);
+        const jz = Math.cos(elapsed * 109) * 0.055 * (1 - t * 0.25);
+        const limbJit = Math.sin(elapsed * 78) * 0.16;
+        hero.bodyPivot.position.set(jx, baseHeight + 0.14 + Math.sin(t * Math.PI) * 0.14, jz);
+        hero.bodyPivot.rotation.set(
+          0.36 + Math.sin(elapsed * 68) * 0.07,
+          Math.PI + fallDir * 0.12,
+          Math.cos(elapsed * 84) * 0.09
+        );
+        hero.leftArm.rotation.set(-0.72 + limbJit, 0, -1.25 - limbJit * 0.5);
+        hero.rightArm.rotation.set(-0.72 - limbJit, 0, 1.25 + limbJit * 0.5);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.55 - limbJit, 0, -1.1);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.55 + limbJit, 0, 1.1);
+        hero.leftLeg.rotation.set(0.24 + limbJit * 0.5, 0, -0.26);
+        hero.rightLeg.rotation.set(-0.24 - limbJit * 0.5, 0, 0.26);
+        hero.headGroup.rotation.set(-0.5 + Math.sin(elapsed * 90) * 0.09, Math.cos(elapsed * 76) * 0.12, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.4, Math.sin(elapsed * 64) * 0.35, 0);
+        const zapPulse = 1 + Math.sin(elapsed * 62) * 0.055;
+        hero.bodyPivot.scale.set(zapPulse, 1 / Math.sqrt(zapPulse), zapPulse);
+        hero.contactShadow.scale.setScalar(0.92);
+      } else if (p < 0.76) {
+        // Power cuts: ragdoll crumple sideways onto the track
+        const bt = (p - 0.44) / 0.32;
+        const ease = 1 - Math.pow(1 - bt, 2.4);
+        const bounce = bt > 0.72 ? Math.sin(((bt - 0.72) / 0.28) * Math.PI) * 0.12 : 0;
+        hero.bodyPivot.position.set(0, THREE.MathUtils.lerp(baseHeight + 0.14, 0.24, bt * bt) + bounce, 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(0.36, Math.PI * 0.44, ease),
+          Math.PI + fallDir * 0.48 * ease,
+          fallDir * 0.62 * ease
+        );
+        hero.leftArm.rotation.set(THREE.MathUtils.lerp(-0.72, -0.22, ease), 0, THREE.MathUtils.lerp(-1.25, -0.95, ease));
+        hero.rightArm.rotation.set(THREE.MathUtils.lerp(-0.72, 0.35, ease), 0, THREE.MathUtils.lerp(1.25, 0.72, ease));
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.35, 0, -0.9);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.15, 0, 0.78);
+        hero.leftLeg.rotation.set(0.38 * ease, 0, -0.18);
+        hero.rightLeg.rotation.set(-0.28 * ease, 0, 0.26);
+        hero.headGroup.rotation.set(THREE.MathUtils.lerp(-0.5, 0.25, ease), fallDir * 0.38 * ease, fallDir * 0.28 * ease);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.15, fallDir * 0.35, 0);
+        const squash = bt > 0.72 ? Math.sin(((bt - 0.72) / 0.28) * Math.PI) * 0.14 : 0;
+        hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.8, 1 + squash * 0.6);
+        hero.contactShadow.scale.setScalar(0.92 + 0.4 * ease);
+      } else {
+        const afterShock = p < 0.88 ? Math.sin(elapsed * 46) * 0.04 * (1 - (p - 0.76) / 0.12) : 0;
+        const restTwitch = Math.sin(elapsed * 2.1) * 0.02 + afterShock;
+        hero.bodyPivot.position.set(0, 0.24, 0);
+        hero.bodyPivot.rotation.set(Math.PI * 0.44, Math.PI + fallDir * 0.48, fallDir * 0.62);
+        hero.leftArm.rotation.set(-0.22 + restTwitch, 0, -0.95);
+        hero.rightArm.rotation.set(0.35 - restTwitch, 0, 0.72);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.35, 0, -0.9);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.15, 0, 0.78);
+        hero.leftLeg.rotation.set(0.38, 0, -0.18);
+        hero.rightLeg.rotation.set(-0.28, 0, 0.26);
+        hero.headGroup.rotation.set(0.25, fallDir * 0.38 + restTwitch, fallDir * 0.28);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.1, fallDir * 0.3, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(1.32);
+      }
+    } else if (cause === 'drone') {
+      // Helicopter Corkscrew Spin Knockdown
+      hero.contactShadow.visible = true;
+      const spinAngle = fallDir * Math.PI * 2.25;
+      if (p < 0.50) {
+        const t = p / 0.50;
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        const arcY = Math.sin(t * Math.PI) * 1.12;
+        hero.bodyPivot.position.set(0, THREE.MathUtils.lerp(baseHeight, 0.25, t * t) + arcY, 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(-0.1, Math.PI * 0.46, easeOut),
+          Math.PI + spinAngle * easeOut,
+          fallDir * 0.34 * Math.sin(t * Math.PI)
+        );
+        const flail = Math.sin(t * 14);
+        hero.leftArm.rotation.set(-0.6 + flail * 0.9, 0, -1.32);
+        hero.rightArm.rotation.set(-0.6 - flail * 0.9, 0, 1.32);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(flail * 0.65, 0, -1.08);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-flail * 0.65, 0, 1.08);
+        hero.leftLeg.rotation.set(0.58 * flail, 0, -0.24 * easeOut);
+        hero.rightLeg.rotation.set(-0.58 * flail, 0, 0.24 * easeOut);
+        hero.headGroup.rotation.set(-0.35 * easeOut, -fallDir * 0.3 * Math.sin(t * Math.PI), 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.35, -fallDir * 0.5 * Math.sin(t * Math.PI), 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(0.84 + 0.48 * t);
+      } else if (p < 0.76) {
+        const bt = (p - 0.50) / 0.26;
+        const bounce = Math.sin(bt * Math.PI) * 0.22 * (1 - bt);
+        const limbBounce = Math.sin(bt * Math.PI) * 0.26;
+        hero.bodyPivot.position.set(0, 0.25 + bounce, 0);
+        hero.bodyPivot.rotation.set(
+          Math.PI * 0.46 - Math.sin(bt * Math.PI) * 0.14,
+          Math.PI + spinAngle,
+          fallDir * 0.18 * (1 - bt)
+        );
+        hero.leftArm.rotation.set(-0.32 + limbBounce, 0, -1.28);
+        hero.rightArm.rotation.set(-0.18 + limbBounce, 0, 1.28);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.4, 0, -1.05);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.4, 0, 1.05);
+        hero.leftLeg.rotation.set(0.22 - limbBounce * 0.5, 0, -0.24);
+        hero.rightLeg.rotation.set(-0.14 - limbBounce * 0.5, 0, 0.24);
+        hero.headGroup.rotation.set(-0.35 + limbBounce * 0.4, fallDir * 0.25, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.1, fallDir * 0.22, 0);
+        const squash = bt < 0.35 ? Math.sin((bt / 0.35) * Math.PI) * 0.14 : 0;
+        hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.8, 1 + squash * 0.6);
+        hero.contactShadow.scale.setScalar(1.32);
+      } else {
+        const dizzy = Math.sin(elapsed * 2.8) * 0.03;
+        hero.bodyPivot.position.set(0, 0.25, 0);
+        hero.bodyPivot.rotation.set(Math.PI * 0.46, Math.PI + spinAngle, 0);
+        hero.leftArm.rotation.set(-0.32 + dizzy, 0, -1.28);
+        hero.rightArm.rotation.set(-0.18 - dizzy, 0, 1.28);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.4, 0, -1.05);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.4, 0, 1.05);
+        hero.leftLeg.rotation.set(0.22, 0, -0.24);
+        hero.rightLeg.rotation.set(-0.14, 0, 0.24);
+        hero.headGroup.rotation.set(-0.35, fallDir * 0.25 + dizzy * 1.4, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.08, fallDir * 0.2, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(1.32);
+      }
+    } else if (cause === 'rail_gap') {
+      // Pit Fall: Mid-air Wile-E.-Coyote bicycle scramble -> Tumble into dark void
+      hero.contactShadow.visible = false;
+      if (p < 0.56) {
+        const t = p / 0.56;
+        const pedal = Math.sin(elapsed * 28);
+        const armWave = Math.cos(elapsed * 24);
+        hero.bodyPivot.position.set(0, baseHeight * (1 - t * 0.35), 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(-0.12, Math.PI * 0.62, t * t),
+          Math.PI + fallDir * 0.42 * t,
+          fallDir * 0.38 * t
+        );
+        hero.leftArm.rotation.set(-2.35 + armWave * 0.65, 0, -0.45 - Math.abs(armWave) * 0.35);
+        hero.rightArm.rotation.set(-2.35 - armWave * 0.65, 0, 0.45 + Math.abs(armWave) * 0.35);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.9 + armWave * 0.5, 0, -0.65);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-1.9 - armWave * 0.5, 0, 0.65);
+        hero.leftLeg.rotation.set(pedal * 1.05, 0, -0.14);
+        hero.rightLeg.rotation.set(-pedal * 1.05, 0, 0.14);
+        hero.headGroup.rotation.set(0.55 * (1 - t) - 0.3 * t, Math.sin(elapsed * 18) * 0.18, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.6 * t, Math.sin(elapsed * 20) * 0.35, 0);
+        hero.bodyPivot.scale.set(0.96, 1.06, 0.96);
+      } else {
+        const bt = Math.min(1, (p - 0.56) / 0.25);
+        const bounce = Math.sin(bt * Math.PI) * 0.12 * (1 - bt);
+        hero.bodyPivot.position.set(0, 0.24 + bounce, 0);
+        hero.bodyPivot.rotation.set(Math.PI * 0.54, Math.PI + fallDir * 0.42, fallDir * 0.32);
+        hero.leftArm.rotation.set(-0.45, 0, -1.2);
+        hero.rightArm.rotation.set(-0.35, 0, 1.2);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.5, 0, -1.0);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.5, 0, 1.0);
+        hero.leftLeg.rotation.set(0.32, 0, -0.2);
+        hero.rightLeg.rotation.set(-0.18, 0, 0.22);
+        hero.headGroup.rotation.set(-0.3, fallDir * 0.32, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.15, fallDir * 0.2, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+      }
+    } else if (cause === 'moving_train' || cause === 'boss_laser') {
+      // High-Impact Express / Orbital Beam Launch (full dramatic backflip + high slam bounce)
+      hero.contactShadow.visible = true;
+      const slamP = 0.54;
+      if (p < slamP) {
+        const t = p / slamP;
+        const easeOut = 1 - Math.pow(1 - t, 2.7);
+        const arcY = Math.sin(t * Math.PI) * (cause === 'moving_train' ? 1.56 : 1.44);
+        hero.bodyPivot.position.set(0, THREE.MathUtils.lerp(baseHeight, 0.24, t * t) + arcY, 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(-0.14, Math.PI * 2.48, easeOut),
+          Math.PI + fallDir * 0.56 * easeOut,
+          fallDir * 0.3 * Math.sin(t * Math.PI)
+        );
+        const flail = Math.sin(t * Math.PI * 3);
+        hero.leftArm.rotation.set(-1.45 + flail * 0.55, 0, -0.35 - 0.95 * easeOut);
+        hero.rightArm.rotation.set(-1.25 - flail * 0.55, 0, 0.35 + 0.95 * easeOut);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.65 * t, 0, -0.45 - 0.65 * easeOut);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.65 * t, 0, 0.45 + 0.65 * easeOut);
+        hero.leftLeg.rotation.set(-0.75 * Math.sin(t * Math.PI) + 0.16 * t, 0, -0.26 * easeOut);
+        hero.rightLeg.rotation.set(0.68 * Math.sin(t * Math.PI) + 0.12 * t, 0, 0.26 * easeOut);
+        hero.headGroup.rotation.set(-0.48 * easeOut, fallDir * 0.3 * easeOut, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.5 * easeOut, fallDir * 0.45, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(0.8 + 0.56 * t);
+      } else if (p < 0.80) {
+        const bt = (p - slamP) / (0.80 - slamP);
+        const bounce = Math.sin(bt * Math.PI) * 0.28 * (1 - bt);
+        const limbBounce = Math.sin(bt * Math.PI) * 0.3;
+        hero.bodyPivot.position.set(0, 0.24 + bounce, 0);
+        hero.bodyPivot.rotation.set(
+          Math.PI * 2.48 - Math.sin(bt * Math.PI) * 0.18,
+          Math.PI + fallDir * 0.56,
+          fallDir * 0.18 * (1 - bt)
+        );
+        hero.leftArm.rotation.set(-0.34 + limbBounce, 0, -1.32);
+        hero.rightArm.rotation.set(-0.22 + limbBounce, 0, 1.32);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 + limbBounce * 0.6, 0, -1.1);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 + limbBounce * 0.6, 0, 1.1);
+        hero.leftLeg.rotation.set(0.2 - limbBounce * 0.6, 0, -0.26);
+        hero.rightLeg.rotation.set(0.08 - limbBounce * 0.6, 0, 0.26);
+        hero.headGroup.rotation.set(-0.44 + limbBounce * 0.45, fallDir * 0.3, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.12, fallDir * 0.26, 0);
+        const squash = bt < 0.36 ? Math.sin((bt / 0.36) * Math.PI) * 0.18 : 0;
+        hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.84, 1 + squash * 0.72);
+        hero.contactShadow.scale.setScalar(1.36);
+      } else {
+        const twitch = Math.sin(elapsed * 2.2) * 0.025;
+        hero.bodyPivot.position.set(0, 0.24, 0);
+        hero.bodyPivot.rotation.set(Math.PI * 2.48, Math.PI + fallDir * 0.56, 0);
+        hero.leftArm.rotation.set(-0.34 + twitch, 0, -1.32);
+        hero.rightArm.rotation.set(-0.22 - twitch, 0, 1.32);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45, 0, -1.1);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45, 0, 1.1);
+        hero.leftLeg.rotation.set(0.2, 0, -0.26);
+        hero.rightLeg.rotation.set(0.08, 0, 0.26);
+        hero.headGroup.rotation.set(-0.44, fallDir * 0.3 + twitch, 0);
+        if (hero.tailGroup) hero.tailGroup.rotation.set(0.08, fallDir * 0.22, 0);
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(1.36);
+      }
+    } else {
+      // 'hover_train' — Brief cab-nose splat & peel-back tumble onto track
+      hero.contactShadow.visible = true;
+      if (p < 0.12) {
+        // Momentary cartoon cab-face splat before peeling off
+        const st = p / 0.12;
+        const splat = Math.sin(st * Math.PI * 0.5);
+        hero.bodyPivot.position.set(0, baseHeight + 0.06 * splat, 0);
+        hero.bodyPivot.rotation.set(-0.08, Math.PI, fallDir * 0.08);
+        hero.leftArm.rotation.set(-1.35, 0, -1.18 * splat);
+        hero.rightArm.rotation.set(-1.35, 0, 1.18 * splat);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.85, 0, -1.0);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.85, 0, 1.0);
+        hero.leftLeg.rotation.set(0.18, 0, -0.22 * splat);
+        hero.rightLeg.rotation.set(-0.18, 0, 0.22 * splat);
+        hero.headGroup.rotation.set(-0.28 * splat, fallDir * 0.25 * splat, 0);
+        hero.bodyPivot.scale.set(1 + 0.22 * splat, 1 - 0.1 * splat, 0.72 + 0.28 * (1 - splat));
+        hero.contactShadow.scale.setScalar(1.0);
+      } else if (p < 0.48) {
+        // Peel-off backward arc tumble onto track
+        const t = (p - 0.12) / 0.36;
+        const easeOut = 1 - Math.pow(1 - t, 2.8);
+        const arcY = Math.sin(t * Math.PI) * 0.88;
+        hero.bodyPivot.position.set(0, THREE.MathUtils.lerp(baseHeight, 0.24, t * t) + arcY, 0);
+        hero.bodyPivot.rotation.set(
+          THREE.MathUtils.lerp(-0.08, Math.PI * 0.48, easeOut),
+          Math.PI + fallDir * 0.34 * easeOut,
+          fallDir * 0.26 * Math.sin(t * Math.PI * 0.7)
+        );
+        hero.leftArm.rotation.set(-1.35 * (1 - t) - 0.32 * t, 0, -1.2 - 0.1 * easeOut);
+        hero.rightArm.rotation.set(-1.1 * (1 - t) - 0.24 * t, 0, 1.2 + 0.1 * easeOut);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 * t, 0, -1.07);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 * t, 0, 1.07);
+        hero.leftLeg.rotation.set(-0.62 * Math.sin(t * Math.PI) + 0.16 * t, 0, -0.22 * easeOut);
+        hero.rightLeg.rotation.set(0.54 * Math.sin(t * Math.PI) + 0.1 * t, 0, 0.22 * easeOut);
+        hero.headGroup.rotation.set(-0.42 * easeOut, fallDir * 0.24 * easeOut, 0);
+        if (hero.tailGroup) {
+          hero.tailGroup.rotation.set(0.45 * easeOut, fallDir * 0.45 * Math.sin(t * Math.PI), 0);
+        }
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(0.95 + 0.35 * t);
+      } else if (p < 0.75) {
+        // Hard ground slam + elastic rebound + squash
+        const bt = (p - 0.48) / 0.27;
+        const bounce = Math.sin(bt * Math.PI) * 0.22 * (1 - bt);
+        const limbBounce = Math.sin(bt * Math.PI) * 0.25;
+        hero.bodyPivot.position.set(0, 0.24 + bounce, 0);
+        hero.bodyPivot.rotation.set(
+          Math.PI * 0.48 - Math.sin(bt * Math.PI) * 0.14,
+          Math.PI + fallDir * 0.34,
+          fallDir * 0.14 * (1 - bt)
+        );
+        hero.leftArm.rotation.set(-0.32 + limbBounce, 0, -1.3 + limbBounce * 0.5);
+        hero.rightArm.rotation.set(-0.24 + limbBounce, 0, 1.3 - limbBounce * 0.5);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45 + limbBounce * 0.6, 0, -1.07);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45 + limbBounce * 0.6, 0, 1.07);
+        hero.leftLeg.rotation.set(0.16 - limbBounce * 0.6, 0, -0.22);
+        hero.rightLeg.rotation.set(0.1 - limbBounce * 0.6, 0, 0.22);
+        hero.headGroup.rotation.set(-0.42 + limbBounce * 0.5, fallDir * 0.24, 0);
+        if (hero.tailGroup) {
+          hero.tailGroup.rotation.set(0.12, fallDir * 0.25, 0);
+        }
+        const squash = bt < 0.35 ? Math.sin((bt / 0.35) * Math.PI) * 0.15 : 0;
+        hero.bodyPivot.scale.set(1 + squash, 1 - squash * 0.82, 1 + squash * 0.65);
+        hero.contactShadow.scale.setScalar(1.3);
+      } else {
+        // Knocked-out settle with subtle exhausted motion
+        const twitch = Math.sin(elapsed * 2.2) * 0.025;
+        hero.bodyPivot.position.set(0, 0.24, 0);
+        hero.bodyPivot.rotation.set(Math.PI * 0.48, Math.PI + fallDir * 0.34, 0);
+        hero.leftArm.rotation.set(-0.32 + twitch, 0, -1.3);
+        hero.rightArm.rotation.set(-0.24 - twitch, 0, 1.3);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.45, 0, -1.07);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.45, 0, 1.07);
+        hero.leftLeg.rotation.set(0.16, 0, -0.22);
+        hero.rightLeg.rotation.set(0.1, 0, 0.22);
+        hero.headGroup.rotation.set(-0.42, fallDir * 0.24 + twitch * 0.8, 0);
+        if (hero.tailGroup) {
+          hero.tailGroup.rotation.set(0.08, fallDir * 0.22, 0);
+        }
+        hero.bodyPivot.scale.set(1, 1, 1);
+        hero.contactShadow.scale.setScalar(1.32);
+      }
     }
 
     // Sputtering embers for Heatblast during crash/KO
