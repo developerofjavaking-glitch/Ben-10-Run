@@ -38,7 +38,8 @@ export interface HeroSuite {
     isIdle: boolean,
     squashY: number,
     leanX: number,
-    isFlying?: boolean
+    isFlying?: boolean,
+    idlePoseTimer?: number
   ) => void;
   dispose: () => void;
 }
@@ -990,7 +991,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     isIdle: boolean,
     squashY: number,
     leanX: number,
-    isFlying = false
+    isFlying = false,
+    idlePoseTimer = 0
   ) => {
     const hero = forms[activeForm];
     const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed;
@@ -1000,26 +1002,29 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     hero.contactShadow.visible = !isFlying;
 
     if (isIdle) {
-      // Title screen hero pose: gentle breathing + slight Omnitrix dial inspection
-      const bob = Math.sin(elapsed * 2.4) * 0.04;
+      // Title screen hero pose: gentle breathing + slight Omnitrix dial inspection or interactive tap pose
+      const posing = idlePoseTimer > 0;
+      const poseWave = posing ? Math.sin(Math.min(1, idlePoseTimer / 0.85) * Math.PI) : 0;
+      const bob = Math.sin(elapsed * 2.4) * 0.04 + poseWave * 0.1;
       hero.bodyPivot.position.y = 0.88 + bob;
-      hero.bodyPivot.rotation.set(0, Math.PI + Math.sin(elapsed * 0.8) * 0.14, 0);
-      hero.leftArm.rotation.set(-0.45, 0, -0.2);
-      hero.rightArm.rotation.set(0.15, 0, 0.15);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18, 0, -0.32);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22, 0, 0.32);
-      hero.leftLeg.rotation.set(0.08, 0, 0);
-      hero.rightLeg.rotation.set(-0.08, 0, 0);
-      hero.headGroup.rotation.set(Math.sin(elapsed * 1.4) * 0.05, Math.sin(elapsed * 0.9) * 0.12, 0);
+      hero.bodyPivot.rotation.set(poseWave * -0.08, Math.PI + Math.sin(elapsed * 0.8) * 0.14, 0);
+      hero.leftArm.rotation.set(-0.45 - poseWave * 1.15, 0, -0.2 - poseWave * 0.35);
+      hero.rightArm.rotation.set(0.15 - poseWave * 0.75, 0, 0.15 + poseWave * 0.35);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18 - poseWave * 0.85, 0, -0.32 - poseWave * 0.25);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22 - poseWave * 0.85, 0, 0.32 + poseWave * 0.25);
+      hero.leftLeg.rotation.set(0.08 + poseWave * 0.18, 0, 0);
+      hero.rightLeg.rotation.set(-0.08 - poseWave * 0.18, 0, 0);
+      hero.headGroup.rotation.set(Math.sin(elapsed * 1.4) * 0.05 - poseWave * 0.12, Math.sin(elapsed * 0.9) * 0.12, 0);
       if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * 0.18;
+        hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * (0.18 + poseWave * 0.3);
       }
       if (hero.flameParts) {
         hero.flameParts.forEach((p, idx) => {
-          p.scale.setScalar(0.92 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14);
+          p.scale.setScalar(0.92 + poseWave * 0.28 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14);
         });
       }
-      hero.bodyPivot.scale.set(1, 1, 1);
+      const poseScale = 1 + poseWave * 0.06;
+      hero.bodyPivot.scale.set(poseScale, poseScale, poseScale);
       return;
     }
 

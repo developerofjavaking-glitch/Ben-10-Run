@@ -4,11 +4,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Check,
-  Lock,
+  ChevronUp,
+  Gift,
   Pause,
   Play,
   RotateCcw,
+  Settings,
   Sparkles,
   Volume2,
   VolumeX,
@@ -31,24 +32,38 @@ import smashGif from './assets/gif/smash.gif';
 import speedGif from './assets/gif/speed.gif';
 import trophyGif from './assets/gif/trophy.gif';
 import xlr8Gif from './assets/gif/xlr8.gif';
-import { ShopModal, ShopTab, MissionsModal } from './components/StationOverlays';
+import {
+  LoadoutDrawer,
+  MissionsModal,
+  SettingsModal,
+  ShopModal,
+  ShopTab,
+} from './components/StationOverlays';
+import { OfflineIndicator, PWAInstallButton } from './components/PwaStatus';
 import { Ben10TitleLockup } from './components/SvgIcons';
 import { soundManager } from './game/audio';
 import { HeroForm } from './game/characterModels';
 import {
+  applyMissionClaim,
   BOOSTER_CATALOG,
   BoosterKind,
+  claimDailyStreak,
   DailyMission,
+  getDailyStreakStatus,
+  getLevelInfo,
   HERO_CATALOG,
   loadProgression,
+  markTutorialCompleted,
   MAX_UPGRADE_LEVEL,
   PowerUpUpgradeKind,
   ProgressionState,
+  recordRevivePurchase,
   recordRunCompletion,
   saveProgression,
   UPGRADE_COSTS,
 } from './game/progression';
 import { HudSnapshot, PowerUpKind, RunnerEngine } from './game/RunnerEngine';
+import { GameSettings, loadSettings, saveSettings } from './game/settings';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -56,8 +71,10 @@ const INITIAL_HUD: HudSnapshot = {
   distance: 0,
   orbs: 0,
   coinsEarned: 0,
+  distanceBonusCoins: 0,
   bestScore: 0,
   bestDistance: 0,
+  isNewBest: false,
   form: 'ben',
   formTimer: 0,
   formDuration: 9,
@@ -73,7 +90,16 @@ const INITIAL_HUD: HudSnapshot = {
   shieldTimer: 0,
   shieldDuration: 14,
   scoreMultiplier: 1,
+  comboCount: 0,
+  comboMultiplier: 1,
+  closeCall: null,
   recentPickup: null,
+  hudNotice: null,
+  revivesUsed: 0,
+  reviveCost: 50,
+  reviveTimer: 0,
+  reviveDuration: 5,
+  countdownText: '',
 };
 
 const FORM_LABELS: Record<
@@ -160,17 +186,29 @@ export default function App() {
   });
 
   const [progression, setProgression] = useState<ProgressionState>(() => loadProgression());
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState<boolean>(() => soundManager.isMuted());
   const [shopOpen, setShopOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab>('heroes');
   const [missionsOpen, setMissionsOpen] = useState(false);
+  const [loadoutOpen, setLoadoutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState<0 | 1 | 2>(0);
+  const tutorialRef = useRef<{ step: 0 | 1 | 2; completed: boolean }>({
+    step: 0,
+    completed: progression.tutorialCompleted,
+  });
   const [pressedArrows, setPressedArrows] = useState<Record<ArrowKeyId, boolean>>({
     left: false,
     right: false,
     down: false,
     up: false,
   });
+
+  useEffect(() => {
+    tutorialRef.current = { step: tutorialStep, completed: progression.tutorialCompleted };
+  }, [tutorialStep, progression.tutorialCompleted]);
 
   useEffect(() => {
     if (hud.phase !== 'playing') {
@@ -207,9 +245,23 @@ export default function App() {
           return next;
         });
       },
+      onPlayerAction: (action) => {
+        const cur = tutorialRef.current;
+        if (cur.completed) return;
+        if (cur.step === 0 && action === 'lane') {
+          setTutorialStep(1);
+        } else if (cur.step === 1 && action === 'jump') {
+          setTutorialStep(2);
+        } else if (cur.step === 2 && action === 'slide') {
+          setProgression((prev) => markTutorialCompleted(prev));
+        }
+      },
     });
 
     const initialProg = loadProgression();
+    const initialSettings = loadSettings();
+    engine.setQuality(initialSettings.quality);
+    engine.setSwipeEnabled(initialSettings.controlMode !== 'arrows');
     engine.syncLoadout({
       equippedHero: initialProg.equippedHero,
       upgrades: initialProg.upgrades,
@@ -233,15 +285,28 @@ export default function App() {
     });
   }, [progression.equippedHero, progression.upgrades, progression.armedBoosters]);
 
+  const handleUpdateSettings = useCallback((next: GameSettings) => {
+    setSettings(next);
+    saveSettings(next);
+    soundManager.setMusicVolume(next.musicVolume);
+    soundManager.setSfxVolume(next.sfxVolume);
+    engineRef.current?.setQuality(next.quality);
+    engineRef.current?.setSwipeEnabled(next.controlMode !== 'arrows');
+  }, []);
+
   const handleStart = useCallback(() => {
     soundManager.unlock();
     setShopOpen(false);
     setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
+    setTutorialStep(0);
     engineRef.current?.startRun();
   }, []);
 
   const handlePauseToggle = useCallback(() => {
     soundManager.unlock();
+    setSettingsOpen(false);
     engineRef.current?.togglePause();
   }, []);
 
@@ -249,12 +314,44 @@ export default function App() {
     soundManager.unlock();
     setShopOpen(false);
     setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
     engineRef.current?.returnToTitle();
+  }, []);
+
+  const handleRevive = useCallback(() => {
+    soundManager.unlock();
+    setProgression((prev) => {
+      const next = recordRevivePurchase(prev, hud.reviveCost);
+      if (!next) return prev;
+      engineRef.current?.reviveRun();
+      return next;
+    });
+  }, [hud.reviveCost]);
+
+  const handleDeclineRevive = useCallback(() => {
+    soundManager.unlock();
+    engineRef.current?.declineRevive();
   }, []);
 
   const handleToggleMute = useCallback(() => {
     const next = soundManager.toggleMute();
     setMuted(next);
+  }, []);
+
+  const handleClaimDailyStreak = useCallback(() => {
+    soundManager.unlock();
+    setProgression((prev) => {
+      const next = claimDailyStreak(prev);
+      if (!next) return prev;
+      soundManager.play('transform');
+      return next;
+    });
+  }, []);
+
+  const handleSkipTutorial = useCallback(() => {
+    soundManager.unlock();
+    setProgression((prev) => markTutorialCompleted(prev));
   }, []);
 
   const handlePreviewOrSelectHero = useCallback((form: HeroForm) => {
@@ -368,17 +465,9 @@ export default function App() {
   const handleClaimMission = useCallback((missionId: DailyMission['id']) => {
     soundManager.unlock();
     setProgression((prev) => {
-      const targetMission = prev.missions.find((m) => m.id === missionId);
-      if (!targetMission || targetMission.claimed || targetMission.progress < targetMission.target) {
-        return prev;
-      }
+      const next = applyMissionClaim(prev, missionId);
+      if (!next) return prev;
       soundManager.play('transform');
-      const next: ProgressionState = {
-        ...prev,
-        coins: prev.coins + targetMission.reward,
-        missions: prev.missions.map((m) => (m.id === missionId ? { ...m, claimed: true } : m)),
-      };
-      saveProgression(next);
       return next;
     });
   }, []);
@@ -386,6 +475,8 @@ export default function App() {
   const openShop = useCallback((tab: ShopTab = 'heroes') => {
     soundManager.unlock();
     setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
     setShopTab(tab);
     setShopOpen(true);
   }, []);
@@ -393,7 +484,25 @@ export default function App() {
   const openMissions = useCallback(() => {
     soundManager.unlock();
     setShopOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(false);
     setMissionsOpen(true);
+  }, []);
+
+  const openLoadout = useCallback(() => {
+    soundManager.unlock();
+    setShopOpen(false);
+    setMissionsOpen(false);
+    setSettingsOpen(false);
+    setLoadoutOpen(true);
+  }, []);
+
+  const openSettings = useCallback(() => {
+    soundManager.unlock();
+    setShopOpen(false);
+    setMissionsOpen(false);
+    setLoadoutOpen(false);
+    setSettingsOpen(true);
   }, []);
 
   const closeShop = useCallback(() => {
@@ -422,15 +531,18 @@ export default function App() {
   }, []);
 
   const formMeta = FORM_LABELS[hud.form];
+  const equippedMeta = FORM_LABELS[progression.equippedHero];
   const formProgressPct = hud.formPermanent
     ? 100
     : hud.form !== 'ben'
       ? Math.max(0, Math.min(100, (hud.formTimer / hud.formDuration) * 100))
       : 0;
 
-  const previewCatalog = HERO_CATALOG.find((h) => h.id === hud.form) ?? HERO_CATALOG[0];
-  const isPreviewUnlocked = progression.unlockedHeroes.includes(hud.form);
-  const isPreviewEquipped = progression.equippedHero === hud.form;
+  const levelInfo = getLevelInfo(progression.xp);
+  const streakStatus = getDailyStreakStatus(progression);
+  const armedBoostersCount =
+    (progression.armedBoosters.headstart ? 1 : 0) +
+    (progression.armedBoosters.startShield ? 1 : 0);
   const claimableMissionsCount = progression.missions.filter(
     (m) => !m.claimed && m.progress >= m.target
   ).length;
@@ -460,10 +572,11 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#070d12] text-slate-100 touch-none select-none">
+      <OfflineIndicator />
       {/* Isolated WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
-      {/* SUBWAY STATION WAITING LOBBY (HOME SCREEN) */}
+      {/* SUBWAY STATION WAITING LOBBY (HOME SCREEN - CENTER 3D HERO UNOBSTRUCTED) */}
       <AnimatePresence>
         {hud.phase === 'title' && (
           <motion.div
@@ -472,84 +585,88 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-6 md:p-7 pointer-events-none bg-gradient-to-b from-[#060c12]/80 via-transparent to-[#060c12]/90"
+            className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-6 md:p-7 pointer-events-none bg-gradient-to-b from-[#060c12]/72 via-transparent to-[#060c12]/82"
           >
-            {/* Top Subway Station Header & Orb Coin Wallet */}
-            <div className="flex items-start justify-between gap-2.5 sm:gap-4">
+            {/* Top Header: Title + Level/XP + Coin Wallet + Settings/Mute */}
+            <div className="flex items-start justify-between gap-2 sm:gap-4">
               <motion.div
-                initial={{ opacity: 0, y: -14 }}
+                initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className="max-w-lg pointer-events-auto min-w-0"
+                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                className="max-w-md pointer-events-auto min-w-0"
               >
                 <div className="flex items-center gap-2 sm:gap-3 animate-title-float">
                   <img
                     src={omnitrixGif}
                     alt="Omnitrix Core"
                     referrerPolicy="no-referrer"
-                    className="w-11 h-11 sm:w-15 sm:h-15 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
+                    className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 object-contain drop-shadow-[0_4px_14px_rgba(57,230,0,0.45)]"
                   />
-                  <div className="max-w-[185px] sm:max-w-[300px] md:max-w-[350px]">
+                  <div className="max-w-[165px] sm:max-w-[270px]">
                     <Ben10TitleLockup />
                   </div>
                 </div>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-sm text-slate-200 font-mono-num">
-                  <span className="font-display font-bold text-xs sm:text-base animate-text-shimmer">
-                    Bellwood Central
-                  </span>
-                  <span aria-hidden="true" className="text-slate-500">·</span>
-                  <span className="inline-flex items-center gap-1 text-slate-300">
-                    <img
-                      src={speedGif}
-                      alt="Express Speed"
-                      referrerPolicy="no-referrer"
-                      className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain"
-                    />
-                    <span>Line 10 Express</span>
-                  </span>
+                {/* Level & XP Bar + Best Record */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-mono-num">
+                  <div className="inline-flex items-center gap-2 rounded-lg bg-[#09121b]/90 border border-white/12 px-2.5 py-1">
+                    <span className="font-display font-bold text-[#84ff4d]">
+                      Lv.{levelInfo.level}
+                    </span>
+                    <div className="w-14 sm:w-20 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#39e600] transition-[width] duration-300"
+                        style={{ width: `${levelInfo.progressPct}%` }}
+                      />
+                    </div>
+                  </div>
                   {hud.bestScore > 0 && (
-                    <>
-                      <span aria-hidden="true" className="text-slate-500">·</span>
-                      <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
-                        <img
-                          src={trophyGif}
-                          alt="Best Record"
-                          referrerPolicy="no-referrer"
-                          className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain"
-                        />
-                        <span>
-                          {hud.bestScore.toLocaleString()} ({hud.bestDistance.toLocaleString()}m)
-                        </span>
-                      </span>
-                    </>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#09121b]/90 border border-white/12 px-2 py-1 text-amber-300 font-semibold">
+                      <img
+                        src={trophyGif}
+                        alt="Best Record"
+                        referrerPolicy="no-referrer"
+                        className="w-3.5 h-3.5 object-contain"
+                      />
+                      <span>{hud.bestScore.toLocaleString()}</span>
+                    </span>
                   )}
                 </div>
               </motion.div>
 
-              {/* Top-Right Coin Wallet + Audio Control */}
-              <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+              {/* Top-Right Coin Wallet + Settings + Audio Mute */}
+              <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   data-no-swipe
                   onClick={() => openShop('heroes')}
                   aria-label="Open shop with Orb Coin balance"
-                  className="inline-flex items-center gap-2 min-h-[46px] px-3 sm:px-3.5 rounded-xl bg-[#09121b]/94 hover:bg-[#122431] active:scale-95 border border-[#39e600]/45 text-left transition-transform cursor-pointer"
+                  className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-3.5 rounded-xl bg-[#09121b]/92 hover:bg-[#122431] active:scale-95 border border-[#39e600]/45 text-left transition-transform cursor-pointer"
                 >
                   <img
                     src={orbGif}
                     alt="Orb Coins"
                     referrerPolicy="no-referrer"
-                    className="w-6 h-6 shrink-0 object-contain"
+                    className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 object-contain"
                   />
                   <div className="leading-tight">
                     <div className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
                       {progression.coins.toLocaleString()}
                     </div>
-                    <div className="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                      Orb Bank
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Orbs
                     </div>
                   </div>
+                </button>
+
+                <button
+                  type="button"
+                  data-no-swipe
+                  onClick={openSettings}
+                  aria-label="Open station settings"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/92 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
+                >
+                  <Settings className="w-5 h-5" />
                 </button>
 
                 <button
@@ -557,228 +674,131 @@ export default function App() {
                   data-no-swipe
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                  className="inline-flex items-center justify-center min-w-[46px] min-h-[46px] rounded-xl bg-[#09121b]/94 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#09121b]/92 hover:bg-[#132230] active:scale-95 border border-white/15 text-slate-200 transition-transform cursor-pointer"
                 >
                   {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
                 </button>
+
+                <PWAInstallButton compact />
               </div>
             </div>
 
-            {/* Bottom Station Platform Deck */}
+            {/* Bottom Station Deck (Compact so center hero stays unobstructed) */}
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4"
+              transition={{ duration: 0.4, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-2.5 max-w-2xl w-full mx-auto pb-[env(safe-area-inset-bottom,2px)]"
             >
-              {/* Left Column: 5-Hero Roster + Pre-Run Gear */}
-              <div className="pointer-events-auto flex flex-col gap-2.5 max-w-2xl">
-                {/* Active Preview / Unlock Banner */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#081018]/92 border border-white/12 px-3 py-2">
+              {/* Conditional Daily Login Streak Reward Card */}
+              {streakStatus.canClaim && (
+                <div className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl bg-[#11241a]/95 border border-[#39e600]/60 px-3 py-2 shadow-lg">
                   <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#173624] border border-[#39e600]/45 flex items-center justify-center text-[#84ff4d] shrink-0">
+                      <Gift className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
+                        Daily Reward · Day {streakStatus.nextDay}/7
+                      </div>
+                      <div className="text-[11px] text-slate-300 truncate">
+                        Keep your Bellwood streak alive
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handleClaimDailyStreak}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm cursor-pointer shrink-0"
+                  >
+                    <img src={orbGif} alt="" referrerPolicy="no-referrer" className="w-4 h-4 object-contain" />
+                    <span>Claim +{streakStatus.reward}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Active Loadout Strip + Action Row */}
+              <div className="pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <button
+                  type="button"
+                  data-no-swipe
+                  onClick={openLoadout}
+                  className="flex items-center justify-between gap-2.5 min-h-[48px] px-3 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#12202e] active:scale-[0.99] border border-white/15 text-left cursor-pointer sm:flex-1"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
                     <img
-                      src={formMeta.gif}
-                      alt={formMeta.name}
+                      src={equippedMeta.gif}
+                      alt={equippedMeta.name}
                       referrerPolicy="no-referrer"
                       className="w-7 h-7 shrink-0 object-contain"
                     />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="font-display text-sm sm:text-base font-bold truncate"
-                          style={{ color: formMeta.accent }}
-                        >
-                          {formMeta.name}
-                        </span>
-                        {isPreviewEquipped ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-[#39e600]/20 border border-[#39e600]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#84ff4d]">
-                            <Check className="w-2.5 h-2.5" /> Equipped
-                          </span>
-                        ) : !isPreviewUnlocked ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-slate-800 border border-white/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                            <Lock className="w-2.5 h-2.5" /> {previewCatalog.price} Orbs
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="text-[11px] text-slate-300 truncate">{previewCatalog.perk}</div>
-                    </div>
-                  </div>
-
-                  {!isPreviewUnlocked && (
-                    <button
-                      type="button"
-                      data-no-swipe
-                      disabled={progression.coins < previewCatalog.price}
-                      onClick={() => handleBuyOrEquipHero(hud.form)}
-                      className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg font-display font-bold text-xs transition-transform active:scale-95 ${
-                        progression.coins >= previewCatalog.price
-                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                          : 'bg-slate-800 text-slate-400 border border-white/10 cursor-not-allowed'
-                      }`}
-                    >
-                      <img
-                        src={orbGif}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-3.5 h-3.5 object-contain"
-                      />
-                      <span>
-                        {progression.coins >= previewCatalog.price
-                          ? `Unlock ${previewCatalog.price}`
-                          : `Need ${previewCatalog.price - progression.coins} More`}
+                    <span className="min-w-0 leading-tight">
+                      <span
+                        className="block font-display text-xs sm:text-sm font-bold truncate"
+                        style={{ color: equippedMeta.accent }}
+                      >
+                        {equippedMeta.shortName}
                       </span>
-                    </button>
-                  )}
-                </div>
+                      <span className="block text-[10px] text-slate-400 truncate">
+                        {armedBoostersCount > 0
+                          ? `${armedBoostersCount} Booster${armedBoostersCount > 1 ? 's' : ''} Armed`
+                          : equippedMeta.perk}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#132230] border border-white/12 px-2 py-1 text-[11px] font-display font-bold text-slate-200 shrink-0">
+                    <span>Loadout</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </span>
+                </button>
 
-                {/* 5-Hero Quick Selector Strip */}
-                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
-                  {HERO_CATALOG.map((hero) => {
-                    const meta = FORM_LABELS[hero.id];
-                    const unlocked = progression.unlockedHeroes.includes(hero.id);
-                    const equipped = progression.equippedHero === hero.id;
-                    const active = hud.form === hero.id;
-
-                    return (
-                      <button
-                        key={hero.id}
-                        type="button"
-                        data-no-swipe
-                        onClick={() => handlePreviewOrSelectHero(hero.id)}
-                        className={`relative inline-flex items-center gap-2 px-2.5 sm:px-3 py-2 min-h-[46px] rounded-xl border text-xs font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
-                          equipped
-                            ? 'bg-[#102619]/95 text-white border-[#39e600]/80 shadow-[0_0_16px_rgba(57,230,0,0.22)]'
-                            : active
-                              ? 'bg-[#102030]/95 text-white border-sky-400/75'
-                              : unlocked
-                                ? 'bg-[#09121b]/92 hover:bg-[#132230] text-slate-200 border-white/15'
-                                : 'bg-[#081018]/88 hover:bg-[#111c28] text-slate-400 border-white/10'
-                        }`}
-                      >
-                        <img
-                          src={meta.gif}
-                          alt={meta.name}
-                          referrerPolicy="no-referrer"
-                          className={`w-6 h-6 sm:w-7 sm:h-7 shrink-0 object-contain ${
-                            !unlocked ? 'opacity-65' : ''
-                          }`}
-                        />
-                        <div className="text-left leading-tight">
-                          <div className="text-[11px] sm:text-xs font-bold">{meta.shortName}</div>
-                          <div
-                            className={`text-[9px] font-mono-num ${
-                              equipped
-                                ? 'text-[#84ff4d]'
-                                : unlocked
-                                  ? 'text-slate-400'
-                                  : 'text-amber-300'
-                            }`}
-                          >
-                            {equipped ? 'Equipped' : unlocked ? 'Ready' : `${hero.price} Orbs`}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Pre-Run Booster Gear Strip */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {(['headstart', 'startShield'] as const).map((kind) => {
-                    const meta = BOOSTER_CATALOG[kind];
-                    const owned = progression.boosters[kind];
-                    const armed = progression.armedBoosters[kind];
-                    const gif = kind === 'headstart' ? headstartGif : shieldGif;
-
-                    return (
-                      <button
-                        key={kind}
-                        type="button"
-                        data-no-swipe
-                        onClick={() =>
-                          owned > 0 ? handleToggleArmBooster(kind) : openShop('boosters')
-                        }
-                        className={`inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-xl border text-xs transition-all active:scale-95 cursor-pointer ${
-                          armed
-                            ? 'bg-[#132b1d]/95 border-[#39e600]/80 text-white'
-                            : 'bg-[#081018]/92 hover:bg-[#12202e] border-white/12 text-slate-300'
-                        }`}
-                      >
-                        <img
-                          src={gif}
-                          alt={meta.name}
-                          referrerPolicy="no-referrer"
-                          className="w-5 h-5 object-contain shrink-0"
-                        />
-                        <span className="font-semibold">{meta.name}</span>
-                        <span
-                          className={`font-mono-num text-[11px] font-bold px-1.5 py-0.5 rounded ${
-                            armed
-                              ? 'bg-[#39e600] text-[#07110a]'
-                              : owned > 0
-                                ? 'bg-slate-800 text-slate-200'
-                                : 'bg-amber-400/15 text-amber-300'
-                          }`}
-                        >
-                          {armed ? 'ARMED' : owned > 0 ? `x${owned}` : `Buy ${meta.price}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right Column: Shop, Daily Missions & Primary Departure CTA */}
-              <div className="pointer-events-auto flex flex-col gap-2.5 lg:items-end">
-                <div className="grid grid-cols-2 sm:flex items-center gap-2.5 w-full lg:w-auto">
+                <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     data-no-swipe
                     onClick={() => openShop('heroes')}
-                    className="inline-flex items-center justify-center sm:justify-start gap-2.5 min-h-[50px] px-4 py-2 rounded-xl bg-[#0b1622]/94 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl bg-[#09121b]/92 hover:bg-[#132436] active:scale-95 border border-white/16 text-left transition-transform cursor-pointer"
                   >
                     <img
                       src={shopGif}
                       alt="Shop"
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 shrink-0 object-contain"
+                      className="w-6 h-6 shrink-0 object-contain"
                     />
-                    <div className="leading-tight">
-                      <div className="font-display text-sm font-bold text-white">Shop</div>
-                      <div className="text-[10px] text-slate-400">Heroes &amp; Gear</div>
-                    </div>
+                    <span className="font-display text-sm font-bold text-white">Shop</span>
                   </button>
 
                   <button
                     type="button"
                     data-no-swipe
                     onClick={openMissions}
-                    className={`relative inline-flex items-center justify-center sm:justify-start gap-2.5 min-h-[50px] px-4 py-2 rounded-xl active:scale-95 border text-left transition-transform cursor-pointer ${
+                    className={`relative inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl active:scale-95 border text-left transition-transform cursor-pointer ${
                       claimableMissionsCount > 0
                         ? 'bg-[#142b1c]/95 hover:bg-[#193623] border-[#39e600]/80'
-                        : 'bg-[#0b1622]/94 hover:bg-[#132436] border-white/16'
+                        : 'bg-[#09121b]/92 hover:bg-[#132436] border-white/16'
                     }`}
                   >
                     <img
                       src={missionGif}
                       alt="Missions"
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 shrink-0 object-contain"
+                      className="w-6 h-6 shrink-0 object-contain"
                     />
-                    <div className="leading-tight">
-                      <div className="font-display text-sm font-bold text-white">Missions</div>
-                      <div
-                        className={`text-[10px] font-mono-num ${
-                          claimableMissionsCount > 0
-                            ? 'text-[#84ff4d] font-bold'
-                            : 'text-slate-400'
+                    <span className="leading-tight">
+                      <span className="block font-display text-sm font-bold text-white">
+                        Missions
+                      </span>
+                      <span
+                        className={`block text-[10px] font-mono-num ${
+                          claimableMissionsCount > 0 ? 'text-[#84ff4d] font-bold' : 'text-slate-400'
                         }`}
                       >
                         {claimableMissionsCount > 0
                           ? `Claim ${claimableMissionsCount}!`
-                          : `${completedMissionsCount}/${progression.missions.length} Done`}
-                      </div>
-                    </div>
+                          : `${completedMissionsCount}/${progression.missions.length}`}
+                      </span>
+                    </span>
                   </button>
 
                   <motion.button
@@ -787,21 +807,11 @@ export default function App() {
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={handleStart}
-                    className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2.5 px-7 min-h-[52px] py-3 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] font-display font-bold text-base sm:text-lg tracking-wide transition-colors cursor-pointer animate-cta-glow whitespace-nowrap shrink-0"
+                    className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-6 min-h-[52px] py-3 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] font-display font-bold text-base sm:text-lg tracking-wide transition-colors cursor-pointer animate-cta-glow whitespace-nowrap shrink-0"
                   >
                     <Play className="w-5 h-5 fill-current" />
                     <span className="animate-letter-bounce">Board &amp; Run</span>
                   </motion.button>
-                </div>
-
-                <div className="hidden sm:inline-flex items-center gap-2 text-[11px] text-slate-300 bg-[#081018]/90 border border-white/12 rounded-lg px-3 py-1.5">
-                  <img
-                    src={orbGif}
-                    alt="Controls"
-                    referrerPolicy="no-referrer"
-                    className="w-4 h-4 shrink-0 object-contain"
-                  />
-                  <span>Touch Arrows · Swipe Screen · Keyboard WASD / Arrows</span>
                 </div>
               </div>
             </motion.div>
@@ -809,7 +819,43 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* SHOP MODAL & DAILY MISSIONS MODAL */}
+      {/* DEPARTURE COUNTDOWN OVERLAY (3-2-1-GO!) */}
+      <AnimatePresence>
+        {hud.phase === 'countdown' && hud.countdownText && (
+          <motion.div
+            key={`cd-${hud.countdownText}`}
+            initial={{ opacity: 0, scale: 0.65 }}
+            animate={{ opacity: 1, scale: 1.05 }}
+            exit={{ opacity: 0, scale: 1.3 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center"
+          >
+            <span className="font-display text-6xl sm:text-7xl font-bold tracking-wider text-[#84ff4d] drop-shadow-[0_6px_28px_rgba(57,230,0,0.65)]">
+              {hud.countdownText}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* LOADOUT DRAWER, SETTINGS, SHOP & DAILY MISSIONS MODALS */}
+      <LoadoutDrawer
+        open={hud.phase === 'title' && loadoutOpen}
+        onClose={() => setLoadoutOpen(false)}
+        progression={progression}
+        previewForm={hud.form}
+        onPreviewOrSelectHero={handlePreviewOrSelectHero}
+        onBuyOrEquipHero={handleBuyOrEquipHero}
+        onToggleArmBooster={handleToggleArmBooster}
+        onOpenShop={openShop}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+      />
+
       <ShopModal
         open={hud.phase === 'title' && shopOpen}
         activeTab={shopTab}
@@ -879,6 +925,12 @@ export default function App() {
                       <span>{hud.speedKmh} km/h</span>
                     </span>
                   </div>
+                  {hud.comboMultiplier >= 2 && (
+                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-400/18 border border-amber-400/55 px-1.5 py-0.5 text-[10px] font-display font-bold text-amber-300 tracking-wide">
+                      <span>COMBO x{hud.comboMultiplier}</span>
+                      <span className="font-mono-num text-amber-200/90">({hud.comboCount})</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -985,37 +1037,72 @@ export default function App() {
               )}
 
               <AnimatePresence>
-                {hud.recentPickup && (
+                {hud.hudNotice ? (
                   <motion.div
-                    key={hud.recentPickup.id}
+                    key={`notice-${hud.hudNotice.id}`}
                     initial={{ opacity: 0, y: -12, scale: 0.9 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -10, scale: 0.92 }}
-                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    className="mx-auto inline-flex items-center gap-2.5 bg-[#091118]/94 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="mx-auto inline-flex items-center gap-2 bg-[#091118]/94 border border-white/20 rounded-xl px-4 py-2 shadow-xl"
                   >
-                    <img
-                      src={POWERUP_META[hud.recentPickup.kind].gif}
-                      alt={POWERUP_META[hud.recentPickup.kind].label}
-                      referrerPolicy="no-referrer"
-                      className="w-8 h-8 shrink-0 object-contain"
-                    />
-                    <div className="leading-tight">
-                      <div
-                        className="font-display text-xs sm:text-sm font-bold animate-letter-bounce"
-                        style={{ color: POWERUP_META[hud.recentPickup.kind].accent }}
-                      >
-                        {POWERUP_META[hud.recentPickup.kind].label} Activated!
-                      </div>
-                      <div className="text-[10px] sm:text-[11px] text-slate-300">
-                        {POWERUP_META[hud.recentPickup.kind].desc}
-                      </div>
-                    </div>
+                    <span
+                      className="font-display text-sm sm:text-base font-bold tracking-wider uppercase animate-letter-bounce"
+                      style={{ color: hud.hudNotice.accent }}
+                    >
+                      {hud.hudNotice.text}
+                    </span>
                   </motion.div>
+                ) : (
+                  hud.recentPickup && (
+                    <motion.div
+                      key={hud.recentPickup.id}
+                      initial={{ opacity: 0, y: -12, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -10, scale: 0.92 }}
+                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      className="mx-auto inline-flex items-center gap-2.5 bg-[#091118]/94 border border-white/18 rounded-xl px-3.5 py-2 shadow-xl"
+                    >
+                      <img
+                        src={POWERUP_META[hud.recentPickup.kind].gif}
+                        alt={POWERUP_META[hud.recentPickup.kind].label}
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 shrink-0 object-contain"
+                      />
+                      <div className="leading-tight">
+                        <div
+                          className="font-display text-xs sm:text-sm font-bold animate-letter-bounce"
+                          style={{ color: POWERUP_META[hud.recentPickup.kind].accent }}
+                        >
+                          {POWERUP_META[hud.recentPickup.kind].label} Activated!
+                        </div>
+                        <div className="text-[10px] sm:text-[11px] text-slate-300">
+                          {POWERUP_META[hud.recentPickup.kind].desc}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )
                 )}
               </AnimatePresence>
 
-              <div className="w-0 sm:w-12" />
+              <div className="w-0 sm:w-12 flex justify-end">
+                <AnimatePresence>
+                  {hud.closeCall && (
+                    <motion.div
+                      key={`close-${hud.closeCall.id}`}
+                      initial={{ opacity: 0, y: 8, scale: 0.85 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.9 }}
+                      transition={{ duration: 0.18 }}
+                      className="rounded-lg bg-[#091118]/94 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
+                    >
+                      <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
+                        CLOSE! +50
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </div>
 
@@ -1059,7 +1146,42 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {hud.phase === 'playing' && (
+            {/* First-Run Interactive 3-Step Tutorial Hint */}
+            <AnimatePresence>
+              {hud.phase === 'playing' && !progression.tutorialCompleted && (
+                <motion.div
+                  key={`tut-${tutorialStep}`}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                  className="pointer-events-auto mx-auto mb-1 flex items-center gap-3 rounded-xl bg-[#09121b]/95 border border-[#39e600]/65 px-3.5 py-2 shadow-xl max-w-md"
+                >
+                  <div className="text-xs sm:text-sm leading-tight">
+                    <span className="font-mono-num font-bold text-[#84ff4d] mr-1.5">
+                      {tutorialStep + 1}/3
+                    </span>
+                    <span className="font-semibold text-white">
+                      {tutorialStep === 0
+                        ? 'Swipe Left or Right (or tap arrows) to change lanes'
+                        : tutorialStep === 1
+                          ? 'Swipe Up (or tap Jump) to leap over barriers'
+                          : 'Swipe Down (or tap Slide) under laser gates'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-no-swipe
+                    onClick={handleSkipTutorial}
+                    className="min-h-[44px] px-3 rounded-lg bg-[#162433] hover:bg-[#1e3145] border border-white/12 text-xs font-bold text-slate-200 cursor-pointer shrink-0"
+                  >
+                    Skip
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {hud.phase === 'playing' && settings.controlMode !== 'swipe' && (
               <div className="flex items-end justify-between gap-3 sm:gap-6">
                 {/* Bottom-Left Touchable Arrow Steering */}
                 <div data-no-swipe className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
@@ -1244,6 +1366,14 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={openSettings}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>Settings</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleStart}
                   className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#162433] hover:bg-[#1e3145] active:scale-[0.98] border border-white/10 text-slate-100 font-medium text-sm transition-transform cursor-pointer whitespace-nowrap"
                 >
@@ -1256,6 +1386,117 @@ export default function App() {
                   className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-slate-300 hover:text-white hover:bg-white/5 text-sm cursor-pointer whitespace-nowrap"
                 >
                   Return to Station
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* REVIVE SECOND-CHANCE MODAL */}
+      <AnimatePresence>
+        {hud.phase === 'revivePrompt' && (
+          <motion.div
+            key="revive-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 z-25 flex items-center justify-center bg-black/75 p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-sm rounded-2xl bg-[#0c1620] border border-[#39e600]/45 p-6 shadow-2xl text-center"
+            >
+              {/* 5-second Countdown Ring */}
+              <div className="mx-auto relative w-24 h-24 flex items-center justify-center">
+                <svg className="w-24 h-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="42"
+                    fill="none"
+                    stroke="rgba(148,163,184,0.2)"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="42"
+                    fill="none"
+                    stroke="#39e600"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 42}
+                    strokeDashoffset={
+                      2 *
+                      Math.PI *
+                      42 *
+                      (1 - Math.max(0, Math.min(1, hud.reviveTimer / Math.max(1, hud.reviveDuration))))
+                    }
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="font-mono-num text-2xl font-bold text-white leading-none">
+                    {Math.ceil(hud.reviveTimer)}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">
+                    sec
+                  </span>
+                </div>
+              </div>
+
+              <h2 className="mt-4 font-display text-2xl font-bold text-white">Continue?</h2>
+              <p className="mt-1 text-sm text-slate-300">
+                Cost{' '}
+                <span className="font-mono-num font-bold text-[#84ff4d]">{hud.reviveCost}</span>{' '}
+                orbs from wallet
+              </p>
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#081018] border border-white/10 px-3 py-1 text-xs text-slate-300">
+                <img
+                  src={orbGif}
+                  alt="Wallet"
+                  referrerPolicy="no-referrer"
+                  className="w-4 h-4 object-contain"
+                />
+                <span>Wallet:</span>
+                <span className="font-mono-num font-bold text-[#84ff4d]">
+                  {progression.coins.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="mt-6 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  disabled={progression.coins < hud.reviveCost}
+                  onClick={handleRevive}
+                  className={`w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-display font-bold text-base transition-transform ${
+                    progression.coins >= hud.reviveCost
+                      ? 'bg-[#39e600] hover:bg-[#52ff1a] active:scale-[0.98] text-[#07110a] cursor-pointer animate-cta-glow'
+                      : 'bg-slate-800/80 border border-white/10 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <img
+                    src={orbGif}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 object-contain"
+                  />
+                  <span>
+                    {progression.coins >= hud.reviveCost
+                      ? `Revive (${hud.reviveCost})`
+                      : `Need ${hud.reviveCost - progression.coins} more`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeclineRevive}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#162433] hover:bg-[#1e3145] border border-white/10 text-slate-300 hover:text-white text-sm font-medium cursor-pointer"
+                >
+                  No thanks
                 </button>
               </div>
             </motion.div>
@@ -1284,7 +1525,7 @@ export default function App() {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
-                    src={hud.score >= hud.bestScore && hud.score > 0 ? trophyGif : omnitrixGif}
+                    src={hud.isNewBest ? trophyGif : omnitrixGif}
                     alt="Run Summary"
                     referrerPolicy="no-referrer"
                     className="w-11 h-11 shrink-0 object-contain"
@@ -1293,12 +1534,12 @@ export default function App() {
                     <h2 className="font-display text-2xl font-bold text-white">Run Ended</h2>
                     <p
                       className={`text-xs font-semibold ${
-                        hud.score >= hud.bestScore && hud.score > 0
+                        hud.isNewBest
                           ? 'animate-gold-shimmer'
                           : 'text-slate-400'
                       }`}
                     >
-                      {hud.score >= hud.bestScore && hud.score > 0
+                      {hud.isNewBest
                         ? 'New Personal Best!'
                         : 'Orbs Banked to Station Wallet'}
                     </p>
@@ -1360,7 +1601,10 @@ export default function App() {
                     <span>Coins Banked</span>
                   </div>
                   <div className="mt-1 font-mono-num text-xl font-bold text-[#84ff4d]">
-                    +{hud.coinsEarned}
+                    +{(hud.coinsEarned + hud.distanceBonusCoins).toLocaleString()}
+                  </div>
+                  <div className="mt-1 text-[11px] font-mono-num text-slate-300">
+                    Distance bonus +{hud.distanceBonusCoins}
                   </div>
                 </div>
 

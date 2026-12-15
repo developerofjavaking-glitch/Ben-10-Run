@@ -7,6 +7,8 @@ import smashMp3 from '../assets/sfx/smash.mp3';
 import startMp3 from '../assets/sfx/start.mp3';
 import transformMp3 from '../assets/sfx/transform.mp3';
 
+import { loadSettings } from './settings';
+
 export type SfxKey =
   | 'jump'
   | 'slide'
@@ -16,6 +18,8 @@ export type SfxKey =
   | 'smash'
   | 'crash'
   | 'start';
+
+export type MusicContext = 'lobby' | 'run' | 'none';
 
 const SFX_SOURCES: Record<SfxKey, { url: string; volume: number; poolSize: number }> = {
   jump: { url: jumpMp3, volume: 0.55, poolSize: 3 },
@@ -28,13 +32,30 @@ const SFX_SOURCES: Record<SfxKey, { url: string; volume: number; poolSize: numbe
   start: { url: startMp3, volume: 0.6, poolSize: 2 },
 };
 
+// TODO: Optional MP3 slots — drop `lobby-theme.mp3` and `run-theme.mp3` in `src/assets/sfx/`
+// and load via HTMLAudioElement if full pre-recorded music tracks are preferred over the WebAudio synth loop.
+const LOBBY_PATTERN = [130.81, 155.56, 174.61, 196.0, 155.56, 196.0, 233.08, 196.0];
+const RUN_PATTERN = [130.81, 130.81, 196.0, 233.08, 174.61, 196.0, 261.63, 233.08];
+
 class SoundManager {
   private pools = new Map<SfxKey, HTMLAudioElement[]>();
   private poolIdx = new Map<SfxKey, number>();
   private muted = false;
+  private sfxVolume = 0.78;
+  private musicVolume = 0.42;
   private initialized = false;
+  private unlocked = false;
+
+  private musicCtx: AudioContext | null = null;
+  private musicGain: GainNode | null = null;
+  private musicContext: MusicContext = 'none';
+  private musicTimer: number | null = null;
+  private musicStep = 0;
 
   constructor() {
+    const settings = loadSettings();
+    this.sfxVolume = settings.sfxVolume;
+    this.musicVolume = settings.musicVolume;
     try {
       const saved = localStorage.getItem('ben10run_muted');
       if (saved === 'true') this.muted = true;
@@ -53,7 +74,7 @@ class SoundManager {
       for (let i = 0; i < poolSize; i++) {
         const audio = new Audio(url);
         audio.preload = 'auto';
-        audio.volume = volume;
+        audio.volume = this.computeSfxElementVolume(volume);
         list.push(audio);
       }
       this.pools.set(key, list);
@@ -61,12 +82,140 @@ class SoundManager {
     });
   }
 
-  private unlocked = false;
+  private computeSfxElementVolume(baseVolume: number): number {
+    return Math.max(0, Math.min(1, baseVolume * this.sfxVolume));
+  }
+
+  private refreshPoolVolumes(): void {
+    (Object.keys(SFX_SOURCES) as SfxKey[]).forEach((key) => {
+      const base = SFX_SOURCES[key].volume;
+      const pool = this.pools.get(key);
+      if (!pool) return;
+      const v = this.computeSfxElementVolume(base);
+      for (let i = 0; i < pool.length; i++) {
+        pool[i].volume = v;
+      }
+    });
+  }
+
+  private ensureMusicNodes(): void {
+    if (typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!this.musicCtx) {
+      this.musicCtx = new AudioCtx();
+      this.musicGain = this.musicCtx.createGain();
+      this.musicGain.gain.value = this.getEffectiveMusicGain();
+      this.musicGain.connect(this.musicCtx.destination);
+    }
+    if (this.musicCtx.state === 'suspended') {
+      this.musicCtx.resume().catch(() => {});
+    }
+  }
+
+  private getEffectiveMusicGain(): number {
+    if (this.muted || this.musicVolume <= 0.005 || this.musicContext === 'none') return 0;
+    const contextCap = this.musicContext === 'run' ? 0.08 : 0.065;
+    return this.musicVolume * contextCap;
+  }
+
+  private syncMusicGain(): void {
+    if (!this.musicCtx || !this.musicGain) return;
+    this.musicGain.gain.setTargetAtTime(this.getEffectiveMusicGain(), this.musicCtx.currentTime, 0.08);
+  }
+
+  private scheduleMusicTick = (): void => {
+    if (
+      !this.unlocked ||
+      this.muted ||
+      this.musicVolume <= 0.005 ||
+      this.musicContext === 'none' ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
+      return;
+    }
+
+    this.ensureMusicNodes();
+    const ctx = this.musicCtx;
+    const gain = this.musicGain;
+    if (!ctx || !gain || ctx.state !== 'running') return;
+
+    const isRun = this.musicContext === 'run';
+    const pattern = isRun ? RUN_PATTERN : LOBBY_PATTERN;
+    const freq = pattern[this.musicStep % pattern.length];
+    this.musicStep += 1;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const noteGain = ctx.createGain();
+
+    osc.type = isRun ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(isRun ? 920 : 620, now);
+
+    const dur = isRun ? 0.2 : 0.36;
+    noteGain.gain.setValueAtTime(0.001, now);
+    noteGain.gain.exponentialRampToValueAtTime(1.0, now + 0.025);
+    noteGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(filter);
+    filter.connect(noteGain);
+    noteGain.connect(gain);
+
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  };
+
+  private restartMusicLoop(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    this.syncMusicGain();
+    if (!this.unlocked || this.muted || this.musicVolume <= 0.005 || this.musicContext === 'none') {
+      return;
+    }
+    this.ensureMusicNodes();
+    const intervalMs = this.musicContext === 'run' ? 235 : 440;
+    this.musicTimer = window.setInterval(this.scheduleMusicTick, intervalMs);
+  }
+
+  public setMusicContext(context: MusicContext): void {
+    if (this.musicContext === context) return;
+    this.musicContext = context;
+    this.musicStep = 0;
+    this.restartMusicLoop();
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, volume));
+    this.refreshPoolVolumes();
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, volume));
+    this.restartMusicLoop();
+  }
 
   public unlock(): void {
     if (!this.initialized) this.init();
-    if (this.unlocked || this.muted || typeof Audio === 'undefined') return;
+    if (this.unlocked || typeof Audio === 'undefined') return;
     this.unlocked = true;
+    this.restartMusicLoop();
+    if (this.muted) return;
+
     // Prime a dedicated silent audio instance so pooled SFX elements are never paused mid-play
     try {
       const primer = new Audio(SFX_SOURCES.lane.url);
@@ -96,6 +245,7 @@ class SoundManager {
     } catch {
       // ignore storage errors
     }
+    this.restartMusicLoop();
   }
 
   public toggleMute(): boolean {
@@ -104,7 +254,7 @@ class SoundManager {
   }
 
   public play(key: SfxKey): void {
-    if (this.muted) return;
+    if (this.muted || this.sfxVolume <= 0.005) return;
     if (!this.initialized) this.init();
 
     const pool = this.pools.get(key);

@@ -26,18 +26,23 @@ A high-speed 3D Subway-Surfers-style endless runner built with **React 19**, **T
 
 ## Key Features
 
-- **3D Bellwood Central Subway Lobby**: Animated waiting station featuring hanging SVG station signboards, vaulted canopy beams, linear LED strips, ticket turnstiles, benches, two parked 12-part Express subway trains, and an interactive **Hero Form Preview** switcher (`Ben 10`, `XLR8`, `Diamondhead`).
-- **Omnitrix Alien Transformations (9.0s)**: Collect spinning **Omnitrix Cores** mid-run to morph between forms:
+- **3D Bellwood Central Subway Lobby**: Animated waiting station featuring hanging SVG station signboards, vaulted canopy beams, flickering linear LED strips, live departure board, an arriving/departing shuttle train with animated sliding doors, drifting air motes, interactive 3D hero drag-rotate & tap-pose, and an instant **Loadout** drawer.
+- **5 Playable Heroes & Omnitrix Transformations**: Unlock and equip alien heroes in the Station Shop or collect spinning **Omnitrix Cores** mid-run to morph temporarily (`9.0s`):
   - **Ben Tennyson**: Balanced runner (`1.5x` distance score rate).
-  - **XLR8**: `1.42x` turbo sprint boost, wide FOV, speed particles, and `4.4m` passive orb magnet (`2.5x` distance score rate, absorbs 1 train impact).
-  - **Diamondhead**: `1.12x` speed boost and Crystal Smasher ability—shatters `low_barrier`, `laser_gate`, and `drone` obstacles on contact for `+200` bonus points (`2.5x` distance score rate, absorbs 1 train impact).
-- **4 Animated Power-Ups**:
-  - **Jetpack (`6.5s`)**: Launches the hero to `y = 4.6m` skyway altitude at `1.35x` speed and spawns aerial orb streams, plus `0.85s` safe landing grace.
-  - **Orb Magnet (`8.0s`)**: Pulls orbs across all 3 lanes (`9.5m` X range, `12.0m` Z range).
-  - **2X Boost (`9.0s`)**: Doubles all distance, orb, smash, and pickup points.
-  - **Omni-Shield (`14.0s`)**: Absorbs 1 crash of any kind (including direct train collisions).
-- **On-Screen Arrow Controls + Keyboard Support**: Responsive bottom-left/bottom-right arrow buttons (`ArrowLeft`, `ArrowRight`, `ArrowDown`, `ArrowUp`) built for touchscreens alongside full `Arrow Keys` / `WASD` / `Space` / `Esc` / `P` keyboard support.
-- **Local Record Persistence**: Automatically saves `bestScore`, `bestDistance`, and audio mute state in `localStorage`.
+  - **XLR8 (`150` Orbs)**: `1.42x` turbo sprint boost, wide FOV, speed particles, and `4.4m` passive orb magnet (`2.5x` distance score rate, absorbs 1 crash).
+  - **Diamondhead (`250` Orbs)**: `1.12x` speed boost and Crystal Smasher ability—shatters `low_barrier`, `laser_gate`, and `drone` obstacles on contact for `+200` bonus points (`2.5x` distance score rate, absorbs 1 crash).
+  - **Heatblast (`400` Orbs)**: `1.18x` Flame Dash speed boost and `2X` Orb Coin earnings (`2` coins per orb collected, absorbs 1 crash).
+  - **Four Arms (`550` Orbs)**: `1.10x` speed, `3.2m` passive orb pull, and Titan Smash ability—shatters obstacles on contact for `+250` bonus points (absorbs 1 crash).
+- **Bellwood Station Shop, Upgrades, Boosters & Daily Streaks**:
+  - **Heroes**: Unlock and equip any of the 5 runners with Orb Coins and preview their 3D rigs live in the station.
+  - **Power-Up Upgrades (Lv. 1–5)**: Extend active durations for **Jetpack** (`6.5s` base), **Orb Magnet** (`8.0s` base), **2X Score Core** (`9.0s` base), and **Omni-Shield** (`14.0s` base).
+  - **Pre-Run Boosters**: Purchase and arm **Sky Headstart** (launches with Jetpack + 2X Boost) and **Start Omni-Shield** (absorbs 1 crash from the start).
+  - **7-Day Login Streak, XP Leveling & Second-Chance Revives**: Claim daily Orb rewards, earn XP toward player levels (+50 Orb level-up bonus), and spend wallet Orbs (`50 / 100 / 200`, max 3 per run) to revive with 2.5s invulnerability.
+- **11 Daily Mission Templates & Scoring Depth**: Deterministic daily 4-mission rotation covering distance, orbs, pickups, high score, alien smashes, close-call near-misses (`+50` pts), orb combos (`x1` / `x2` / `x3`), no-slide runs, XLR8 sprints, Heatblast harvests, and revives—plus `+5` bonus coins every `100m` run.
+- **3 Cycling Environment Zones**: Smoothly transitions sky, fog, lighting, building facades, and track accents every `500m` between **Bellwood Central**, **Neon Industrial**, and **Sunset Overpass**.
+- **Installable Offline-Ready PWA**: Includes a Web App Manifest, Workbox precaching for all assets/audio/GIFs, in-app install button & iOS guide, offline status banner, and split Three.js/Motion/React vendor chunks.
+- **On-Screen Arrow Controls + Swipe + Keyboard + Station Settings**: Responsive touch arrows and swipe gestures (configurable in Settings alongside High/Low graphics and Music/SFX sliders) plus full `Arrow Keys` / `WASD` / `Space` / `Esc` / `P` keyboard support.
+- **Local Persistence**: Automatically saves versioned Orb Coin progression (`ben10run_progression_v1`), audio/graphics/control preferences (`ben10run_settings_v1`), and high scores in `localStorage`.
 
 ---
 
@@ -45,23 +50,26 @@ A high-speed 3D Subway-Surfers-style endless runner built with **React 19**, **T
 
 ```text
 .
-├── index.html                        # Entry HTML, Google Fonts (Chakra Petch, JetBrains Mono, Plus Jakarta Sans)
+├── index.html                        # Entry HTML, PWA/iOS meta tags & Google Fonts
 ├── metadata.json                     # App metadata & capabilities
 ├── package.json                      # Dependencies & npm scripts (dev, build, preview, lint)
+├── public/                           # PWA SVG, PNG (192/512/maskable/apple-touch), and ICO icons
 ├── tsconfig.json                     # TypeScript configuration
-├── vite.config.ts                    # Vite + React + Tailwind v4 + unbundled asset copy plugin
+├── vite.config.ts                    # Vite + React + Tailwind v4 + VitePWA + vendor code splitting
 └── src/
     ├── main.tsx                      # React root mount
     ├── index.css                     # Tailwind CSS v4 & touch-action / font utilities
-    ├── App.tsx                       # HUD, Subway Waiting Lobby, GIF timers, Modals, On-Screen Arrows
+    ├── App.tsx                       # HUD, Subway Waiting Lobby, Revive Modal, Tutorial & Controls
     ├── components/
-    │   └── SvgIcons.tsx              # React SVG components (Title Lockup, Omnitrix Emblem, Hero Portraits)
+    │   ├── PwaStatus.tsx             # In-app PWA install prompt, iOS guide & offline indicator
+    │   ├── StationOverlays.tsx       # Shop, Daily Missions, Loadout Drawer & Settings Modal
+    │   └── SvgIcons.tsx              # React SVG components (Title Lockup, Omnitrix Emblem, Portraits)
     ├── assets/
-    │   ├── gif/                      # Looping animated power-up icons
-    │   │   ├── jetpack.gif
-    │   │   ├── magnet.gif
-    │   │   ├── multiplier.gif
-    │   │   └── shield.gif
+    │   ├── gif/                      # Looping animated hero, power-up & station UI icons
+    │   │   ├── ben.gif / xlr8.gif / diamondhead.gif / heatblast.gif / fourarms.gif
+    │   │   ├── jetpack.gif / magnet.gif / multiplier.gif / shield.gif
+    │   │   ├── omnitrix.gif / orb.gif / smash.gif / speed.gif / trophy.gif
+    │   │   └── shop.gif / mission.gif / headstart.gif
     │   ├── svg/                      # Standalone SVG textures mapped onto 3D meshes
     │   │   ├── subway-station-sign.svg
     │   │   ├── subway-train-front.svg
@@ -76,12 +84,14 @@ A high-speed 3D Subway-Surfers-style endless runner built with **React 19**, **T
     │       ├── start.mp3
     │       └── transform.mp3
     └── game/
-        ├── RunnerEngine.ts           # Main Three.js loop, physics, spawning, swept collisions, camera
-        ├── characterModels.ts        # Articulated 3D Ben, XLR8 & Diamondhead rigs + animations + power-up FX
-        ├── worldBuilder.ts           # Subway station lobby, infinite track chunks, 12-part trains, particle pool
+        ├── RunnerEngine.ts           # Main Three.js loop, zones, physics, spawning, revive, camera
+        ├── characterModels.ts        # Articulated 3D Ben, XLR8, Diamondhead, Heatblast & Four Arms rigs
+        ├── progression.ts            # Orb Coin economy, Shop catalog, XP levels, Streak & 11 Missions
+        ├── settings.ts               # Music/SFX volumes, graphics quality & touch control mode
+        ├── worldBuilder.ts           # Subway station lobby, shuttle train, track chunks, particle pool
         ├── materials.ts              # Procedural CanvasTextures + SVG-to-CanvasTexture material library
         ├── svgAssets.ts              # Inline cartoon SVGs & SVG-to-CanvasTexture loaders
-        └── audio.ts                  # Pooled HTMLAudioElement SFX manager with mobile unlock
+        └── audio.ts                  # Pooled HTMLAudioElement SFX + WebAudio lobby/run music manager
 ```
 
 ---
@@ -263,8 +273,7 @@ cp .env.example .env
 ```
 
 Variables in `.env.example`:
-- `GEMINI_API_KEY`: Optional server-side key placeholder (`"MY_GEMINI_API_KEY"`).
-- `APP_URL`: Optional hosted application URL placeholder (`"MY_APP_URL"`).
+- `APP_URL`: Optional hosted application URL placeholder.
 
 ### 3. Run Local Development Server
 

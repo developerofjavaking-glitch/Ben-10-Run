@@ -3,11 +3,19 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { soundManager } from './audio';
 import { createHeroSuite, HeroForm, HeroSuite } from './characterModels';
 import { createMaterialLibrary, GameMaterialLibrary } from './materials';
-import { BoosterKind, getPowerUpDuration, PowerUpUpgradeKind } from './progression';
+import {
+  BoosterKind,
+  DISTANCE_BONUS_COINS_PER_STEP,
+  DISTANCE_BONUS_STEP_METERS,
+  getPowerUpDuration,
+  PowerUpUpgradeKind,
+} from './progression';
+import { GraphicsQuality, loadSettings } from './settings';
 import {
   ActiveCollectible,
   ActiveObstacle,
   CHUNK_LEN,
+  createLobbySlidingDoors,
   createParticleBurstPool,
   createSubwayStationLobby,
   createTrackChunks,
@@ -18,15 +26,28 @@ import {
   WorldEntityBuilder,
 } from './worldBuilder';
 
-export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+export type GamePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'revivePrompt' | 'gameover';
 export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield';
 
 export interface RunCompletionSummary {
   coinsEarned: number;
+  distanceBonusCoins: number;
   orbs: number;
   distance: number;
   score: number;
   pickups: number;
+  smashedCount: number;
+  nearMissesCount: number;
+  maxCombo: number;
+  slidesCount: number;
+  distanceAsXlr8: number;
+  orbsAsHeatblast: number;
+}
+
+export interface HudNotice {
+  text: string;
+  accent: string;
+  id: number;
 }
 
 export interface HudSnapshot {
@@ -35,8 +56,10 @@ export interface HudSnapshot {
   distance: number;
   orbs: number;
   coinsEarned: number;
+  distanceBonusCoins: number;
   bestScore: number;
   bestDistance: number;
+  isNewBest: boolean;
   form: HeroForm;
   formTimer: number;
   formDuration: number;
@@ -52,16 +75,111 @@ export interface HudSnapshot {
   shieldTimer: number;
   shieldDuration: number;
   scoreMultiplier: number;
+  comboCount: number;
+  comboMultiplier: number;
+  closeCall: { id: number } | null;
   recentPickup: { kind: PowerUpKind; id: number } | null;
+  hudNotice: HudNotice | null;
+  revivesUsed: number;
+  reviveCost: number;
+  reviveTimer: number;
+  reviveDuration: number;
+  countdownText: string;
 }
 
-const HIGH_SCORE_KEY = 'ben10run_best_score';
-const HIGH_DIST_KEY = 'ben10run_best_dist';
-const FORM_DURATION = 9.0;
-const DEFAULT_JETPACK_DURATION = 6.5;
-const DEFAULT_MAGNET_DURATION = 8.0;
-const DEFAULT_MULTIPLIER_DURATION = 9.0;
-const DEFAULT_SHIELD_DURATION = 14.0;
+export const TUNING = {
+  HIGH_SCORE_KEY: 'ben10run_best_score',
+  HIGH_DIST_KEY: 'ben10run_best_dist',
+  FORM_DURATION: 9.0,
+  DEFAULT_JETPACK_DURATION: 6.5,
+  DEFAULT_MAGNET_DURATION: 8.0,
+  DEFAULT_MULTIPLIER_DURATION: 9.0,
+  DEFAULT_SHIELD_DURATION: 14.0,
+  BASE_START_SPEED: 19.5,
+  MAX_RAMP_SPEED: 39.0,
+  SPEED_RAMP_PER_METER: 0.016,
+  WAVE_MIN_GAP: 25,
+  WAVE_SPEED_GAP_MULT: 1.15,
+  EASY_MAX_DIST: 200,
+  MID_MAX_DIST: 600,
+  HIGH_WEIGHT_DIST: 1200,
+  ORB_RUSH_INTERVAL_DIST: 1000,
+  ORB_RUSH_DURATION: 5.0,
+  ORB_RUSH_ROW_STEP: 4.5,
+  NEAR_MISS_HORIZ_MARGIN: 0.35,
+  NEAR_MISS_VERT_MARGIN: 0.25,
+  NEAR_MISS_POINTS: 50,
+  NEAR_MISS_POPUP_DURATION: 0.95,
+  COMBO_WINDOW: 1.2,
+  COMBO_TIER2_COUNT: 10,
+  COMBO_TIER3_COUNT: 25,
+  ORB_BASE_SCORE: 25,
+  MAX_REVIVES_PER_RUN: 3,
+  REVIVE_COSTS: [50, 100, 200] as readonly number[],
+  REVIVE_COUNTDOWN_SEC: 5.0,
+  REVIVE_CLEAR_METERS: 40,
+  REVIVE_INVULN_DURATION: 2.5,
+  REVIVE_SLOW_DURATION: 2.0,
+  REVIVE_SPEED_MULT: 0.85,
+  ZONE_INTERVAL_METERS: 500,
+  ZONE_TRANSITION_SEC: 2.0,
+} as const;
+
+interface ZonePalette {
+  label: string;
+  noticeHex: string;
+  sky: THREE.Color;
+  hemiSky: THREE.Color;
+  hemiGround: THREE.Color;
+  building: THREE.Color;
+  roof: THREE.Color;
+  accentColor: THREE.Color;
+  accentEmissive: THREE.Color;
+}
+
+const ZONE_PALETTES: readonly ZonePalette[] = [
+  {
+    label: 'BELLWOOD CENTRAL',
+    noticeHex: '#4ade80',
+    sky: new THREE.Color(0x0b1623),
+    hemiSky: new THREE.Color(0x7dd3fc),
+    hemiGround: new THREE.Color(0x102418),
+    building: new THREE.Color(0xffffff),
+    roof: new THREE.Color(0x16212e),
+    accentColor: new THREE.Color(0x65ff2e),
+    accentEmissive: new THREE.Color(0x39e600),
+  },
+  {
+    label: 'NEON INDUSTRIAL',
+    noticeHex: '#38bdf8',
+    sky: new THREE.Color(0x160d29),
+    hemiSky: new THREE.Color(0xc084fc),
+    hemiGround: new THREE.Color(0x12192c),
+    building: new THREE.Color(0xd8b4fe),
+    roof: new THREE.Color(0x251a3a),
+    accentColor: new THREE.Color(0x38bdf8),
+    accentEmissive: new THREE.Color(0x06b6d4),
+  },
+  {
+    label: 'SUNSET OVERPASS',
+    noticeHex: '#fb923c',
+    sky: new THREE.Color(0x2a141c),
+    hemiSky: new THREE.Color(0xfb923c),
+    hemiGround: new THREE.Color(0x221614),
+    building: new THREE.Color(0xfed7aa),
+    roof: new THREE.Color(0x2e1f27),
+    accentColor: new THREE.Color(0xfacc15),
+    accentEmissive: new THREE.Color(0xf59e0b),
+  },
+];
+
+const HIGH_SCORE_KEY = TUNING.HIGH_SCORE_KEY;
+const HIGH_DIST_KEY = TUNING.HIGH_DIST_KEY;
+const FORM_DURATION = TUNING.FORM_DURATION;
+const DEFAULT_JETPACK_DURATION = TUNING.DEFAULT_JETPACK_DURATION;
+const DEFAULT_MAGNET_DURATION = TUNING.DEFAULT_MAGNET_DURATION;
+const DEFAULT_MULTIPLIER_DURATION = TUNING.DEFAULT_MULTIPLIER_DURATION;
+const DEFAULT_SHIELD_DURATION = TUNING.DEFAULT_SHIELD_DURATION;
 
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
@@ -72,17 +190,27 @@ export class RunnerEngine {
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onRunComplete?: (summary: RunCompletionSummary) => void;
   private onBoostersConsumed?: (used: BoosterKind[]) => void;
+  private onPlayerAction?: (action: 'lane' | 'jump' | 'slide') => void;
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
+  private keyLight!: THREE.DirectionalLight;
+  private hemiLight!: THREE.HemisphereLight;
+  private fog!: THREE.FogExp2;
+  private currentZoneIndex = 0;
+  private zoneLerpRemaining = 0;
   private isSoftwareGl = false;
+  private quality: GraphicsQuality = 'high';
+  private swipeEnabled = true;
 
   private mats!: GameMaterialLibrary;
   private hero!: HeroSuite;
   private chunks: TrackChunk[] = [];
   private disposeChunks: () => void = () => {};
-  private stationLobby!: { group: THREE.Group; dispose: () => void };
+  private stationLobby!: { group: THREE.Group; update: (elapsed: number) => void; dispose: () => void };
   private lobbyTrains: ActiveObstacle[] = [];
+  private lobbyShuttleTrain: ActiveObstacle | null = null;
+  private lobbyShuttleDoors: ReturnType<typeof createLobbySlidingDoors> | null = null;
   private entityBuilder!: WorldEntityBuilder;
   private particles!: ParticleBurstPool;
 
@@ -130,9 +258,18 @@ export class RunnerEngine {
   private coinsEarned = 0;
   private pickupsCount = 0;
   private smashedCount = 0;
+  private nearMissesCount = 0;
+  private maxCombo = 0;
+  private slidesCount = 0;
+  private distanceAsXlr8 = 0;
+  private orbsAsHeatblast = 0;
   private bestScore = 0;
+  private bestScoreAtRunStart = 0;
   private bestDistance = 0;
   private runRecorded = false;
+  private lastPatternA = -1;
+  private lastPatternB = -1;
+  private laneScratch: [number, number, number] = [0, 1, 2];
 
   private equippedHero: HeroForm = 'ben';
   private activeForm: HeroForm = 'ben';
@@ -156,15 +293,43 @@ export class RunnerEngine {
   private magnetTimer = 0;
   private multiplierTimer = 0;
   private shieldTimer = 0;
-  private jetpackDuration = DEFAULT_JETPACK_DURATION;
-  private magnetDuration = DEFAULT_MAGNET_DURATION;
-  private multiplierDuration = DEFAULT_MULTIPLIER_DURATION;
-  private shieldDuration = DEFAULT_SHIELD_DURATION;
+  private jetpackDuration: number = DEFAULT_JETPACK_DURATION;
+  private magnetDuration: number = DEFAULT_MAGNET_DURATION;
+  private multiplierDuration: number = DEFAULT_MULTIPLIER_DURATION;
+  private shieldDuration: number = DEFAULT_SHIELD_DURATION;
   private postJetpackGrace = 0;
   private jetpackOrbAccum = 0;
+  private nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
+  private orbRushTimer = 0;
+  private orbRushSpawnAccum = 0;
   private recentPickup: { kind: PowerUpKind; id: number } | null = null;
   private recentPickupTimer = 0;
+  private hudNotice: HudNotice | null = null;
+  private hudNoticeTimer = 0;
+  private closeCall: { id: number } | null = null;
+  private closeCallTimer = 0;
+  private orbComboCount = 0;
+  private orbComboTimer = 0;
+  private revivesUsedInRun = 0;
+  private reviveCountdown = 0;
+  private reviveSlowTimer = 0;
+  private reviveHudAccum = 0;
   private pickupSeq = 1;
+  private noticeSeq = 1;
+  private closeSeq = 1;
+
+  // Lobby interactive drag, pose, dust & transition state
+  private lobbyDustAccum = 0;
+  private lobbyYawOffset = 0;
+  private lobbyDragging = false;
+  private lobbyDragPointerId: number | null = null;
+  private lobbyDragLastX = 0;
+  private lobbyDragTravel = 0;
+  private lobbyPoseTimer = 0;
+  private formFlashTimer = 0;
+  private countdownTimer = 0;
+  private countdownDuration = 0.8;
+  private countdownHudAccum = 0;
 
   private nextSpawnZ = -58;
   private hitstopTimer = 0;
@@ -174,9 +339,13 @@ export class RunnerEngine {
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+    const settings = loadSettings();
+    this.quality = settings.quality;
+    this.swipeEnabled = settings.controlMode !== 'arrows';
     this.loadRecords();
     this.initScene();
     this.bindEvents();
+    soundManager.setMusicContext('lobby');
     this.emitHud();
     this.clock.start();
     this.tick();
@@ -222,9 +391,11 @@ export class RunnerEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl || this.quality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2)
+    );
     this.renderer.setSize(w, h);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.quality === 'high';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -233,9 +404,10 @@ export class RunnerEngine {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0x0b1623);
+    const skyColor = ZONE_PALETTES[0].sky.clone();
     this.scene.background = skyColor;
-    this.scene.fog = new THREE.FogExp2(0x0b1623, 0.0115);
+    this.fog = new THREE.FogExp2(ZONE_PALETTES[0].sky.getHex(), 0.0115);
+    this.scene.fog = this.fog;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -245,12 +417,17 @@ export class RunnerEngine {
     this.camera.position.set(0, 4.4, 7.6);
 
     // 3-point balanced rig: warm key + cool hemisphere + green sci-fi rim
-    const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x102418, 0.85);
+    const hemi = new THREE.HemisphereLight(
+      ZONE_PALETTES[0].hemiSky.getHex(),
+      ZONE_PALETTES[0].hemiGround.getHex(),
+      0.85
+    );
     this.scene.add(hemi);
+    this.hemiLight = hemi;
 
     const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
     keyLight.position.set(12, 22, 14);
-    keyLight.castShadow = !this.isSoftwareGl;
+    keyLight.castShadow = !this.isSoftwareGl && this.quality === 'high';
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 75;
@@ -261,6 +438,7 @@ export class RunnerEngine {
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
+    this.keyLight = keyLight;
 
     const rimLight = new THREE.DirectionalLight(0x4ade80, 0.75);
     rimLight.position.set(-8, 8, -18);
@@ -293,21 +471,31 @@ export class RunnerEngine {
   private spawnLobbyTrains(): void {
     this.clearLobbyTrains();
     const rightTrain = this.entityBuilder.createObstacle('hover_train', 2, -3.8, 0);
-    const leftTrain = this.entityBuilder.createObstacle('hover_train', 0, -11.5, 0);
-    this.lobbyTrains.push(rightTrain, leftTrain);
-    this.scene.add(rightTrain.mesh, leftTrain.mesh);
+    const shuttleTrain = this.entityBuilder.createObstacle('hover_train', 0, -48, 0);
+    const doors = createLobbySlidingDoors(this.mats);
+    shuttleTrain.mesh.add(doors.leftDoor, doors.rightDoor);
+    this.lobbyShuttleTrain = shuttleTrain;
+    this.lobbyShuttleDoors = doors;
+    this.lobbyTrains.push(rightTrain, shuttleTrain);
+    this.scene.add(rightTrain.mesh, shuttleTrain.mesh);
   }
 
   private clearLobbyTrains(): void {
     this.lobbyTrains.forEach((t) => this.scene.remove(t.mesh));
     this.lobbyTrains = [];
+    this.lobbyShuttleTrain = null;
+    if (this.lobbyShuttleDoors) {
+      this.lobbyShuttleDoors.dispose();
+      this.lobbyShuttleDoors = null;
+    }
   }
 
   private populateInitialWave(startZ: number): void {
     this.nextSpawnZ = startZ;
+    const gap = Math.max(TUNING.WAVE_MIN_GAP, this.currentSpeed * TUNING.WAVE_SPEED_GAP_MULT);
     while (this.nextSpawnZ > -165) {
       this.spawnWave(this.nextSpawnZ);
-      this.nextSpawnZ -= 25;
+      this.nextSpawnZ -= gap;
     }
   }
 
@@ -318,13 +506,128 @@ export class RunnerEngine {
     this.collectibles = [];
   }
 
-  private spawnWave(z: number): void {
-    // Weighted wave patterns inspired by Subway Surfers
-    const roll = Math.random();
-    const lanes = [0, 1, 2];
-    const shuffleLanes = [...lanes].sort(() => Math.random() - 0.5);
+  private showNotice(text: string, accent: string, duration = 1.6): void {
+    this.hudNotice = { text, accent, id: this.noticeSeq++ };
+    this.hudNoticeTimer = duration;
+  }
 
-    if (roll < 0.24) {
+  private applyZoneImmediate(zoneIndex: number): void {
+    const palette = ZONE_PALETTES[zoneIndex];
+    this.currentZoneIndex = zoneIndex;
+    this.zoneLerpRemaining = 0;
+    if (this.scene?.background instanceof THREE.Color) {
+      this.scene.background.copy(palette.sky);
+    }
+    this.fog?.color.copy(palette.sky);
+    this.hemiLight?.color.copy(palette.hemiSky);
+    this.hemiLight?.groundColor.copy(palette.hemiGround);
+    if (this.mats) {
+      this.mats.buildingMat.color.copy(palette.building);
+      this.mats.stationRoof.color.copy(palette.roof);
+      this.mats.omniGlow.color.copy(palette.accentColor);
+      this.mats.omniGlow.emissive.copy(palette.accentEmissive);
+    }
+  }
+
+  private updateZoneTransition(dt: number): void {
+    const nextZone = Math.floor(this.distance / TUNING.ZONE_INTERVAL_METERS) % ZONE_PALETTES.length;
+    if (nextZone !== this.currentZoneIndex) {
+      this.currentZoneIndex = nextZone;
+      this.zoneLerpRemaining = TUNING.ZONE_TRANSITION_SEC;
+      const palette = ZONE_PALETTES[nextZone];
+      this.showNotice(`ZONE ${nextZone + 1} · ${palette.label}`, palette.noticeHex, 2.2);
+    }
+
+    if (this.zoneLerpRemaining <= 0) return;
+
+    const palette = ZONE_PALETTES[this.currentZoneIndex];
+    const prevRemaining = this.zoneLerpRemaining;
+    this.zoneLerpRemaining = Math.max(0, this.zoneLerpRemaining - dt);
+    const alpha = this.zoneLerpRemaining === 0 ? 1 : Math.min(1, dt / prevRemaining);
+
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.lerp(palette.sky, alpha);
+    }
+    this.fog.color.lerp(palette.sky, alpha);
+    this.hemiLight.color.lerp(palette.hemiSky, alpha);
+    this.hemiLight.groundColor.lerp(palette.hemiGround, alpha);
+    this.mats.buildingMat.color.lerp(palette.building, alpha);
+    this.mats.stationRoof.color.lerp(palette.roof, alpha);
+    this.mats.omniGlow.color.lerp(palette.accentColor, alpha);
+    this.mats.omniGlow.emissive.lerp(palette.accentEmissive, alpha);
+  }
+
+  private shuffleLanes(): [number, number, number] {
+    const arr = this.laneScratch;
+    arr[0] = 0;
+    arr[1] = 1;
+    arr[2] = 2;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  private pickPattern(candidates: number[]): number {
+    let chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    if (candidates.length > 1 && chosen === this.lastPatternA && chosen === this.lastPatternB) {
+      // Pick any non-repeating candidate without allocating a filtered array if possible
+      const startIdx = Math.floor(Math.random() * candidates.length);
+      for (let k = 0; k < candidates.length; k++) {
+        const candidate = candidates[(startIdx + k) % candidates.length];
+        if (candidate !== chosen) {
+          chosen = candidate;
+          break;
+        }
+      }
+    }
+    this.lastPatternB = this.lastPatternA;
+    this.lastPatternA = chosen;
+    return chosen;
+  }
+
+  private spawnWave(z: number): void {
+    const shuffleLanes = this.shuffleLanes();
+    const dist = this.distance;
+
+    // Distance-tiered pattern pool:
+    // 0-200m: easy patterns only (0: single barrier+orbs, 1: 1 train+ramp, 2: power-up/core+orbs)
+    // 200-600m: add laser gate + barrier (4) and slalom (3)
+    // 600m+: unlock two-lane blockade (5) & stair zigzag (6), weighting harder patterns more as distance grows
+    let candidates: number[];
+    if (dist < TUNING.EASY_MAX_DIST) {
+      candidates = [0, 0, 1, 2];
+    } else if (dist < TUNING.MID_MAX_DIST) {
+      candidates = [0, 1, 2, 3, 3, 4, 4];
+    } else if (dist < TUNING.HIGH_WEIGHT_DIST) {
+      candidates = [0, 1, 2, 3, 4, 4, 5, 5, 6, 6];
+    } else {
+      candidates = [1, 2, 3, 4, 4, 5, 5, 5, 6, 6, 6];
+    }
+
+    const pattern = this.pickPattern(candidates);
+
+    if (pattern === 0) {
+      // Pattern 0 (Easy): Single low barrier + orb lines on open lanes
+      const barrierLane = shuffleLanes[0];
+      const barrier = this.entityBuilder.createObstacle('low_barrier', barrierLane, z);
+      this.obstacles.push(barrier);
+      this.scene.add(barrier.mesh);
+
+      const jumpOrb = this.entityBuilder.createCollectible('orb', barrierLane, 2.1, z);
+      this.collectibles.push(jumpOrb);
+      this.scene.add(jumpOrb.mesh);
+
+      const openLane = shuffleLanes[1];
+      for (let i = 0; i < 4; i++) {
+        const orb = this.entityBuilder.createCollectible('orb', openLane, 0.9, z + 3 - i * 2.2);
+        this.collectibles.push(orb);
+        this.scene.add(orb.mesh);
+      }
+    } else if (pattern === 1) {
       // Pattern 1: Ramp flush with Hover-Train nose leading onto roof + roof orb trail
       const trainLane = shuffleLanes[0];
       const ramp = this.entityBuilder.createObstacle('ramp', trainLane, z + 7.28);
@@ -332,59 +635,20 @@ export class RunnerEngine {
       this.obstacles.push(ramp, train);
       this.scene.add(ramp.mesh, train.mesh);
 
-      // Orbs climbing up the ramp and along train roof
       for (let i = 0; i < 4; i++) {
         const orb = this.entityBuilder.createCollectible('orb', trainLane, 3.65, z + 3.2 - i * 2.2);
         this.collectibles.push(orb);
         this.scene.add(orb.mesh);
       }
 
-      // Low barrier on an adjacent lane
-      const sideLane = shuffleLanes[1];
-      const barrier = this.entityBuilder.createObstacle('low_barrier', sideLane, z);
-      this.obstacles.push(barrier);
-      this.scene.add(barrier.mesh);
-    } else if (roll < 0.45) {
-      // Pattern 2: Two-lane Hover-Train blockade with one guaranteed open escape lane
-      const openLane = shuffleLanes[0];
-      const trainA = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 1.5, 0);
-      const trainB = this.entityBuilder.createObstacle('hover_train', shuffleLanes[2], z - 2.5, 0);
-      this.obstacles.push(trainA, trainB);
-      this.scene.add(trainA.mesh, trainB.mesh);
-
-      for (let i = 0; i < 4; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', openLane, 0.9, z + 3 - i * 2.3);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
+      if (dist >= TUNING.EASY_MAX_DIST) {
+        const sideLane = shuffleLanes[1];
+        const barrier = this.entityBuilder.createObstacle('low_barrier', sideLane, z);
+        this.obstacles.push(barrier);
+        this.scene.add(barrier.mesh);
       }
-    } else if (roll < 0.68) {
-      // Pattern 3: Laser Gate (slide!) + Low Barrier (jump!) with open escape lane + optional Drone ahead
-      const g = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[0], z);
-      const b = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z - 1.5);
-      const d = this.entityBuilder.createObstacle('drone', shuffleLanes[2], z - 9.5);
-      this.obstacles.push(g, b, d);
-      this.scene.add(g.mesh, b.mesh, d.mesh);
-
-      // High jump arc orb above the low barrier & slide orbs under gate/drone
-      const jumpOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[1], 2.15, z - 1.5);
-      const slideOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[0], 0.68, z);
-      const droneOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.68, z - 9.5);
-      this.collectibles.push(jumpOrb, slideOrb, droneOrb);
-      this.scene.add(jumpOrb.mesh, slideOrb.mesh, droneOrb.mesh);
-    } else if (roll < 0.86) {
-      // Pattern 4: Slalom barriers + single staggered drone leaving an open escape lane
-      const b1 = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[0], z + 2);
-      const d1 = this.entityBuilder.createObstacle('drone', shuffleLanes[1], z - 4.5);
-      this.obstacles.push(b1, d1);
-      this.scene.add(b1.mesh, d1.mesh);
-
-      for (let i = 0; i < 3; i++) {
-        const orb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.9, z + 3 - i * 2.4);
-        this.collectibles.push(orb);
-        this.scene.add(orb.mesh);
-      }
-    } else {
-      // Pattern 5: Omnitrix Core OR Power-Up (Jetpack, Magnet, 2X Multiplier, Shield) + Hover-Train flank!
+    } else if (pattern === 2) {
+      // Pattern 2: Omnitrix Core OR Power-Up (Jetpack, Magnet, 2X Multiplier, Shield)
       const puLane = shuffleLanes[0];
       const puRoll = Math.random();
       const pickupKind =
@@ -401,17 +665,86 @@ export class RunnerEngine {
       this.collectibles.push(pickup);
       this.scene.add(pickup.mesh);
 
-      const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 0);
-      const gate = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z + 2);
-      this.obstacles.push(train, gate);
-      this.scene.add(train.mesh, gate.mesh);
+      if (dist >= TUNING.EASY_MAX_DIST) {
+        const train = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 2, 0);
+        const gate = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[2], z + 2);
+        this.obstacles.push(train, gate);
+        this.scene.add(train.mesh, gate.mesh);
+      } else {
+        const barrier = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z);
+        this.obstacles.push(barrier);
+        this.scene.add(barrier.mesh);
+      }
+    } else if (pattern === 3) {
+      // Pattern 3: Slalom barriers + laser gate (or drone at 600m+) leaving an open escape lane
+      const b1 = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[0], z + 2);
+      const midKind = dist >= TUNING.MID_MAX_DIST ? 'drone' : 'laser_gate';
+      const midObs = this.entityBuilder.createObstacle(midKind, shuffleLanes[1], z - 4.5);
+      this.obstacles.push(b1, midObs);
+      this.scene.add(b1.mesh, midObs.mesh);
+
+      for (let i = 0; i < 3; i++) {
+        const orb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.9, z + 3 - i * 2.4);
+        this.collectibles.push(orb);
+        this.scene.add(orb.mesh);
+      }
+    } else if (pattern === 4) {
+      // Pattern 4 (Trio): Laser Gate (slide!) + Low Barrier (jump!) + Drone (at 600m+) / second barrier
+      const g = this.entityBuilder.createObstacle('laser_gate', shuffleLanes[0], z);
+      const b = this.entityBuilder.createObstacle('low_barrier', shuffleLanes[1], z - 1.5);
+      this.obstacles.push(g, b);
+      this.scene.add(g.mesh, b.mesh);
+
+      const jumpOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[1], 2.15, z - 1.5);
+      const slideOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[0], 0.68, z);
+      this.collectibles.push(jumpOrb, slideOrb);
+      this.scene.add(jumpOrb.mesh, slideOrb.mesh);
+
+      if (dist >= TUNING.MID_MAX_DIST) {
+        const d = this.entityBuilder.createObstacle('drone', shuffleLanes[2], z - 9.5);
+        this.obstacles.push(d);
+        this.scene.add(d.mesh);
+        const droneOrb = this.entityBuilder.createCollectible('orb', shuffleLanes[2], 0.68, z - 9.5);
+        this.collectibles.push(droneOrb);
+        this.scene.add(droneOrb.mesh);
+      }
+    } else if (pattern === 5) {
+      // Pattern 5: Two-lane Hover-Train blockade with one guaranteed open escape lane
+      const openLane = shuffleLanes[0];
+      const trainA = this.entityBuilder.createObstacle('hover_train', shuffleLanes[1], z - 1.5, 0);
+      const trainB = this.entityBuilder.createObstacle('hover_train', shuffleLanes[2], z - 2.5, 0);
+      this.obstacles.push(trainA, trainB);
+      this.scene.add(trainA.mesh, trainB.mesh);
+
+      for (let i = 0; i < 4; i++) {
+        const orb = this.entityBuilder.createCollectible('orb', openLane, 0.9, z + 3 - i * 2.3);
+        this.collectibles.push(orb);
+        this.scene.add(orb.mesh);
+      }
+    } else {
+      // Pattern 6 (Stair): 3 staggered barrier steps where exactly 1 open lane shifts each step
+      const stepZ = [z + 4, z - 2.5, z - 9];
+      for (let s = 0; s < 3; s++) {
+        const openLane = shuffleLanes[s];
+        for (let lane = 0; lane < 3; lane++) {
+          if (lane === openLane) {
+            const orb = this.entityBuilder.createCollectible('orb', lane, 0.9, stepZ[s]);
+            this.collectibles.push(orb);
+            this.scene.add(orb.mesh);
+          } else {
+            const barrier = this.entityBuilder.createObstacle('low_barrier', lane, stepZ[s]);
+            this.obstacles.push(barrier);
+            this.scene.add(barrier.mesh);
+          }
+        }
+      }
     }
 
-    // Bonus chance for a power-up on open track in earlier patterns
-    if (roll < 0.78 && Math.random() < 0.24) {
+    // Bonus chance for a power-up on open track in non-pickup waves
+    if (pattern !== 2 && Math.random() < 0.22) {
       const kinds: PowerUpKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
       const chosen = kinds[Math.floor(Math.random() * kinds.length)];
-      const bonusPu = this.entityBuilder.createCollectible(chosen, shuffleLanes[2], 1.15, z - 11);
+      const bonusPu = this.entityBuilder.createCollectible(chosen, shuffleLanes[2], 1.15, z - 12);
       this.collectibles.push(bonusPu);
       this.scene.add(bonusPu.mesh);
     }
@@ -420,9 +753,31 @@ export class RunnerEngine {
   public setRunCallbacks(callbacks: {
     onRunComplete?: (summary: RunCompletionSummary) => void;
     onBoostersConsumed?: (used: BoosterKind[]) => void;
+    onPlayerAction?: (action: 'lane' | 'jump' | 'slide') => void;
   }): void {
     this.onRunComplete = callbacks.onRunComplete;
     this.onBoostersConsumed = callbacks.onBoostersConsumed;
+    this.onPlayerAction = callbacks.onPlayerAction;
+  }
+
+  public setQuality(quality: GraphicsQuality): void {
+    this.quality = quality;
+    if (!this.renderer) return;
+    const high = quality === 'high' && !this.isSoftwareGl;
+    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+    this.renderer.shadowMap.enabled = high;
+    if (this.keyLight) {
+      this.keyLight.castShadow = high;
+    }
+    this.handleResize();
+  }
+
+  public setSwipeEnabled(enabled: boolean): void {
+    this.swipeEnabled = enabled;
+    if (!enabled) {
+      this.swipePointerId = null;
+      this.swipeConsumed = false;
+    }
   }
 
   public syncLoadout(config: {
@@ -455,6 +810,8 @@ export class RunnerEngine {
     this.previewForm = form;
     this.hero.setForm(form);
     if (!silent) {
+      this.formFlashTimer = 0.4;
+      this.lobbyPoseTimer = 0.65;
       const color =
         form === 'xlr8'
           ? 0x38bdf8
@@ -470,26 +827,45 @@ export class RunnerEngine {
     this.emitHud();
   }
 
+  private getDistanceBonusCoins(): number {
+    return (
+      Math.floor(this.distance / DISTANCE_BONUS_STEP_METERS) * DISTANCE_BONUS_COINS_PER_STEP
+    );
+  }
+
   private finishAndRecordRun(): void {
     if (this.runRecorded) return;
     this.runRecorded = true;
     this.onRunComplete?.({
       coinsEarned: this.coinsEarned,
+      distanceBonusCoins: this.getDistanceBonusCoins(),
       orbs: this.orbs,
       distance: Math.floor(this.distance),
       score: Math.floor(this.score),
       pickups: this.pickupsCount,
+      smashedCount: this.smashedCount,
+      nearMissesCount: this.nearMissesCount,
+      maxCombo: this.maxCombo,
+      slidesCount: this.slidesCount,
+      distanceAsXlr8: Math.floor(this.distanceAsXlr8),
+      orbsAsHeatblast: this.orbsAsHeatblast,
     });
   }
 
   public startRun(): void {
-    if (this.phase === 'playing' || this.phase === 'paused') {
+    const fromGameOver = this.phase === 'gameover';
+    if (
+      this.phase === 'playing' ||
+      this.phase === 'paused' ||
+      this.phase === 'revivePrompt' ||
+      this.phase === 'countdown'
+    ) {
       this.saveRecords();
       this.finishAndRecordRun();
     }
 
     soundManager.unlock();
-    soundManager.play('start');
+    soundManager.setMusicContext('run');
     this.clearLobbyTrains();
     this.clearEntities();
 
@@ -501,8 +877,28 @@ export class RunnerEngine {
     this.stationLobby.group.position.z = 0;
     this.stationLobby.group.visible = true;
 
-    this.phase = 'playing';
+    this.phase = 'countdown';
+    this.countdownDuration = fromGameOver ? 0.5 : 0.8;
+    this.countdownTimer = this.countdownDuration;
+    this.countdownHudAccum = 0;
+    this.lobbyDragging = false;
+    this.lobbyDragPointerId = null;
+    this.lobbyYawOffset = 0;
+    this.lobbyPoseTimer = 0;
+    this.formFlashTimer = 0;
+    this.applyZoneImmediate(0);
+    this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    this.hero.wrapper.rotation.y = 0;
+
     this.runRecorded = false;
+    this.bestScoreAtRunStart = this.bestScore;
+    this.lastPatternA = -1;
+    this.lastPatternB = -1;
+    this.revivesUsedInRun = 0;
+    this.reviveCountdown = 0;
+    this.reviveSlowTimer = 0;
+    this.reviveHudAccum = 0;
     this.lane = 1;
     this.prevLane = 1;
     this.playerX = 0;
@@ -533,6 +929,11 @@ export class RunnerEngine {
     this.coinsEarned = 0;
     this.pickupsCount = 0;
     this.smashedCount = 0;
+    this.nearMissesCount = 0;
+    this.maxCombo = 0;
+    this.slidesCount = 0;
+    this.distanceAsXlr8 = 0;
+    this.orbsAsHeatblast = 0;
 
     this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
@@ -549,8 +950,17 @@ export class RunnerEngine {
     this.shieldTimer = 0;
     this.postJetpackGrace = 0;
     this.jetpackOrbAccum = 0;
+    this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
+    this.orbRushTimer = 0;
+    this.orbRushSpawnAccum = 0;
     this.recentPickup = null;
     this.recentPickupTimer = 0;
+    this.hudNotice = null;
+    this.hudNoticeTimer = 0;
+    this.closeCall = null;
+    this.closeCallTimer = 0;
+    this.orbComboCount = 0;
+    this.orbComboTimer = 0;
     this.hero.setForm(this.activeForm);
     this.hero.setPowerVisuals(
       { jetpack: false, magnet: false, shield: false, multiplier: false },
@@ -586,10 +996,12 @@ export class RunnerEngine {
   public togglePause(): void {
     if (this.phase === 'playing') {
       this.phase = 'paused';
+      soundManager.setMusicContext('none');
       this.saveRecords();
       this.emitHud();
     } else if (this.phase === 'paused') {
       this.phase = 'playing';
+      soundManager.setMusicContext('run');
       this.clock.getDelta(); // flush paused delta
       this.emitHud();
     }
@@ -597,10 +1009,27 @@ export class RunnerEngine {
 
   public returnToTitle(): void {
     this.saveRecords();
-    if (this.phase === 'playing' || this.phase === 'paused') {
+    if (
+      this.phase === 'playing' ||
+      this.phase === 'paused' ||
+      this.phase === 'revivePrompt' ||
+      this.phase === 'countdown'
+    ) {
       this.finishAndRecordRun();
     }
     this.phase = 'title';
+    soundManager.setMusicContext('lobby');
+    this.countdownTimer = 0;
+    this.lobbyYawOffset = 0;
+    this.lobbyDragging = false;
+    this.lobbyDragPointerId = null;
+    this.lobbyPoseTimer = 0;
+    this.formFlashTimer = 0;
+    this.applyZoneImmediate(0);
+    this.hero.wrapper.rotation.y = 0;
+    this.revivesUsedInRun = 0;
+    this.reviveCountdown = 0;
+    this.reviveSlowTimer = 0;
     this.activeForm = this.equippedHero;
     this.previewForm = this.equippedHero;
     this.formPermanent = this.equippedHero !== 'ben';
@@ -610,8 +1039,20 @@ export class RunnerEngine {
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
     this.postJetpackGrace = 0;
+    this.orbRushTimer = 0;
     this.recentPickup = null;
     this.recentPickupTimer = 0;
+    this.hudNotice = null;
+    this.hudNoticeTimer = 0;
+    this.closeCall = null;
+    this.closeCallTimer = 0;
+    this.orbComboCount = 0;
+    this.orbComboTimer = 0;
+    this.nearMissesCount = 0;
+    this.maxCombo = 0;
+    this.slidesCount = 0;
+    this.distanceAsXlr8 = 0;
+    this.orbsAsHeatblast = 0;
     this.hero.setForm(this.previewForm);
     this.hero.setPowerVisuals(
       { jetpack: false, magnet: false, shield: false, multiplier: false },
@@ -652,6 +1093,7 @@ export class RunnerEngine {
       this.laneQueue[1] = dir;
     }
     this.laneBufferTimer = 0.22;
+    this.onPlayerAction?.('lane');
   }
 
   public queueJump(): void {
@@ -662,12 +1104,14 @@ export class RunnerEngine {
     }
     if (this.phase !== 'playing') return;
     this.jumpBuffer = 0.16;
+    this.onPlayerAction?.('jump');
   }
 
   public queueSlide(): void {
     soundManager.unlock();
     if (this.phase !== 'playing') return;
     this.slideBuffer = 0.16;
+    this.onPlayerAction?.('slide');
   }
 
   private triggerTransform(): void {
@@ -799,10 +1243,19 @@ export class RunnerEngine {
 
   private handlePointerDown = (e: PointerEvent): void => {
     soundManager.unlock();
-    if (this.phase !== 'playing') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, [data-no-swipe]')) return;
+
+    if (this.phase === 'title') {
+      this.lobbyDragging = true;
+      this.lobbyDragPointerId = e.pointerId;
+      this.lobbyDragLastX = e.clientX;
+      this.lobbyDragTravel = 0;
+      return;
+    }
+
+    if (this.phase !== 'playing' || !this.swipeEnabled) return;
 
     this.swipePointerId = e.pointerId;
     this.swipeStartX = e.clientX;
@@ -811,7 +1264,15 @@ export class RunnerEngine {
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase === 'title' && this.lobbyDragging && e.pointerId === this.lobbyDragPointerId) {
+      const dx = e.clientX - this.lobbyDragLastX;
+      this.lobbyDragLastX = e.clientX;
+      this.lobbyDragTravel += Math.abs(dx);
+      this.lobbyYawOffset = THREE.MathUtils.clamp(this.lobbyYawOffset + dx * 0.012, -1.8, 1.8);
+      return;
+    }
+
+    if (this.phase !== 'playing' || !this.swipeEnabled) return;
     if (this.swipePointerId !== e.pointerId || this.swipeConsumed) return;
 
     const dx = e.clientX - this.swipeStartX;
@@ -830,6 +1291,15 @@ export class RunnerEngine {
   };
 
   private handlePointerUpOrCancel = (e: PointerEvent): void => {
+    if (this.lobbyDragging && this.lobbyDragPointerId === e.pointerId) {
+      if (this.phase === 'title' && this.lobbyDragTravel < 8) {
+        this.lobbyPoseTimer = 0.85;
+        soundManager.play('lane');
+        this.particles.spawn(0, 1.1, 0, 0x65ff2e, 10, 6);
+      }
+      this.lobbyDragging = false;
+      this.lobbyDragPointerId = null;
+    }
     if (this.swipePointerId === e.pointerId) {
       this.swipePointerId = null;
       this.swipeConsumed = false;
@@ -900,6 +1370,18 @@ export class RunnerEngine {
     canvas.removeEventListener('webglcontextlost', this.handleContextLost);
   }
 
+  private getCountdownLabel(): string {
+    if (this.phase !== 'countdown') return '';
+    const p = 1 - Math.max(0, this.countdownTimer) / Math.max(0.1, this.countdownDuration);
+    if (this.countdownDuration > 0.6) {
+      if (p < 0.28) return '3';
+      if (p < 0.56) return '2';
+      if (p < 0.82) return '1';
+      return 'GO!';
+    }
+    return p < 0.65 ? 'READY' : 'GO!';
+  }
+
   private emitHud(): void {
     const shownForm = this.phase === 'title' ? this.previewForm : this.activeForm;
     this.onHudUpdate({
@@ -908,8 +1390,10 @@ export class RunnerEngine {
       distance: Math.floor(this.distance),
       orbs: this.orbs,
       coinsEarned: this.coinsEarned,
+      distanceBonusCoins: this.getDistanceBonusCoins(),
       bestScore: Math.floor(this.bestScore),
       bestDistance: Math.floor(this.bestDistance),
+      isNewBest: this.score > this.bestScoreAtRunStart && this.score > 0,
       form: shownForm,
       formTimer: this.formTimer,
       formDuration: FORM_DURATION,
@@ -925,8 +1409,59 @@ export class RunnerEngine {
       shieldTimer: this.shieldTimer,
       shieldDuration: this.shieldDuration,
       scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
+      comboCount: this.orbComboCount,
+      comboMultiplier: this.getComboMultiplier(),
+      closeCall: this.closeCall,
       recentPickup: this.recentPickup,
+      hudNotice: this.hudNotice,
+      revivesUsed: this.revivesUsedInRun,
+      reviveCost: TUNING.REVIVE_COSTS[Math.min(this.revivesUsedInRun, TUNING.REVIVE_COSTS.length - 1)],
+      reviveTimer: this.reviveCountdown,
+      reviveDuration: TUNING.REVIVE_COUNTDOWN_SEC,
+      countdownText: this.getCountdownLabel(),
     });
+  }
+
+  public reviveRun(): void {
+    if (this.phase !== 'revivePrompt') return;
+    this.revivesUsedInRun += 1;
+    this.reviveCountdown = 0;
+    this.invulnTimer = TUNING.REVIVE_INVULN_DURATION;
+    this.reviveSlowTimer = TUNING.REVIVE_SLOW_DURATION;
+    this.currentSpeed = Math.max(TUNING.BASE_START_SPEED * 0.85, this.currentSpeed * TUNING.REVIVE_SPEED_MULT);
+    this.slideTimer = 0;
+    this.velY = 0;
+    this.playerY = this.groundY;
+    this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
+    this.hero.wrapper.visible = true;
+
+    // Clear all obstacles within the next 40m
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
+      if (o.z >= -TUNING.REVIVE_CLEAR_METERS && o.z <= 12) {
+        this.scene.remove(o.mesh);
+        this.obstacles.splice(i, 1);
+      }
+    }
+
+    this.phase = 'playing';
+    soundManager.setMusicContext('run');
+    this.clock.getDelta();
+    soundManager.play('transform');
+    this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x39e600, 26, 11);
+    this.showNotice('REVIVED!', '#39e600', 1.6);
+    this.emitHud();
+  }
+
+  public declineRevive(): void {
+    if (this.phase !== 'revivePrompt') return;
+    this.finalizeGameOver();
+  }
+
+  private getComboMultiplier(): number {
+    if (this.orbComboCount >= TUNING.COMBO_TIER3_COUNT) return 3;
+    if (this.orbComboCount >= TUNING.COMBO_TIER2_COUNT) return 2;
+    return 1;
   }
 
   private updatePlaying(dt: number, elapsed: number): void {
@@ -960,12 +1495,35 @@ export class RunnerEngine {
         this.recentPickup = null;
       }
     }
+    if (this.hudNoticeTimer > 0) {
+      this.hudNoticeTimer -= dt;
+      if (this.hudNoticeTimer <= 0) {
+        this.hudNotice = null;
+      }
+    }
+    if (this.closeCallTimer > 0) {
+      this.closeCallTimer -= dt;
+      if (this.closeCallTimer <= 0) {
+        this.closeCall = null;
+      }
+    }
+    if (this.orbComboTimer > 0) {
+      this.orbComboTimer -= dt;
+      if (this.orbComboTimer <= 0) {
+        this.orbComboTimer = 0;
+        this.orbComboCount = 0;
+      }
+    }
+    if (this.reviveSlowTimer > 0) {
+      this.reviveSlowTimer = Math.max(0, this.reviveSlowTimer - dt);
+    }
 
     const isFlying = this.jetpackTimer > 0;
     const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
 
-    // Smooth difficulty speed ramp
-    const rampSpeed = Math.min(39, 19.5 + this.distance * 0.016);
+    // Smooth difficulty speed ramp (temporarily -15% after revive)
+    const rampSpeed = Math.min(TUNING.MAX_RAMP_SPEED, TUNING.BASE_START_SPEED + this.distance * TUNING.SPEED_RAMP_PER_METER);
+    const reviveMult = this.reviveSlowTimer > 0 ? TUNING.REVIVE_SPEED_MULT : 1.0;
     const formBoost =
       this.activeForm === 'xlr8'
         ? 1.42
@@ -978,10 +1536,14 @@ export class RunnerEngine {
               : 1.0;
     const jetBoost = isFlying ? 1.35 : 1.0;
     this.baseSpeed = rampSpeed;
-    this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost * jetBoost, 5, dt);
+    this.currentSpeed = THREE.MathUtils.damp(this.currentSpeed, rampSpeed * formBoost * jetBoost * reviveMult, 5, dt);
 
     const stepZ = this.currentSpeed * dt;
     this.distance += stepZ;
+    if (this.activeForm === 'xlr8') {
+      this.distanceAsXlr8 += stepZ;
+    }
+    this.updateZoneTransition(dt);
     this.score += stepZ * (this.activeForm === 'ben' ? 1.5 : 2.5) * scoreMult;
 
     if (this.score > this.bestScore) this.bestScore = this.score;
@@ -1042,12 +1604,47 @@ export class RunnerEngine {
       }
     }
 
-    // Advance spawn frontier & generate new waves (consistent minimum gap prevents wave overlaps)
-    this.nextSpawnZ += stepZ;
-    while (this.nextSpawnZ > -165) {
-      this.spawnWave(this.nextSpawnZ);
-      const spacing = Math.max(26, 30 - (this.baseSpeed - 19) * 0.22);
-      this.nextSpawnZ -= spacing;
+    // Trigger Orb Rush bonus segment every 1000m (5 seconds of 3-lane orbs, zero obstacles)
+    if (this.distance >= this.nextOrbRushDist && this.orbRushTimer <= 0) {
+      this.orbRushTimer = TUNING.ORB_RUSH_DURATION;
+      this.orbRushSpawnAccum = TUNING.ORB_RUSH_ROW_STEP;
+      this.nextOrbRushDist += TUNING.ORB_RUSH_INTERVAL_DIST;
+      this.showNotice('ORB RUSH!', '#84ff4d', 2.4);
+      soundManager.play('transform');
+      // Clear upcoming obstacles ahead so the 5-second Orb Rush corridor is unobstructed
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const obs = this.obstacles[i];
+        if (obs.z < -8) {
+          this.scene.remove(obs.mesh);
+          this.obstacles.splice(i, 1);
+        }
+      }
+      this.nextSpawnZ = -85;
+    }
+
+    if (this.orbRushTimer > 0) {
+      this.orbRushTimer = Math.max(0, this.orbRushTimer - dt);
+      this.orbRushSpawnAccum += stepZ;
+      while (this.orbRushSpawnAccum >= TUNING.ORB_RUSH_ROW_STEP) {
+        this.orbRushSpawnAccum -= TUNING.ORB_RUSH_ROW_STEP;
+        const orbY = isFlying ? 4.65 : 0.9;
+        for (let lane = 0; lane < 3; lane++) {
+          const rushOrb = this.entityBuilder.createCollectible('orb', lane, orbY, -62);
+          this.collectibles.push(rushOrb);
+          this.scene.add(rushOrb.mesh);
+        }
+      }
+      if (this.orbRushTimer === 0) {
+        this.nextSpawnZ = -82;
+      }
+    } else {
+      // Advance spawn frontier & generate new waves with speed-scaled reaction gap
+      this.nextSpawnZ += stepZ;
+      const gap = Math.max(TUNING.WAVE_MIN_GAP, this.currentSpeed * TUNING.WAVE_SPEED_GAP_MULT);
+      while (this.nextSpawnZ > -165) {
+        this.spawnWave(this.nextSpawnZ);
+        this.nextSpawnZ -= gap;
+      }
     }
 
     // Spawn ongoing sky orbs while jetpack flight is active
@@ -1171,11 +1768,13 @@ export class RunnerEngine {
         if (this.isGrounded) {
           this.slideTimer = 0.7;
           this.slideBuffer = 0;
+          this.slidesCount += 1;
           soundManager.play('slide');
         } else {
           this.velY = Math.min(this.velY, -25);
           this.slideTimer = 0.52;
           this.slideBuffer = 0;
+          this.slidesCount += 1;
           soundManager.play('slide');
         }
       }
@@ -1345,6 +1944,36 @@ export class RunnerEngine {
         this.triggerCrash();
         return;
       }
+
+      // Near-miss check (award +50 once per obstacle when passing tightly horizontally or vertically)
+      if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
+        const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
+        const closeHoriz =
+          !overlapX &&
+          horizGap >= 0 &&
+          horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN &&
+          overlapY;
+        const closeAbove =
+          overlapX &&
+          !overlapY &&
+          playerMinY >= o.maxY - roofClearance &&
+          playerMinY - o.maxY < TUNING.NEAR_MISS_VERT_MARGIN;
+        const closeUnder =
+          overlapX &&
+          !overlapY &&
+          o.minY > 0.5 &&
+          playerMaxY <= o.minY + 0.06 &&
+          o.minY - playerMaxY < TUNING.NEAR_MISS_VERT_MARGIN;
+
+        if (closeHoriz || closeAbove || closeUnder) {
+          o.nearMissAwarded = true;
+          this.nearMissesCount += 1;
+          this.score += TUNING.NEAR_MISS_POINTS * scoreMult;
+          this.closeCall = { id: this.closeSeq++ };
+          this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
+          this.particles.spawn(this.playerX, this.playerY + 0.9, 0, 0xfacc15, 8, 5.5);
+        }
+      }
     }
 
     // Update collectibles & magnet pull with swept Z check
@@ -1393,8 +2022,17 @@ export class RunnerEngine {
 
         if (c.kind === 'orb') {
           this.orbs += 1;
+          this.orbComboCount += 1;
+          if (this.orbComboCount > this.maxCombo) {
+            this.maxCombo = this.orbComboCount;
+          }
+          if (this.activeForm === 'heatblast') {
+            this.orbsAsHeatblast += 1;
+          }
+          this.orbComboTimer = TUNING.COMBO_WINDOW;
+          const comboMult = this.getComboMultiplier();
           this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
-          this.score += 25 * scoreMult;
+          this.score += TUNING.ORB_BASE_SCORE * scoreMult * comboMult;
           soundManager.play('orb');
           this.particles.spawn(
             c.x,
@@ -1478,20 +2116,156 @@ export class RunnerEngine {
   }
 
   private triggerCrash(): void {
-    this.phase = 'gameover';
+    this.orbComboCount = 0;
+    this.orbComboTimer = 0;
     this.hero.wrapper.visible = true;
     this.hitstopTimer = 0.06;
     this.shakeIntensity = 0.55;
     soundManager.play('crash');
+    soundManager.setMusicContext('none');
     this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 28, 12);
+    this.saveRecords();
+
+    if (this.revivesUsedInRun < TUNING.MAX_REVIVES_PER_RUN) {
+      this.phase = 'revivePrompt';
+      this.reviveCountdown = TUNING.REVIVE_COUNTDOWN_SEC;
+      this.reviveHudAccum = 0;
+      this.emitHud();
+      return;
+    }
+
+    this.finalizeGameOver();
+  }
+
+  private finalizeGameOver(): void {
+    this.phase = 'gameover';
+    soundManager.setMusicContext('none');
+    this.reviveCountdown = 0;
     this.saveRecords();
     this.finishAndRecordRun();
     this.emitHud();
   }
 
+  private updateCountdown(dt: number, elapsed: number): void {
+    this.countdownTimer = Math.max(0, this.countdownTimer - dt);
+    const p = 1 - this.countdownTimer / Math.max(0.1, this.countdownDuration);
+
+    this.hero.wrapper.rotation.y = THREE.MathUtils.damp(this.hero.wrapper.rotation.y, 0, 14, dt);
+    const jogSpeed = 10 + p * 12;
+    this.hero.updateAnimation(dt, elapsed, jogSpeed, true, false, false, 1, 0);
+
+    // Gently start scrolling station & track chunks during departure countdown
+    const stepZ = (5.5 + p * 12) * dt;
+    for (let i = 0; i < this.chunks.length; i++) {
+      const c = this.chunks[i];
+      c.z += stepZ;
+      if (c.z > CHUNK_LEN * 1.2) {
+        c.z -= NUM_CHUNKS * CHUNK_LEN;
+      }
+      c.group.position.z = c.z;
+    }
+    if (this.stationLobby.group.visible) {
+      this.stationLobby.group.position.z += stepZ;
+    }
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      o.prevZ = o.z;
+      o.z += stepZ;
+      o.mesh.position.z = o.z;
+    }
+    for (let i = 0; i < this.collectibles.length; i++) {
+      const c = this.collectibles[i];
+      c.z += stepZ;
+      c.mesh.position.z = c.z;
+    }
+
+    _camTarget.set(0, 4.35, 7.1);
+    this.camera.position.lerp(_camTarget, 1 - Math.exp(-9 * dt));
+    _lookTarget.set(0, 1.55, -8.5);
+    this.camera.lookAt(_lookTarget);
+    if (Math.abs(this.camera.fov - 60) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 60, 7, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.countdownHudAccum += dt;
+    if (this.countdownHudAccum >= 0.06) {
+      this.countdownHudAccum = 0;
+      this.emitHud();
+    }
+
+    if (this.countdownTimer <= 0) {
+      this.phase = 'playing';
+      soundManager.play('start');
+      this.clock.getDelta();
+      this.emitHud();
+    }
+  }
+
   private updateTitleCamera(dt: number, elapsed: number): void {
+    // Update station digital departure board & subtle ceiling LED flicker
+    this.stationLobby.update(elapsed);
+
+    // 24-second animated shuttle train cycle on left track (lane 0) with sliding doors
+    if (this.lobbyShuttleTrain && this.lobbyShuttleDoors) {
+      const cycle = elapsed % 24;
+      let trainZ = -48;
+      let doorOpen = 0;
+      if (cycle < 4.5) {
+        const t = cycle / 4.5;
+        const ease = 1 - Math.pow(1 - t, 3);
+        trainZ = -48 + ease * (48 - 5.8);
+      } else if (cycle < 6.0) {
+        trainZ = -5.8;
+        doorOpen = (cycle - 4.5) / 1.5;
+      } else if (cycle < 15.0) {
+        trainZ = -5.8;
+        doorOpen = 1;
+      } else if (cycle < 16.5) {
+        trainZ = -5.8;
+        doorOpen = 1 - (cycle - 15.0) / 1.5;
+      } else if (cycle < 21.5) {
+        const t = (cycle - 16.5) / 5.0;
+        trainZ = -5.8 + t * t * 38;
+      } else {
+        trainZ = -48;
+      }
+      this.lobbyShuttleTrain.z = trainZ;
+      this.lobbyShuttleTrain.mesh.position.z = trainZ;
+      this.lobbyShuttleDoors.setOpenProgress(doorOpen);
+    }
+
+    // Gentle low-gravity drifting dust/steam motes in station air (zero per-frame allocs)
+    this.lobbyDustAccum += dt;
+    if (this.lobbyDustAccum >= 0.24) {
+      this.lobbyDustAccum = 0;
+      const dx = (Math.random() - 0.5) * 7.5;
+      const dz = -8 + Math.random() * 10;
+      this.particles.spawn(dx, 0.4, dz, 0x94a3b8, 2, 0.55, 0.03);
+    }
+
+    // 0.4s emissive pulse flash on hero form switch
+    if (this.formFlashTimer > 0) {
+      this.formFlashTimer = Math.max(0, this.formFlashTimer - dt);
+      const pulse = Math.sin((this.formFlashTimer / 0.4) * Math.PI);
+      this.mats.omniGlow.emissiveIntensity = 1.35 + pulse * 1.55;
+      this.mats.omnitrixDial.emissiveIntensity = 0.85 + pulse * 1.3;
+    } else if (this.mats.omniGlow.emissiveIntensity !== 1.35) {
+      this.mats.omniGlow.emissiveIntensity = 1.35;
+      this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    }
+
+    // Interactive hero drag rotation + tap pose
+    if (!this.lobbyDragging) {
+      this.lobbyYawOffset = THREE.MathUtils.damp(this.lobbyYawOffset, 0, 5.5, dt);
+    }
+    this.hero.wrapper.rotation.y = this.lobbyYawOffset;
+    if (this.lobbyPoseTimer > 0) {
+      this.lobbyPoseTimer = Math.max(0, this.lobbyPoseTimer - dt);
+    }
+
     // Showcase the Bellwood Central Subway Waiting Lobby, parked SVG Subway Express trains & hero
-    this.hero.updateAnimation(dt, elapsed, 10, true, false, true, 1, 0);
+    this.hero.updateAnimation(dt, elapsed, 10, true, false, true, 1, 0, false, this.lobbyPoseTimer);
     const panX = Math.sin(elapsed * 0.42) * 1.45;
     const panZ = 5.4 + Math.cos(elapsed * 0.32) * 0.45;
     _camTarget.set(panX, 2.45, panZ);
@@ -1530,8 +2304,20 @@ export class RunnerEngine {
 
     if (this.phase === 'playing') {
       this.updatePlaying(dt, elapsed);
+    } else if (this.phase === 'countdown') {
+      this.updateCountdown(dt, elapsed);
     } else if (this.phase === 'title') {
       this.updateTitleCamera(dt, elapsed);
+    } else if (this.phase === 'revivePrompt') {
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.6);
+      this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
+      this.reviveHudAccum += dt;
+      if (this.reviveCountdown <= 0) {
+        this.declineRevive();
+      } else if (this.reviveHudAccum >= 0.06) {
+        this.reviveHudAccum = 0;
+        this.emitHud();
+      }
     } else if (this.phase === 'gameover') {
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
       if (this.shakeIntensity > 0.01) {

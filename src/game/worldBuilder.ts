@@ -25,6 +25,7 @@ export interface ActiveObstacle {
   rotorB?: THREE.Object3D;
   beamMesh?: THREE.Mesh;
   smashed: boolean;
+  nearMissAwarded?: boolean;
 }
 
 export type CollectibleKind = 'orb' | 'core' | 'jetpack' | 'magnet' | 'multiplier' | 'shield';
@@ -47,16 +48,26 @@ export interface TrackChunk {
 
 export interface ParticleBurstPool {
   update: (dt: number) => void;
-  spawn: (x: number, y: number, z: number, colorHex: number, count?: number, speed?: number) => void;
+  spawn: (
+    x: number,
+    y: number,
+    z: number,
+    colorHex: number,
+    count?: number,
+    speed?: number,
+    gravityMult?: number
+  ) => void;
   dispose: () => void;
 }
 
 export function createSubwayStationLobby(mats: GameMaterialLibrary): {
   group: THREE.Group;
+  update: (elapsed: number) => void;
   dispose: () => void;
 } {
   const geos: THREE.BufferGeometry[] = [];
   const localMats: THREE.Material[] = [];
+  const localTextures: THREE.Texture[] = [];
   const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
     return g;
@@ -78,9 +89,80 @@ export function createSubwayStationLobby(mats: GameMaterialLibrary): {
       metalness: 0.1,
     })
   );
+  const flickerLightMatA = regMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+  const flickerLightMatB = regMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
   const tunnelWallMat = regMat(
     new THREE.MeshStandardMaterial({ color: 0x111a24, roughness: 0.85, metalness: 0.2 })
   );
+
+  // Scrolling LED departure board CanvasTexture (updated at <= 2 Hz)
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = 512;
+  boardCanvas.height = 96;
+  const boardCtx = boardCanvas.getContext('2d')!;
+  const boardTex = new THREE.CanvasTexture(boardCanvas);
+  boardTex.colorSpace = THREE.SRGBColorSpace;
+  localTextures.push(boardTex);
+
+  const boardMat = regMat(
+    new THREE.MeshStandardMaterial({
+      map: boardTex,
+      emissive: 0x16a34a,
+      emissiveMap: boardTex,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+      metalness: 0.35,
+    })
+  );
+
+  const BOARD_MSG =
+    '   LINE 10 EXPRESS: BELLWOOD CENTRAL  >>>  NEXT STOP: GALVAN PRIME  >>>  OMNITRIX PLATFORM READY   ';
+  let scrollCharOffset = 0;
+  let lastBoardDraw = -1;
+
+  const drawDepartureBoard = (force = false, elapsed = 0) => {
+    if (!force && elapsed - lastBoardDraw < 0.5) return;
+    lastBoardDraw = elapsed;
+
+    boardCtx.fillStyle = '#050b11';
+    boardCtx.fillRect(0, 0, 512, 96);
+
+    boardCtx.strokeStyle = '#39e600';
+    boardCtx.lineWidth = 4;
+    boardCtx.strokeRect(4, 4, 504, 88);
+
+    boardCtx.fillStyle = '#0f2419';
+    boardCtx.fillRect(10, 10, 492, 22);
+    boardCtx.fillStyle = '#84ff4d';
+    boardCtx.font = 'bold 14px monospace';
+    boardCtx.fillText('BELLWOOD TRANSIT · DEPARTURE STATUS', 18, 26);
+
+    const doubled = BOARD_MSG + BOARD_MSG;
+    const slice = doubled.slice(scrollCharOffset, scrollCharOffset + 34);
+    scrollCharOffset = (scrollCharOffset + 2) % BOARD_MSG.length;
+
+    boardCtx.fillStyle = '#facc15';
+    boardCtx.font = 'bold 26px monospace';
+    boardCtx.fillText(slice, 18, 70);
+    boardTex.needsUpdate = true;
+  };
+  drawDepartureBoard(true, 0);
 
   const group = new THREE.Group();
 
@@ -106,10 +188,11 @@ export function createSubwayStationLobby(mats: GameMaterialLibrary): {
   roofPanel.position.set(0, 7.1, -6);
   group.add(roofPanel);
 
-  // Linear ceiling LED light strips over each track
+  // Linear ceiling LED light strips over each track (outer 2 have subtle fluorescent flicker)
   const lightStripGeo = regGeo(new THREE.BoxGeometry(0.45, 0.12, 28));
-  [-2.55, 0, 2.55].forEach((lx) => {
-    const strip = new THREE.Mesh(lightStripGeo, ceilingLightMat);
+  [-2.55, 0, 2.55].forEach((lx, idx) => {
+    const mat = idx === 0 ? flickerLightMatA : idx === 2 ? flickerLightMatB : ceilingLightMat;
+    const strip = new THREE.Mesh(lightStripGeo, mat);
     strip.position.set(lx, 6.82, -6);
     group.add(strip);
   });
@@ -151,6 +234,15 @@ export function createSubwayStationLobby(mats: GameMaterialLibrary): {
     });
   });
 
+  // Digital Scrolling Departure Board mounted beneath the forward station canopy signboard
+  const tickerHousing = new THREE.Mesh(regGeo(new THREE.BoxGeometry(5.6, 1.04, 0.2)), mats.pylonBody);
+  tickerHousing.position.set(0, 4.12, -10.95);
+  group.add(tickerHousing);
+
+  const tickerScreen = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(5.32, 0.88)), boardMat);
+  tickerScreen.position.set(0, 4.12, -10.83);
+  group.add(tickerScreen);
+
   // Platform Subway Benches & Ticket Turnstiles
   const benchSeatGeo = regGeo(new THREE.BoxGeometry(0.75, 0.14, 2.6));
   const benchLegGeo = regGeo(new THREE.BoxGeometry(0.65, 0.45, 0.16));
@@ -181,11 +273,22 @@ export function createSubwayStationLobby(mats: GameMaterialLibrary): {
     group.add(led);
   });
 
+  const update = (elapsed: number) => {
+    drawDepartureBoard(false, elapsed);
+    // Subtle ceiling LED flicker on outer strips
+    const waveA = Math.sin(elapsed * 21.3) * Math.sin(elapsed * 7.1);
+    flickerLightMatA.emissiveIntensity = waveA > 0.92 ? 0.65 : 1.48 + Math.sin(elapsed * 3.2) * 0.08;
+    const waveB = Math.sin(elapsed * 17.7 + 1.9) * Math.cos(elapsed * 5.3);
+    flickerLightMatB.emissiveIntensity = waveB > 0.94 ? 0.72 : 1.38 + Math.cos(elapsed * 2.7) * 0.08;
+  };
+
   return {
     group,
+    update,
     dispose: () => {
       geos.forEach((g) => g.dispose());
       localMats.forEach((m) => m.dispose());
+      localTextures.forEach((t) => t.dispose());
     },
   };
 }
@@ -861,6 +964,7 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
   const active = new Uint8Array(MAX_PARTICLES);
   const pos = new Float32Array(MAX_PARTICLES * 3);
   const vel = new Float32Array(MAX_PARTICLES * 3);
+  const grav = new Float32Array(MAX_PARTICLES);
   const life = new Float32Array(MAX_PARTICLES);
   const maxLife = new Float32Array(MAX_PARTICLES);
 
@@ -878,25 +982,35 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
 
   let cursor = 0;
 
-  const spawn = (x: number, y: number, z: number, colorHex: number, count = 14, speed = 8) => {
+  const spawn = (
+    x: number,
+    y: number,
+    z: number,
+    colorHex: number,
+    count = 14,
+    speed = 8,
+    gravityMult = 1
+  ) => {
     color.setHex(colorHex);
+    const isDrift = gravityMult <= 0.1;
     for (let k = 0; k < count; k++) {
       const idx = cursor;
       cursor = (cursor + 1) % MAX_PARTICLES;
       active[idx] = 1;
-      pos[idx * 3] = x + (Math.random() - 0.5) * 0.4;
+      pos[idx * 3] = x + (Math.random() - 0.5) * (isDrift ? 1.8 : 0.4);
       pos[idx * 3 + 1] = y + (Math.random() - 0.5) * 0.4;
-      pos[idx * 3 + 2] = z + (Math.random() - 0.5) * 0.4;
+      pos[idx * 3 + 2] = z + (Math.random() - 0.5) * (isDrift ? 2.4 : 0.4);
 
       const theta = Math.random() * Math.PI * 2;
-      const up = 0.25 + Math.random() * 0.9;
+      const up = isDrift ? 0.35 + Math.random() * 0.55 : 0.25 + Math.random() * 0.9;
       const spd = speed * (0.45 + Math.random() * 0.75);
       vel[idx * 3] = Math.cos(theta) * spd;
       vel[idx * 3 + 1] = up * spd;
       vel[idx * 3 + 2] = Math.sin(theta) * spd * 0.6;
+      grav[idx] = gravityMult;
 
       life[idx] = 0;
-      maxLife[idx] = 0.35 + Math.random() * 0.3;
+      maxLife[idx] = isDrift ? 1.8 + Math.random() * 1.4 : 0.35 + Math.random() * 0.3;
       instanced.setColorAt(idx, color);
     }
     if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
@@ -916,7 +1030,7 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
         continue;
       }
 
-      vel[i * 3 + 1] -= 18 * dt;
+      vel[i * 3 + 1] -= 18 * grav[i] * dt;
       pos[i * 3] += vel[i * 3] * dt;
       pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
       pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
@@ -924,7 +1038,7 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
       const t = 1 - life[i] / maxLife[i];
       dummy.position.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
       dummy.rotation.set(life[i] * 8, life[i] * 6, 0);
-      dummy.scale.setScalar(t * 1.1);
+      dummy.scale.setScalar(t * (grav[i] <= 0.1 ? 0.52 : 1.1));
       dummy.updateMatrix();
       instanced.setMatrixAt(i, dummy.matrix);
     }
@@ -940,6 +1054,45 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
       scene.remove(instanced);
       geo.dispose();
       mat.dispose();
+    },
+  };
+}
+
+export function createLobbySlidingDoors(mats: GameMaterialLibrary): {
+  leftDoor: THREE.Mesh;
+  rightDoor: THREE.Mesh;
+  setOpenProgress: (open: number) => void;
+  dispose: () => void;
+} {
+  const doorGeo = new THREE.BoxGeometry(0.08, 1.75, 1.25);
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.75,
+    roughness: 0.22,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.88,
+  });
+
+  const leftDoor = new THREE.Mesh(doorGeo, doorMat);
+  const rightDoor = new THREE.Mesh(doorGeo, mats.pylonBody);
+  leftDoor.position.set(1.01, 1.55, -0.65);
+  rightDoor.position.set(1.01, 1.55, 0.65);
+
+  const setOpenProgress = (open: number) => {
+    const clamped = Math.max(0, Math.min(1, open));
+    leftDoor.position.z = -0.65 - clamped * 0.95;
+    rightDoor.position.z = 0.65 + clamped * 0.95;
+  };
+
+  return {
+    leftDoor,
+    rightDoor,
+    setOpenProgress,
+    dispose: () => {
+      doorGeo.dispose();
+      doorMat.dispose();
     },
   };
 }

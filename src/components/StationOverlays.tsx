@@ -1,4 +1,4 @@
-import { Check, Lock, Sparkles, X } from 'lucide-react';
+import { Check, Lock, Settings, Sparkles, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import benGif from '../assets/gif/ben.gif';
 import diamondheadGif from '../assets/gif/diamondhead.gif';
@@ -13,6 +13,7 @@ import omnitrixGif from '../assets/gif/omnitrix.gif';
 import orbGif from '../assets/gif/orb.gif';
 import shieldGif from '../assets/gif/shield.gif';
 import shopGif from '../assets/gif/shop.gif';
+import smashGif from '../assets/gif/smash.gif';
 import speedGif from '../assets/gif/speed.gif';
 import trophyGif from '../assets/gif/trophy.gif';
 import xlr8Gif from '../assets/gif/xlr8.gif';
@@ -28,6 +29,8 @@ import {
   ProgressionState,
   UPGRADE_COSTS,
 } from '../game/progression';
+import { ControlMode, GameSettings, GraphicsQuality } from '../game/settings';
+import { PWAInstallButton } from './PwaStatus';
 
 export type ShopTab = 'heroes' | 'upgrades' | 'boosters';
 
@@ -79,6 +82,13 @@ const MISSION_GIFS: Record<DailyMission['id'], string> = {
   orbs: orbGif,
   powerups: omnitrixGif,
   highscore: trophyGif,
+  revives: shieldGif,
+  smashes: smashGif,
+  xlr8_run: xlr8Gif,
+  heatblast_orbs: heatblastGif,
+  no_slide_300: headstartGif,
+  near_misses: speedGif,
+  combos: multiplierGif,
 };
 
 interface ShopModalProps {
@@ -135,6 +145,8 @@ export function ShopModal({
                   src={shopGif}
                   alt="Station Shop"
                   referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                   className="w-10 h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
@@ -153,6 +165,8 @@ export function ShopModal({
                     src={orbGif}
                     alt="Orb Coins"
                     referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                     className="w-5 h-5 object-contain"
                   />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
@@ -196,6 +210,8 @@ export function ShopModal({
                       src={tab.gif}
                       alt=""
                       referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                       className="w-5 h-5 object-contain shrink-0"
                     />
                     <span>{tab.label}</span>
@@ -234,6 +250,8 @@ export function ShopModal({
                             src={HERO_GIFS[hero.id]}
                             alt={hero.name}
                             referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -305,6 +323,8 @@ export function ShopModal({
                                 src={orbGif}
                                 alt=""
                                 referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                                 className="w-4 h-4 object-contain"
                               />
                               <span className="font-mono-num">Unlock {hero.price}</span>
@@ -340,6 +360,8 @@ export function ShopModal({
                             src={meta.gif}
                             alt={meta.name}
                             referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -399,6 +421,8 @@ export function ShopModal({
                               src={orbGif}
                               alt=""
                               referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                               className="w-4 h-4 object-contain"
                             />
                             <span className="font-mono-num">Upgrade {cost}</span>
@@ -434,6 +458,8 @@ export function ShopModal({
                             src={BOOSTER_GIFS[kind]}
                             alt={meta.name}
                             referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -481,6 +507,8 @@ export function ShopModal({
                             src={orbGif}
                             alt=""
                             referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                             className="w-4 h-4 object-contain"
                           />
                           <span className="font-mono-num">Buy {meta.price}</span>
@@ -539,6 +567,8 @@ export function MissionsModal({
                   src={missionGif}
                   alt="Daily Missions"
                   referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                   className="w-10 h-10 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
@@ -557,6 +587,8 @@ export function MissionsModal({
                     src={orbGif}
                     alt="Orb Coins"
                     referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                     className="w-5 h-5 object-contain"
                   />
                   <span className="font-mono-num text-sm sm:text-base font-bold text-[#84ff4d]">
@@ -598,6 +630,8 @@ export function MissionsModal({
                           src={MISSION_GIFS[mission.id]}
                           alt=""
                           referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                           className="w-full h-full object-contain"
                         />
                       </div>
@@ -645,6 +679,8 @@ export function MissionsModal({
                             src={orbGif}
                             alt=""
                             referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                             className="w-4 h-4 object-contain"
                           />
                           <span>+{mission.reward}</span>
@@ -654,6 +690,408 @@ export function MissionsModal({
                   </div>
                 );
               })}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface LoadoutDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  progression: ProgressionState;
+  previewForm: HeroForm;
+  onPreviewOrSelectHero: (hero: HeroForm) => void;
+  onBuyOrEquipHero: (hero: HeroForm) => void;
+  onToggleArmBooster: (kind: BoosterKind) => void;
+  onOpenShop: (tab: ShopTab) => void;
+}
+
+export function LoadoutDrawer({
+  open,
+  onClose,
+  progression,
+  previewForm,
+  onPreviewOrSelectHero,
+  onBuyOrEquipHero,
+  onToggleArmBooster,
+  onOpenShop,
+}: LoadoutDrawerProps) {
+  const previewCatalog = HERO_CATALOG.find((h) => h.id === previewForm) ?? HERO_CATALOG[0];
+  const isUnlocked = progression.unlockedHeroes.includes(previewForm);
+  const isEquipped = progression.equippedHero === previewForm;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="loadout-drawer-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          className="absolute inset-0 z-30 flex items-end justify-center bg-black/55"
+        >
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0, bottom: 0.3 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 70 || info.velocity.y > 300) {
+                onClose();
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            data-no-swipe
+            className="w-full max-w-2xl rounded-t-3xl bg-[#0a131c] border-t border-x border-white/15 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom,1rem))] shadow-2xl touch-pan-y"
+          >
+            {/* Drag Handle & Header */}
+            <div className="mx-auto w-12 h-1.5 rounded-full bg-slate-600/80 mb-3" />
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                  Hero &amp; Pre-Run Loadout
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Swap alien runner or arm single-run boosters
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close loadout drawer"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Active Hero Preview Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#081018] border border-white/12 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={HERO_GIFS[previewCatalog.id]}
+                  alt={previewCatalog.name}
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-9 h-9 shrink-0 object-contain"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="font-display text-sm sm:text-base font-bold truncate"
+                      style={{ color: previewCatalog.accent }}
+                    >
+                      {previewCatalog.name}
+                    </span>
+                    {isEquipped ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-[#39e600]/20 border border-[#39e600]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#84ff4d]">
+                        <Check className="w-2.5 h-2.5" /> Equipped
+                      </span>
+                    ) : !isUnlocked ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-slate-800 border border-white/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                        <Lock className="w-2.5 h-2.5" /> {previewCatalog.price} Orbs
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="text-[11px] text-slate-300 truncate">{previewCatalog.perk}</div>
+                </div>
+              </div>
+
+              {!isUnlocked && (
+                <button
+                  type="button"
+                  disabled={progression.coins < previewCatalog.price}
+                  onClick={() => onBuyOrEquipHero(previewCatalog.id)}
+                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl font-display font-bold text-xs transition-transform active:scale-95 ${
+                    progression.coins >= previewCatalog.price
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
+                      : 'bg-slate-800 text-slate-400 border border-white/10 cursor-not-allowed'
+                  }`}
+                >
+                  <img src={orbGif} alt="" referrerPolicy="no-referrer" className="w-4 h-4 object-contain" />
+                  <span>
+                    {progression.coins >= previewCatalog.price
+                      ? `Unlock ${previewCatalog.price}`
+                      : `Need ${previewCatalog.price - progression.coins} More`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* 5-Hero Selector Strip */}
+            <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1">
+              {HERO_CATALOG.map((hero) => {
+                const unlocked = progression.unlockedHeroes.includes(hero.id);
+                const equipped = progression.equippedHero === hero.id;
+                const active = previewForm === hero.id;
+                return (
+                  <button
+                    key={hero.id}
+                    type="button"
+                    onClick={() => onPreviewOrSelectHero(hero.id)}
+                    className={`inline-flex items-center gap-2 px-3 py-2 min-h-[48px] rounded-xl border text-xs font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
+                      equipped
+                        ? 'bg-[#102619] text-white border-[#39e600]/80'
+                        : active
+                          ? 'bg-[#102030] text-white border-sky-400/75'
+                          : unlocked
+                            ? 'bg-[#081018] hover:bg-[#132230] text-slate-200 border-white/14'
+                            : 'bg-[#081018] hover:bg-[#111c28] text-slate-400 border-white/10'
+                    }`}
+                  >
+                    <img
+                      src={HERO_GIFS[hero.id]}
+                      alt={hero.name}
+                      referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                      className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
+                    />
+                    <div className="text-left leading-tight">
+                      <div className="text-xs font-bold">{hero.shortName}</div>
+                      <div
+                        className={`text-[10px] font-mono-num ${
+                          equipped ? 'text-[#84ff4d]' : unlocked ? 'text-slate-400' : 'text-amber-300'
+                        }`}
+                      >
+                        {equipped ? 'Equipped' : unlocked ? 'Ready' : `${hero.price} Orbs`}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pre-Run Booster Gear Toggles */}
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(['headstart', 'startShield'] as const).map((kind) => {
+                const meta = BOOSTER_CATALOG[kind];
+                const owned = progression.boosters[kind];
+                const armed = progression.armedBoosters[kind];
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() =>
+                      owned > 0 ? onToggleArmBooster(kind) : onOpenShop('boosters')
+                    }
+                    className={`flex items-center justify-between gap-2 min-h-[46px] px-3 py-2 rounded-xl border text-xs transition-all active:scale-[0.99] cursor-pointer ${
+                      armed
+                        ? 'bg-[#132b1d] border-[#39e600]/80 text-white'
+                        : 'bg-[#081018] hover:bg-[#12202e] border-white/12 text-slate-300'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <img
+                        src={BOOSTER_GIFS[kind]}
+                        alt={meta.name}
+                        referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                        className="w-5 h-5 object-contain shrink-0"
+                      />
+                      <span className="font-semibold truncate">{meta.name}</span>
+                    </span>
+                    <span
+                      className={`font-mono-num text-[11px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                        armed
+                          ? 'bg-[#39e600] text-[#07110a]'
+                          : owned > 0
+                            ? 'bg-slate-800 text-slate-200'
+                            : 'bg-amber-400/15 text-amber-300'
+                      }`}
+                    >
+                      {armed ? 'ARMED' : owned > 0 ? `x${owned}` : `Buy ${meta.price}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  settings: GameSettings;
+  onUpdateSettings: (next: GameSettings) => void;
+}
+
+export function SettingsModal({
+  open,
+  onClose,
+  settings,
+  onUpdateSettings,
+}: SettingsModalProps) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="settings-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-5"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            data-no-swipe
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto touch-pan-y rounded-2xl bg-[#0a131c] border border-white/15 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#081018]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#132230] border border-white/12 flex items-center justify-center text-[#84ff4d]">
+                  <Settings className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">Station Settings</h2>
+                  <p className="text-xs text-slate-400">Audio, graphics &amp; touch controls</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close settings"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#132230] hover:bg-[#1b3044] border border-white/12 text-slate-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5">
+              {/* Music & SFX Sliders */}
+              <div className="space-y-3">
+                <label className="block">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1.5">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Volume2 className="w-4 h-4 text-[#84ff4d]" />
+                      <span>Music Volume</span>
+                    </span>
+                    <span className="font-mono-num text-[#84ff4d]">
+                      {Math.round(settings.musicVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(settings.musicVolume * 100)}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        musicVolume: Number(e.target.value) / 100,
+                      })
+                    }
+                    className="w-full h-10 accent-[#39e600] cursor-pointer"
+                  />
+                </label>
+
+                <label className="block">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1.5">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Volume2 className="w-4 h-4 text-sky-400" />
+                      <span>SFX Volume</span>
+                    </span>
+                    <span className="font-mono-num text-sky-300">
+                      {Math.round(settings.sfxVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(settings.sfxVolume * 100)}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        sfxVolume: Number(e.target.value) / 100,
+                      })
+                    }
+                    className="w-full h-10 accent-[#38bdf8] cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {/* Graphics Quality */}
+              <div>
+                <div className="text-xs font-semibold text-slate-200 mb-2">Graphics Quality</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'high', label: 'High', hint: 'Shadows + Sharp DPR' },
+                      { id: 'low', label: 'Low', hint: 'Battery Saver · 1x DPR' },
+                    ] as { id: GraphicsQuality; label: string; hint: string }[]
+                  ).map((opt) => {
+                    const active = settings.quality === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, quality: opt.id })}
+                        className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#122a1c] border-[#39e600]/80 text-white'
+                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                        }`}
+                      >
+                        <div className="font-display text-sm font-bold">{opt.label}</div>
+                        <div className="text-[10px] text-slate-400">{opt.hint}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Control Mode */}
+              <div>
+                <div className="text-xs font-semibold text-slate-200 mb-2">Touch Controls</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'both', label: 'Swipe + Arrows' },
+                      { id: 'arrows', label: 'Arrows Only' },
+                      { id: 'swipe', label: 'Swipe Only' },
+                    ] as { id: ControlMode; label: string }[]
+                  ).map((opt) => {
+                    const active = settings.controlMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, controlMode: opt.id })}
+                        className={`min-h-[46px] px-2.5 py-2 rounded-xl border text-xs font-display font-bold text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#122a1c] border-[#39e600]/80 text-[#84ff4d]'
+                            : 'bg-[#081018] hover:bg-[#132230] border-white/12 text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <PWAInstallButton />
             </div>
           </motion.div>
         </motion.div>
