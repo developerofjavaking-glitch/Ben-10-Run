@@ -327,7 +327,9 @@ export default function App() {
 
       engine.setRunCallbacks({
         onRunComplete: (summary) => {
-          setProgression((prev) => recordRunCompletion(prev, summary));
+          const next = recordRunCompletion(progressionRef.current, summary);
+          progressionRef.current = next;
+          setProgression(next);
           if (summary.score > 0) {
             void defaultLeaderboardProvider.submit({
               playerName: 'Bellwood Runner',
@@ -339,21 +341,21 @@ export default function App() {
           }
         },
         onBoostersConsumed: (used) => {
-          setProgression((prev) => {
-            const nextBoosters = { ...prev.boosters };
-            const nextArmed = { ...prev.armedBoosters };
-            used.forEach((b) => {
-              nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
-              nextArmed[b] = false;
-            });
-            const next: ProgressionState = {
-              ...prev,
-              boosters: nextBoosters,
-              armedBoosters: nextArmed,
-            };
-            saveProgression(next);
-            return next;
+          const prev = progressionRef.current;
+          const nextBoosters = { ...prev.boosters };
+          const nextArmed = { ...prev.armedBoosters };
+          used.forEach((b) => {
+            nextBoosters[b] = Math.max(0, nextBoosters[b] - 1);
+            nextArmed[b] = false;
           });
+          const next: ProgressionState = {
+            ...prev,
+            boosters: nextBoosters,
+            armedBoosters: nextArmed,
+          };
+          progressionRef.current = next;
+          saveProgression(next);
+          setProgression(next);
         },
         onPlayerAction: (action) => {
           const cur = tutorialRef.current;
@@ -363,15 +365,16 @@ export default function App() {
           } else if (cur.step === 1 && action === 'jump') {
             setTutorialStep(2);
           } else if (cur.step === 2 && action === 'slide') {
-            setProgression((prev) => markTutorialCompleted(prev));
+            const next = markTutorialCompleted(progressionRef.current);
+            progressionRef.current = next;
+            setProgression(next);
           }
         },
         onAutoQualitySwitch: () => {
-          setSettings((prev) => {
-            const next: GameSettings = { ...prev, quality: 'low' };
-            saveSettings(next);
-            return next;
-          });
+          const next: GameSettings = { ...settingsRef.current, quality: 'low' };
+          settingsRef.current = next;
+          saveSettings(next);
+          setSettings(next);
           setAutoQualityToast(true);
         },
       });
@@ -478,12 +481,11 @@ export default function App() {
 
   const handleRevive = useCallback(() => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const next = recordRevivePurchase(prev, hud.reviveCost);
-      if (!next) return prev;
-      engineRef.current?.reviveRun();
-      return next;
-    });
+    const next = recordRevivePurchase(progressionRef.current, hud.reviveCost);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    engineRef.current?.reviveRun();
   }, [hud.reviveCost]);
 
   const handleDeclineRevive = useCallback(() => {
@@ -502,32 +504,31 @@ export default function App() {
 
   const handleClaimDailyStreak = useCallback(() => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const next = claimDailyStreak(prev);
-      if (!next) return prev;
-      soundManager.play('transform');
-      return next;
-    });
+    const next = claimDailyStreak(progressionRef.current);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    soundManager.play('transform');
   }, []);
 
   const handleSkipTutorial = useCallback(() => {
     soundManager.unlock();
-    setProgression((prev) => markTutorialCompleted(prev));
+    const next = markTutorialCompleted(progressionRef.current);
+    progressionRef.current = next;
+    setProgression(next);
   }, []);
 
   const handlePreviewOrSelectHero = useCallback((form: HeroForm) => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const isUnlocked = prev.unlockedHeroes.includes(form);
-      if (isUnlocked && prev.equippedHero !== form) {
-        const next: ProgressionState = { ...prev, equippedHero: form };
-        saveProgression(next);
-        engineRef.current?.setLobbyPreviewForm(form);
-        return next;
-      }
-      engineRef.current?.setLobbyPreviewForm(form);
-      return prev;
-    });
+    const prev = progressionRef.current;
+    const isUnlocked = prev.unlockedHeroes.includes(form);
+    if (isUnlocked && prev.equippedHero !== form) {
+      const next: ProgressionState = { ...prev, equippedHero: form };
+      progressionRef.current = next;
+      saveProgression(next);
+      setProgression(next);
+    }
+    engineRef.current?.setLobbyPreviewForm(form);
   }, []);
 
   const handlePreviewOnly = useCallback((form: HeroForm) => {
@@ -540,107 +541,109 @@ export default function App() {
     const entry = HERO_CATALOG.find((h) => h.id === form);
     if (!entry) return;
 
-    setProgression((prev) => {
-      if (prev.unlockedHeroes.includes(form)) {
-        const next: ProgressionState = { ...prev, equippedHero: form };
-        saveProgression(next);
-        engineRef.current?.setLobbyPreviewForm(form);
-        return next;
-      }
-      if (prev.coins < entry.price) return prev;
-
-      const next: ProgressionState = {
-        ...prev,
-        coins: prev.coins - entry.price,
-        unlockedHeroes: [...prev.unlockedHeroes, form],
-        equippedHero: form,
-      };
+    const prev = progressionRef.current;
+    if (prev.unlockedHeroes.includes(form)) {
+      const next: ProgressionState = { ...prev, equippedHero: form };
+      progressionRef.current = next;
       saveProgression(next);
+      setProgression(next);
       engineRef.current?.setLobbyPreviewForm(form);
-      return next;
-    });
+      return;
+    }
+    if (prev.coins < entry.price) return;
+
+    const next: ProgressionState = {
+      ...prev,
+      coins: prev.coins - entry.price,
+      unlockedHeroes: [...prev.unlockedHeroes, form],
+      equippedHero: form,
+    };
+    progressionRef.current = next;
+    saveProgression(next);
+    setProgression(next);
+    engineRef.current?.setLobbyPreviewForm(form);
   }, []);
 
   const handleUpgradePowerUp = useCallback((kind: PowerUpUpgradeKind) => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const level = prev.upgrades[kind];
-      if (level >= MAX_UPGRADE_LEVEL) return prev;
-      const cost = UPGRADE_COSTS[level];
-      if (prev.coins < cost) return prev;
+    const prev = progressionRef.current;
+    const level = prev.upgrades[kind];
+    if (level >= MAX_UPGRADE_LEVEL) return;
+    const cost = UPGRADE_COSTS[level];
+    if (prev.coins < cost) return;
 
-      soundManager.play('transform');
-      const next: ProgressionState = {
-        ...prev,
-        coins: prev.coins - cost,
-        upgrades: {
-          ...prev.upgrades,
-          [kind]: level + 1,
-        },
-      };
-      saveProgression(next);
-      return next;
-    });
+    const next: ProgressionState = {
+      ...prev,
+      coins: prev.coins - cost,
+      upgrades: {
+        ...prev.upgrades,
+        [kind]: level + 1,
+      },
+    };
+    progressionRef.current = next;
+    saveProgression(next);
+    setProgression(next);
+    soundManager.play('transform');
   }, []);
 
   const handleBuyBooster = useCallback((kind: BoosterKind) => {
     soundManager.unlock();
     const meta = BOOSTER_CATALOG[kind];
-    setProgression((prev) => {
-      if (prev.coins < meta.price) return prev;
-      soundManager.play('orb');
-      const next: ProgressionState = {
-        ...prev,
-        coins: prev.coins - meta.price,
-        boosters: {
-          ...prev.boosters,
-          [kind]: prev.boosters[kind] + 1,
-        },
-        armedBoosters: {
-          ...prev.armedBoosters,
-          [kind]: true,
-        },
-      };
-      saveProgression(next);
-      return next;
-    });
+    const prev = progressionRef.current;
+    if (prev.coins < meta.price) return;
+
+    const next: ProgressionState = {
+      ...prev,
+      coins: prev.coins - meta.price,
+      boosters: {
+        ...prev.boosters,
+        [kind]: prev.boosters[kind] + 1,
+      },
+      armedBoosters: {
+        ...prev.armedBoosters,
+        [kind]: true,
+      },
+    };
+    progressionRef.current = next;
+    saveProgression(next);
+    setProgression(next);
+    soundManager.play('orb');
   }, []);
 
   const handleToggleArmBooster = useCallback((kind: BoosterKind) => {
     soundManager.unlock();
-    setProgression((prev) => {
-      if (prev.boosters[kind] <= 0) return prev;
-      soundManager.play('lane');
-      const next: ProgressionState = {
-        ...prev,
-        armedBoosters: {
-          ...prev.armedBoosters,
-          [kind]: !prev.armedBoosters[kind],
-        },
-      };
-      saveProgression(next);
-      return next;
-    });
+    const prev = progressionRef.current;
+    if (prev.boosters[kind] <= 0) return;
+
+    const next: ProgressionState = {
+      ...prev,
+      armedBoosters: {
+        ...prev.armedBoosters,
+        [kind]: !prev.armedBoosters[kind],
+      },
+    };
+    progressionRef.current = next;
+    saveProgression(next);
+    setProgression(next);
+    soundManager.play('lane');
   }, []);
 
   const handleClaimMission = useCallback((missionId: DailyMission['id']) => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const next = applyMissionClaim(prev, missionId);
-      if (!next) return prev;
-      soundManager.play('transform');
-      return next;
-    });
+    const next = applyMissionClaim(progressionRef.current, missionId);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    soundManager.play('transform');
   }, []);
 
   const handleClaimAchievement = useCallback((id: AchievementId) => {
     soundManager.unlock();
-    setProgression((prev) => {
-      const next = claimAchievement(prev, id);
-      if (!next) return prev;
-      soundManager.play('transform');
-      return next;
-    });
+    const next = claimAchievement(progressionRef.current, id);
+    if (!next) return;
+    progressionRef.current = next;
+    setProgression(next);
+    soundManager.play('transform');
   }, []);
 
   const handleShareScore = useCallback(async () => {
@@ -727,8 +730,29 @@ export default function App() {
 
   const closeShop = useCallback(() => {
     setShopOpen(false);
-    engineRef.current?.setLobbyPreviewForm(progression.equippedHero, true);
-  }, [progression.equippedHero]);
+    engineRef.current?.setLobbyPreviewForm(progressionRef.current.equippedHero, true);
+  }, []);
+
+  const closeLoadout = useCallback(() => {
+    setLoadoutOpen(false);
+    engineRef.current?.setLobbyPreviewForm(progressionRef.current.equippedHero, true);
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
+  const closeMissions = useCallback(() => {
+    setMissionsOpen(false);
+  }, []);
+
+  const closeAchievements = useCallback(() => {
+    setAchievementsOpen(false);
+  }, []);
+
+  const closeBestRuns = useCallback(() => {
+    setBestRunsOpen(false);
+  }, []);
 
   const triggerArrowAction = useCallback(
     (key: ArrowKeyId, action: () => void, fromPointerDown: boolean) => {
@@ -1212,7 +1236,7 @@ export default function App() {
       {/* LOADOUT DRAWER, SETTINGS, SHOP & DAILY MISSIONS MODALS */}
       <LoadoutDrawer
         open={hud.phase === 'title' && loadoutOpen}
-        onClose={() => setLoadoutOpen(false)}
+        onClose={closeLoadout}
         progression={progression}
         previewForm={hud.form}
         onPreviewOrSelectHero={handlePreviewOrSelectHero}
@@ -1223,7 +1247,7 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={closeSettings}
         settings={settings}
         bootAntialias={engineRef.current?.getBootAntialias()}
         onUpdateSettings={handleUpdateSettings}
@@ -1245,21 +1269,21 @@ export default function App() {
 
       <MissionsModal
         open={hud.phase === 'title' && missionsOpen}
-        onClose={() => setMissionsOpen(false)}
+        onClose={closeMissions}
         progression={progression}
         onClaimMission={handleClaimMission}
       />
 
       <AchievementsModal
         open={hud.phase === 'title' && achievementsOpen}
-        onClose={() => setAchievementsOpen(false)}
+        onClose={closeAchievements}
         progression={progression}
         onClaimAchievement={handleClaimAchievement}
       />
 
       <BestRunsModal
         open={hud.phase === 'title' && bestRunsOpen}
-        onClose={() => setBestRunsOpen(false)}
+        onClose={closeBestRuns}
         progression={progression}
       />
 
@@ -1577,13 +1601,8 @@ export default function App() {
                   <button
                     type="button"
                     data-no-swipe
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      engineRef.current?.triggerOverdrive();
-                    }}
                     onClick={() => engineRef.current?.triggerOverdrive()}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-1.5 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm tracking-wide cursor-pointer animate-cta-glow whitespace-nowrap"
+                    className="touch-none inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-1.5 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-xs sm:text-sm tracking-wide cursor-pointer animate-cta-glow whitespace-nowrap"
                   >
                     <Zap className="w-4 h-4 fill-current" />
                     <span>ACTIVATE SURGE [E]</span>

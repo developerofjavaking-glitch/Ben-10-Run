@@ -208,9 +208,13 @@ class SoundManager {
 
   public unlock(): void {
     if (!this.initialized) this.init();
-    if (this.unlocked || typeof Audio === 'undefined') return;
-    this.unlocked = true;
-    this.restartMusicLoop();
+    if (typeof Audio === 'undefined') return;
+    if (!this.unlocked) {
+      this.unlocked = true;
+      this.restartMusicLoop();
+    } else {
+      this.resumeIfNeeded();
+    }
     if (this.muted) return;
 
     // Prime a dedicated silent audio instance so pooled SFX elements are never paused mid-play
@@ -228,6 +232,15 @@ class SoundManager {
       }
     } catch {
       this.unlocked = false;
+    }
+  }
+
+  public resumeIfNeeded(): void {
+    if (!this.unlocked || this.muted || this.musicVolume <= 0.005 || this.musicContext === 'none') {
+      return;
+    }
+    if (this.musicCtx && this.musicCtx.state === 'suspended') {
+      this.musicCtx.resume().catch(() => {});
     }
   }
 

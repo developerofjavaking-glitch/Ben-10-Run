@@ -173,7 +173,7 @@ export const TUNING = {
   REDUCED_MOTION_SHAKE_MULT: 0.15, // Camera shake multiplier when prefers-reduced-motion is enabled
   REDUCED_MOTION_PAN_SPEED: 0.14, // Slower lobby camera pan speed under prefers-reduced-motion
   REDUCED_MOTION_PAN_AMP: 0.35, // Softer lobby camera pan amplitude under prefers-reduced-motion
-  MOVING_TRAIN_WARN_SEC: 1.2, // Advance visual/horn warning before oncoming express reaches player
+  MOVING_TRAIN_WARN_SEC: 1.35, // Advance visual/horn warning before oncoming express reaches player
   SENTRY_BOSS_INTERVAL_DIST: 1500, // Distance interval between Sentry Drone Boss salvos
   SENTRY_BOSS_SALVOS: 3, // Number of laser sweeps per Sentry Boss encounter
   SENTRY_BOSS_WARN_SEC: 0.8, // Telegraph duration before each boss laser salvo fires
@@ -796,6 +796,12 @@ export class RunnerEngine {
 
   public setUiBlocked(blocked: boolean): void {
     this.uiBlocked = blocked;
+    if (blocked) {
+      this.lobbyDragging = false;
+      this.lobbyDragPointerId = null;
+      this.swipePointerId = null;
+      this.swipeConsumed = false;
+    }
   }
 
   public setColorblindMode(enabled: boolean): void {
@@ -1121,7 +1127,21 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.airJumpsRemaining = 1;
     this.postJetpackGrace = 0;
+    this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
     this.orbRushTimer = 0;
+    this.orbRushSpawnAccum = 0;
+    this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
+    this.bossActive = false;
+    this.bossPhase = 'idle';
+    this.bossPhaseTimer = 0;
+    this.bossSalvosRemaining = 0;
+    this.bossWarningLanes[0] = false;
+    this.bossWarningLanes[1] = false;
+    this.bossWarningLanes[2] = false;
+    this.trainWarningLane = null;
+    this.fourArmsTrainSmashUsed = false;
+    this.slowMoTimer = 0;
+    this.bossRig.update(false, 0, this.bossWarningLanes, false);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
     this.pendingStartBoosterNotice = null;
@@ -1470,6 +1490,14 @@ export class RunnerEngine {
     }
   };
 
+  private handleContextRestored = (): void => {
+    if (this.disposed) return;
+    this.applyQualityMode(this.effectiveQuality);
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+  };
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
@@ -1486,8 +1514,13 @@ export class RunnerEngine {
   };
 
   private handleVisibilityChange = (): void => {
-    if (document.hidden && this.phase === 'playing') {
-      this.togglePause();
+    if (document.hidden) {
+      if (this.phase === 'playing') {
+        this.togglePause();
+      }
+    } else {
+      this.clock.getDelta();
+      soundManager.resumeIfNeeded();
     }
   };
 
@@ -1504,6 +1537,7 @@ export class RunnerEngine {
     window.addEventListener('pointercancel', this.handlePointerUpOrCancel);
     canvas.addEventListener('touchmove', this.handleTouchMovePrevent, { passive: false });
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
   }
 
   private unbindEvents(): void {
@@ -1519,6 +1553,7 @@ export class RunnerEngine {
     window.removeEventListener('pointercancel', this.handlePointerUpOrCancel);
     canvas.removeEventListener('touchmove', this.handleTouchMovePrevent);
     canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
   }
 
   private getCountdownLabel(): string {
@@ -1601,7 +1636,10 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.airJumpsRemaining = 1;
     this.velY = 0;
-    this.playerY = this.groundY;
+    this.groundY = 0;
+    this.playerY = 0;
+    this.isGrounded = true;
+    this.trainWarningLane = null;
     this.deathElapsed = 0;
     this.deathSlamDone = false;
     this.deathKnockZ = 0;
@@ -1619,6 +1657,14 @@ export class RunnerEngine {
         this.scene.remove(o.mesh);
         this.obstacles.splice(i, 1);
       }
+    }
+
+    if (this.bossActive) {
+      this.bossPhase = 'cooldown';
+      this.bossPhaseTimer = 1.2;
+      this.bossWarningLanes[0] = false;
+      this.bossWarningLanes[1] = false;
+      this.bossWarningLanes[2] = false;
     }
 
     this.phase = 'playing';
@@ -1954,7 +2000,9 @@ export class RunnerEngine {
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       o.prevZ = o.z;
-      o.z += stepZ + o.speedOffset * dt;
+      const activeSpeedOffset =
+        o.kind === 'moving_train' && o.z < -56 ? 0 : o.speedOffset;
+      o.z += stepZ + activeSpeedOffset * dt;
       o.mesh.position.z = o.z;
 
       if (o.kind === 'drone') {
@@ -1985,10 +2033,10 @@ export class RunnerEngine {
         const pulse = 1 + Math.sin(elapsed * 16 + o.id) * 0.18;
         o.beamMesh.scale.set(pulse, 1, pulse);
       } else if (o.kind === 'moving_train' && !o.smashed) {
-        const closingSpeed = Math.max(1, this.currentSpeed + o.speedOffset);
+        const closingSpeed = Math.max(1, this.currentSpeed + activeSpeedOffset);
         const frontZ = o.z + o.halfZ;
         const timeToImpact = -frontZ / closingSpeed;
-        if (frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
+        if (o.z >= -58 && frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
           if (!o.warningFired) {
             o.warningFired = true;
             soundManager.playHorn();
@@ -2013,45 +2061,49 @@ export class RunnerEngine {
     const playerHalfW = 0.28;
     const playerHalfZ = 0.30;
 
-    // STEP 2: Compute ground support height beneath player (wider X/Z support than crash box)
+    // STEP 2: Compute ground support height beneath player (check ramps first so train roof handoff is order-independent)
     let supportY = 0;
     let onRampNow = false;
     let rampLane = -1;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
-      if (o.smashed) continue;
+      if (o.smashed || o.kind !== 'ramp') continue;
       if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
         const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
         if (!onZ) continue;
-
-        if (o.kind === 'ramp') {
-          const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
-          const rampH = t * 3.04;
-          if (this.playerY >= rampH - 1.35) {
-            supportY = Math.max(supportY, rampH);
-            onRampNow = true;
-            rampLane = o.lane;
-          } else if (
-            this.sideBounceCooldown <= 0 &&
-            this.lane !== this.prevLane &&
-            rampH > 1.35 &&
-            Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
-          ) {
-            // Side-glance bounce if switching sideways into the tall flank of a ramp
-            const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
-            this.lane = this.prevLane;
-            this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
-            this.sideBounceCooldown = 0.28;
-            this.shakeIntensity = 0.22;
-            soundManager.play('smash');
-            this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
-          }
-        } else if (o.kind === 'hover_train') {
-          // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
-          const rampBridge = onRampNow && rampLane === o.lane && supportY >= 2.25;
-          if (this.playerY >= o.maxY - 0.34 || rampBridge) {
-            supportY = Math.max(supportY, o.maxY);
-          }
+        const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
+        const rampH = t * 3.04;
+        if (this.playerY >= rampH - 1.35) {
+          supportY = Math.max(supportY, rampH);
+          onRampNow = true;
+          rampLane = o.lane;
+        } else if (
+          this.sideBounceCooldown <= 0 &&
+          this.lane !== this.prevLane &&
+          rampH > 1.35 &&
+          Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
+        ) {
+          // Side-glance bounce if switching sideways into the tall flank of a ramp
+          const pushDir = Math.sign(LANE_X[this.prevLane] - o.x) || 1;
+          this.lane = this.prevLane;
+          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
+          this.sideBounceCooldown = 0.28;
+          this.shakeIntensity = 0.22;
+          soundManager.play('smash');
+          this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 8, 5);
+        }
+      }
+    }
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.smashed || o.kind !== 'hover_train') continue;
+      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
+        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
+        if (!onZ) continue;
+        // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
+        const rampBridge = onRampNow && rampLane === o.lane && supportY >= 2.25;
+        if (this.playerY >= o.maxY - 0.34 || rampBridge) {
+          supportY = Math.max(supportY, o.maxY);
         }
       }
     }

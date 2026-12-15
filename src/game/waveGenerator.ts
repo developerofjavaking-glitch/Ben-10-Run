@@ -36,6 +36,8 @@ export interface GeneratedWave {
   collectibles: WaveCollectibleSpec[];
 }
 
+export const LANE_COUNT = 3;
+
 export const WAVE_TUNING = {
   EASY_MAX_DIST: 200, // 0-200m: easy patterns only
   MID_MAX_DIST: 600, // 200-600m: slalom, laser gates, rail gaps, moving trains (400m+)
@@ -198,7 +200,7 @@ export function buildWaveSpecs(
     obstacles.push({
       kind: 'moving_train',
       lane: trainLane,
-      zOffset: -16,
+      zOffset: -18,
       speedOffset: WAVE_TUNING.MOVING_TRAIN_SPEED_OFFSET,
     });
     if (dist >= WAVE_TUNING.MID_MAX_DIST) {
@@ -223,16 +225,31 @@ export function buildWaveSpecs(
     }
   }
 
-  // Bonus chance for a power-up or track turbo pad on the open lane in non-pickup waves
+  // Bonus chance for a power-up or track turbo pad on a guaranteed clear lane in non-pickup waves
   if (pattern !== 2 && pattern !== 6) {
+    const safeBonusLane =
+      pattern === 0
+        ? lanes[1]
+        : pattern === 1 || pattern === 3
+          ? lanes[2]
+          : pattern === 4
+            ? dist < WAVE_TUNING.MID_MAX_DIST
+              ? lanes[2]
+              : lanes[0]
+            : lanes[0];
     const roll = rng();
     if (roll < 0.22) {
       const kinds: readonly WaveCollectibleKind[] = ['jetpack', 'magnet', 'multiplier', 'shield'];
       const chosen = kinds[Math.floor(rng() * kinds.length)];
-      collectibles.push({ kind: chosen, lane: lanes[0], y: 1.15, zOffset: -12 });
-    } else if (pattern !== 1 && pattern !== 8 && roll < 0.42) {
+      collectibles.push({ kind: chosen, lane: safeBonusLane, y: 1.15, zOffset: -12 });
+    } else if (
+      pattern !== 1 &&
+      pattern !== 8 &&
+      !(pattern === 4 && dist >= WAVE_TUNING.MID_MAX_DIST) &&
+      roll < 0.42
+    ) {
       // Safe open-lane Track Turbo Pad
-      collectibles.push({ kind: 'speed_pad', lane: lanes[0], y: 0.04, zOffset: -9 });
+      collectibles.push({ kind: 'speed_pad', lane: safeBonusLane, y: 0.04, zOffset: -9 });
     }
   }
 

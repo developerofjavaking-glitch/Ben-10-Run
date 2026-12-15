@@ -1,4 +1,4 @@
-import { RefObject, useEffect } from 'react';
+import { RefObject, useEffect, useRef } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -14,6 +14,9 @@ export function useAccessibleModal(
   containerRef: RefObject<HTMLElement | null>,
   onClose?: () => void
 ): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
 
@@ -38,10 +41,10 @@ export function useAccessibleModal(
       const root = containerRef.current;
       if (!root) return;
 
-      if (e.key === 'Escape' && onClose) {
+      if (e.key === 'Escape' && onCloseRef.current) {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -61,11 +64,11 @@ export function useAccessibleModal(
       if (e.shiftKey) {
         if (active === first || !root.contains(active)) {
           e.preventDefault();
-          last.focus();
+          last.focus({ preventScroll: true });
         }
       } else if (active === last || !root.contains(active)) {
         e.preventDefault();
-        first.focus();
+        first.focus({ preventScroll: true });
       }
     };
 
@@ -74,8 +77,8 @@ export function useAccessibleModal(
       window.clearTimeout(timerId);
       window.removeEventListener('keydown', handleKeyDown, true);
       if (previousFocus && typeof previousFocus.focus === 'function') {
-        previousFocus.focus();
+        previousFocus.focus({ preventScroll: true });
       }
     };
-  }, [open, containerRef, onClose]);
+  }, [open, containerRef]);
 }

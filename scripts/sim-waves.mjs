@@ -98,6 +98,27 @@ for (let run = 0; run < RUNS; run++) {
         `Pattern ${pattern} at dist ${dist} left 0 completely clear lanes`
       );
     }
+
+    // 5. Verify bonus power-ups and turbo pads never overlap obstacles in the same lane
+    for (const c of wave.collectibles) {
+      if (c.kind === 'orb') continue;
+      for (const o of wave.obstacles) {
+        if (o.lane !== c.lane) continue;
+        const obsHalfZ =
+          o.kind === 'hover_train' || o.kind === 'moving_train'
+            ? 5.3
+            : o.kind === 'ramp'
+              ? 2.1
+              : o.kind === 'rail_gap'
+                ? 1.6
+                : 0.4;
+        const cHalfZ = c.kind === 'speed_pad' ? 1.6 : 0.6;
+        assert.ok(
+          Math.abs(c.zOffset - o.zOffset) > obsHalfZ + cHalfZ + 0.5,
+          `Pattern ${pattern} spawned ${c.kind} (z=${c.zOffset}) colliding with ${o.kind} (z=${o.zOffset}) in lane ${c.lane}`
+        );
+      }
+    }
   }
 }
 
