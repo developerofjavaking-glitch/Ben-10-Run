@@ -2136,6 +2136,14 @@ export class RunnerEngine {
         this.lane = targetLane;
         this.leanX = dir * 0.34;
         soundManager.play('lane');
+      } else if (!isFlying && Math.abs(this.playerX - LANE_X[this.lane]) < 1.05) {
+        // Outer track boundary bump (far left/right track walls on open road)
+        this.laneQueue = [];
+        this.laneBufferTimer = 0;
+        const wallBumpX = LANE_X[this.lane] + dir * 0.92;
+        this.playerX = dir < 0 ? Math.min(this.playerX, wallBumpX) : Math.max(this.playerX, wallBumpX);
+        this.hero.wrapper.position.x = this.playerX;
+        this.triggerSideDizzy((-dir) as -1 | 1, this.playerY + 1.0, 'wall');
       }
       if (this.laneQueue.length === 0) {
         this.laneBufferTimer = 0;
@@ -2427,7 +2435,7 @@ export class RunnerEngine {
             this.laneQueue = [];
             this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
             this.hero.wrapper.position.x = this.playerX;
-            this.triggerSideDizzy(pushDir, this.playerY + 0.8, true);
+            this.triggerSideDizzy(pushDir, this.playerY + 0.8, 'ramp');
           }
         }
       }
@@ -2695,7 +2703,7 @@ export class RunnerEngine {
           this.laneQueue = [];
           this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
           this.hero.wrapper.position.x = this.playerX;
-          this.triggerSideDizzy(pushDir, this.playerY + 1.05, false);
+          this.triggerSideDizzy(pushDir, this.playerY + 1.05, 'train');
           continue;
         }
 
@@ -2992,21 +3000,39 @@ export class RunnerEngine {
     }
   }
 
-  private triggerSideDizzy(pushDir: -1 | 1, hitY: number, isRamp = false): void {
+  private triggerSideDizzy(
+    pushDir: -1 | 1,
+    hitY: number,
+    source: 'train' | 'ramp' | 'wall' = 'train'
+  ): void {
     this.dizzyTimer = TUNING.SIDE_DIZZY_DURATION;
     this.dizzyDir = pushDir;
     this.sideBounceCooldown = 0.32;
-    this.shakeIntensity = Math.max(this.shakeIntensity, isRamp ? 0.24 : 0.32);
+    this.shakeIntensity = Math.max(
+      this.shakeIntensity,
+      source === 'train' ? 0.32 : source === 'wall' ? 0.26 : 0.24
+    );
     this.squashY = 0.8;
     this.leanX = pushDir * 0.42;
-    this.currentSpeed = Math.max(
+    const minDizzySpeed = Math.max(
       TUNING.BASE_START_SPEED * 0.78,
+      this.baseSpeed * 0.76
+    );
+    this.currentSpeed = Math.max(
+      minDizzySpeed,
       this.currentSpeed * TUNING.SIDE_DIZZY_SPEED_MULT
     );
     soundManager.play('smash');
-    this.particles.spawn(this.playerX, hitY, 0, 0xfacc15, isRamp ? 10 : 14, 7);
-    this.particles.spawn(this.playerX, hitY + 0.35, 0, 0xfb923c, 6, 5.5);
-    this.showNotice(isRamp ? 'SIDE GRAZE! DIZZY!' : 'TRAIN GRAZE! DIZZY!', '#facc15', 1.15);
+    const sparkX = source === 'wall' ? this.playerX - pushDir * 0.45 : this.playerX;
+    this.particles.spawn(sparkX, hitY, 0, 0xfacc15, source === 'train' ? 14 : 12, 7);
+    this.particles.spawn(sparkX, hitY + 0.35, 0, 0xfb923c, 6, 5.5);
+    const notice =
+      source === 'wall'
+        ? 'TRACK WALL! DIZZY!'
+        : source === 'ramp'
+          ? 'SIDE GRAZE! DIZZY!'
+          : 'TRAIN GRAZE! DIZZY!';
+    this.showNotice(notice, '#facc15', 1.15);
   }
 
   private triggerCrash(cause: DeathCause = 'hover_train'): void {
