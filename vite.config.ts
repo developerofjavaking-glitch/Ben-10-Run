@@ -5,20 +5,65 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function resolveSiteOrigin(): string {
+  const candidates = [
+    process.env.VITE_SITE_URL,
+    process.env.SITE_URL,
+    process.env.URL,
+    process.env.DEPLOY_PRIME_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    process.env.APP_URL,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const trimmed = raw.trim().replace(/\/+$/, '');
+    if (
+      !trimmed ||
+      /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)/i.test(trimmed) ||
+      /^https?:\/\/ais-dev-/i.test(trimmed)
+    ) {
+      continue;
+    }
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  }
+  return '';
+}
+
 export default defineConfig(() => {
+  const siteOrigin = resolveSiteOrigin();
+  const ogImageUrl = siteOrigin ? `${siteOrigin}/og-image.jpg` : '/og-image.jpg';
+  const canonicalUrl = siteOrigin ? `${siteOrigin}/` : '';
+
   return {
     plugins: [
+      {
+        name: 'social-share-meta',
+        transformIndexHtml(html: string): string {
+          const withImage = html.replace(/__OG_IMAGE__/g, ogImageUrl);
+          if (canonicalUrl) {
+            return withImage
+              .replace(/__OG_URL__/g, canonicalUrl)
+              .replace(/__CANONICAL_URL__/g, canonicalUrl);
+          }
+          return withImage
+            .replace(/\s*<link rel="canonical" href="__CANONICAL_URL__" \/>\n?/, '\n')
+            .replace(/\s*<meta property="og:url" content="__OG_URL__" \/>\n?/, '\n');
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'og-image.jpg', 'robots.txt'],
         manifest: {
           id: '/',
           name: 'Ben 10 Run',
           short_name: 'Ben 10 Run',
           description:
-            'High-speed 3D endless runner inspired by Ben 10 featuring Omnitrix alien transformations, animated 3D obstacles, SVG decals, and MP3 sound effects.',
+            'Sprint through Bellwood Central in Ben 10 Run! Unlock XLR8, Diamondhead, Heatblast & Four Arms, dodge drones, and collect orbs in 3D.',
           theme_color: '#070d12',
           background_color: '#070d12',
           display: 'standalone',
