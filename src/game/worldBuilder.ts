@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GameMaterialLibrary } from './materials';
 
 export const LANE_X = [-2.55, 0, 2.55] as const;
@@ -310,14 +311,40 @@ export function createSubwayStationLobby(mats: GameMaterialLibrary): {
   };
 }
 
+function mergeBatchParts(
+  parts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }>,
+  regGeo: <T extends THREE.BufferGeometry>(g: T) => T
+): THREE.BufferGeometry {
+  const clones: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const g = p.geo.clone();
+    g.translate(p.x, p.y, p.z);
+    clones.push(g);
+  }
+  const merged = mergeGeometries(clones, false);
+  for (let i = 0; i < clones.length; i++) {
+    clones[i].dispose();
+  }
+  if (!merged) {
+    throw new Error('Failed to merge track chunk geometries');
+  }
+  return regGeo(merged);
+}
+
 export function createTrackChunks(mats: GameMaterialLibrary): {
   chunks: TrackChunk[];
   dispose: () => void;
 } {
   const geos: THREE.BufferGeometry[] = [];
+  const tempGeos: THREE.BufferGeometry[] = [];
   const localMats: THREE.Material[] = [];
   const regGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
+    return g;
+  };
+  const regTemp = <T extends THREE.BufferGeometry>(g: T): T => {
+    tempGeos.push(g);
     return g;
   };
   const regMat = <T extends THREE.Material>(m: T): T => {
@@ -326,32 +353,118 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
   };
 
   const roadGeo = regGeo(new THREE.PlaneGeometry(9.4, CHUNK_LEN));
-  const shoulderGeo = regGeo(new THREE.BoxGeometry(5.5, 0.35, CHUNK_LEN));
   const groundExtendGeo = regGeo(new THREE.PlaneGeometry(90, CHUNK_LEN));
   const groundMat = regMat(
     new THREE.MeshStandardMaterial({ color: 0x091018, roughness: 0.95, metalness: 0.05 })
   );
 
-  const pylonPostGeo = regGeo(new THREE.CylinderGeometry(0.14, 0.18, 4.4, 8));
-  const pylonArmGeo = regGeo(new THREE.BoxGeometry(1.1, 0.14, 0.18));
-  const pylonLampGeo = regGeo(new THREE.BoxGeometry(0.65, 0.1, 0.24));
-  const railGeo = regGeo(new THREE.BoxGeometry(0.14, 0.16, CHUNK_LEN));
-  const trackSteelRailGeo = regGeo(new THREE.BoxGeometry(0.09, 0.09, CHUNK_LEN));
-  const conduitStripGeo = regGeo(new THREE.BoxGeometry(0.08, 0.06, CHUNK_LEN));
-  const safetyEdgeGeo = regGeo(new THREE.BoxGeometry(0.22, 0.04, CHUNK_LEN));
-  const archPostGeo = regGeo(new THREE.BoxGeometry(0.45, 7.2, 0.6));
-  const archBeamGeo = regGeo(new THREE.BoxGeometry(11.4, 0.55, 0.7));
-  const archTrimGeo = regGeo(new THREE.BoxGeometry(10.6, 0.14, 0.76));
+  const shoulderGeo = regTemp(new THREE.BoxGeometry(5.5, 0.35, CHUNK_LEN));
+  const pylonPostGeo = regTemp(new THREE.CylinderGeometry(0.14, 0.18, 4.4, 8));
+  const pylonArmGeo = regTemp(new THREE.BoxGeometry(1.1, 0.14, 0.18));
+  const pylonLampGeo = regTemp(new THREE.BoxGeometry(0.65, 0.1, 0.24));
+  const railGeo = regTemp(new THREE.BoxGeometry(0.14, 0.16, CHUNK_LEN));
+  const trackSteelRailGeo = regTemp(new THREE.BoxGeometry(0.09, 0.09, CHUNK_LEN));
+  const conduitStripGeo = regTemp(new THREE.BoxGeometry(0.08, 0.06, CHUNK_LEN));
+  const safetyEdgeGeo = regTemp(new THREE.BoxGeometry(0.22, 0.04, CHUNK_LEN));
+  const archPostGeo = regTemp(new THREE.BoxGeometry(0.45, 7.2, 0.6));
+  const archBeamGeo = regTemp(new THREE.BoxGeometry(11.4, 0.55, 0.7));
+  const archTrimGeo = regTemp(new THREE.BoxGeometry(10.6, 0.14, 0.76));
 
-  const bldgGeoA = regGeo(new THREE.BoxGeometry(7.5, 22, 10));
-  const bldgGeoB = regGeo(new THREE.BoxGeometry(6.5, 32, 9));
-  const bldgGeoC = regGeo(new THREE.BoxGeometry(8.5, 16, 11));
-  const roofCapGeo = regGeo(new THREE.BoxGeometry(6.8, 0.6, 9.4));
-  const spireGeo = regGeo(new THREE.CylinderGeometry(0.08, 0.22, 4.8, 6));
-  const beaconTipGeo = regGeo(new THREE.SphereGeometry(0.24, 8, 8));
+  const bldgGeoA = regTemp(new THREE.BoxGeometry(7.5, 22, 10));
+  const bldgGeoB = regTemp(new THREE.BoxGeometry(6.5, 32, 9));
+  const bldgGeoC = regTemp(new THREE.BoxGeometry(8.5, 16, 11));
+  const roofCapGeo = regTemp(new THREE.BoxGeometry(6.8, 0.6, 9.4));
+  const spireGeo = regTemp(new THREE.CylinderGeometry(0.08, 0.22, 4.8, 6));
+  const beaconTipGeo = regTemp(new THREE.SphereGeometry(0.24, 8, 8));
   const roofCapMat = regMat(
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
   );
+
+  // Batch static sub-meshes per material once and share across chunks
+  const railParts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }> = [];
+  for (let l = 0; l < LANE_X.length; l++) {
+    const lx = LANE_X[l];
+    railParts.push({ geo: trackSteelRailGeo, x: lx - 0.68, y: 0.045, z: 0 });
+    railParts.push({ geo: trackSteelRailGeo, x: lx + 0.68, y: 0.045, z: 0 });
+  }
+  railParts.push({ geo: railGeo, x: -4.72, y: 0.48, z: 0 });
+  railParts.push({ geo: railGeo, x: 4.72, y: 0.48, z: 0 });
+  const mergedRailsGeo = mergeBatchParts(railParts, regGeo);
+
+  const mergedShoulderGeo = mergeBatchParts(
+    [
+      { geo: shoulderGeo, x: -7.45, y: 0.16, z: 0 },
+      { geo: shoulderGeo, x: 7.45, y: 0.16, z: 0 },
+    ],
+    regGeo
+  );
+
+  const mergedSafetyGeo = mergeBatchParts(
+    [
+      { geo: safetyEdgeGeo, x: -4.82, y: 0.34, z: 0 },
+      { geo: safetyEdgeGeo, x: 4.82, y: 0.34, z: 0 },
+    ],
+    regGeo
+  );
+
+  const buildingSpecs: [number, number, THREE.BufferGeometry, number, boolean][] = [
+    [-15.5, -8, bldgGeoA, 22, false],
+    [-16.5, 6, bldgGeoB, 32, true],
+    [-26, -1, bldgGeoB, 32, false],
+    [15.5, -6, bldgGeoC, 16, false],
+    [16.2, 8, bldgGeoB, 32, true],
+    [25.5, 1, bldgGeoA, 22, false],
+  ];
+
+  const bldgParts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }> = [];
+  const roofCapParts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }> = [];
+  const basePylonParts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }> = [];
+  const baseOmniParts: Array<{ geo: THREE.BufferGeometry; x: number; y: number; z: number }> = [
+    { geo: conduitStripGeo, x: -1.275, y: 0.03, z: 0 },
+    { geo: conduitStripGeo, x: 1.275, y: 0.03, z: 0 },
+  ];
+
+  for (const pz of [-9, 6]) {
+    for (const px of [-5.1, 5.1]) {
+      const sign = px < 0 ? 1 : -1;
+      basePylonParts.push({ geo: pylonPostGeo, x: px, y: 2.2, z: pz });
+      basePylonParts.push({ geo: pylonArmGeo, x: px + sign * 0.48, y: 4.3, z: pz });
+      baseOmniParts.push({ geo: pylonLampGeo, x: px + sign * 0.72, y: 4.22, z: pz });
+    }
+  }
+
+  for (const [bx, bz, geo, h, hasSpire] of buildingSpecs) {
+    bldgParts.push({ geo, x: bx, y: h / 2 - 0.2, z: bz });
+    roofCapParts.push({ geo: roofCapGeo, x: bx, y: h + 0.1, z: bz });
+    if (hasSpire) {
+      basePylonParts.push({ geo: spireGeo, x: bx, y: h + 2.7, z: bz });
+      baseOmniParts.push({ geo: beaconTipGeo, x: bx, y: h + 5.15, z: bz });
+    }
+  }
+
+  const mergedBldgGeo = mergeBatchParts(bldgParts, regGeo);
+  const mergedRoofCapGeo = mergeBatchParts(roofCapParts, regGeo);
+  const mergedPylonOddGeo = mergeBatchParts(basePylonParts, regGeo);
+  const mergedOmniOddGeo = mergeBatchParts(baseOmniParts, regGeo);
+
+  const mergedPylonEvenGeo = mergeBatchParts(
+    [
+      ...basePylonParts,
+      { geo: archPostGeo, x: -5.2, y: 3.6, z: 0 },
+      { geo: archPostGeo, x: 5.2, y: 3.6, z: 0 },
+      { geo: archBeamGeo, x: 0, y: 7.1, z: 0 },
+    ],
+    regGeo
+  );
+  const mergedOmniEvenGeo = mergeBatchParts(
+    [...baseOmniParts, { geo: archTrimGeo, x: 0, y: 6.82, z: 0 }],
+    regGeo
+  );
+
+  // Source template geometries are no longer needed once merged
+  for (let i = 0; i < tempGeos.length; i++) {
+    tempGeos[i].dispose();
+  }
 
   const chunks: TrackChunk[] = [];
 
@@ -359,6 +472,7 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
     const group = new THREE.Group();
     const z = 15 - i * CHUNK_LEN;
     group.position.z = z;
+    const hasArch = i % 2 === 0;
 
     // Extended dark urban ground so there are never floating-void edges
     const outerGround = new THREE.Mesh(groundExtendGeo, groundMat);
@@ -373,108 +487,33 @@ export function createTrackChunks(mats: GameMaterialLibrary): {
     road.receiveShadow = true;
     group.add(road);
 
-    // Physical 3D raised steel rails on all 3 lanes (6 rails per chunk)
-    for (let l = 0; l < LANE_X.length; l++) {
-      const lx = LANE_X[l];
-      [-0.68, 0.68].forEach((offset) => {
-        const steelRail = new THREE.Mesh(trackSteelRailGeo, mats.trackRail);
-        steelRail.position.set(lx + offset, 0.045, 0);
-        group.add(steelRail);
-      });
-    }
+    const rails = new THREE.Mesh(mergedRailsGeo, mats.trackRail);
+    group.add(rails);
 
-    // Glowing Omnitrix lane divider conduit strips
-    [-1.275, 1.275].forEach((cx) => {
-      const conduit = new THREE.Mesh(conduitStripGeo, mats.omniGlow);
-      conduit.position.set(cx, 0.03, 0);
-      group.add(conduit);
-    });
+    const shoulders = new THREE.Mesh(mergedShoulderGeo, mats.sidewalk);
+    shoulders.receiveShadow = true;
+    group.add(shoulders);
 
-    // Left & right raised tiled subway platforms with tactile safety edge
-    [-7.45, 7.45].forEach((sx) => {
-      const shoulder = new THREE.Mesh(shoulderGeo, mats.sidewalk);
-      shoulder.position.set(sx, 0.16, 0);
-      shoulder.receiveShadow = true;
-      group.add(shoulder);
-    });
+    const safetyEdges = new THREE.Mesh(mergedSafetyGeo, mats.platformEdge);
+    group.add(safetyEdges);
 
-    [-4.82, 4.82].forEach((ex) => {
-      const safety = new THREE.Mesh(safetyEdgeGeo, mats.platformEdge);
-      safety.position.set(ex, 0.34, 0);
-      group.add(safety);
-    });
+    const omniAccents = new THREE.Mesh(
+      hasArch ? mergedOmniEvenGeo : mergedOmniOddGeo,
+      mats.omniGlow
+    );
+    group.add(omniAccents);
 
-    // Side metallic guardrails
-    [-4.72, 4.72].forEach((rx) => {
-      const rail = new THREE.Mesh(railGeo, mats.trackRail);
-      rail.position.set(rx, 0.48, 0);
-      group.add(rail);
-    });
+    const pylons = new THREE.Mesh(
+      hasArch ? mergedPylonEvenGeo : mergedPylonOddGeo,
+      mats.pylonBody
+    );
+    group.add(pylons);
 
-    // Glowing Omnitrix street pylons
-    [-9, 6].forEach((pz) => {
-      [-5.1, 5.1].forEach((px) => {
-        const sign = px < 0 ? 1 : -1;
-        const post = new THREE.Mesh(pylonPostGeo, mats.pylonBody);
-        post.position.set(px, 2.2, pz);
-        group.add(post);
+    const buildings = new THREE.Mesh(mergedBldgGeo, mats.buildingMat);
+    group.add(buildings);
 
-        const arm = new THREE.Mesh(pylonArmGeo, mats.pylonBody);
-        arm.position.set(px + sign * 0.48, 4.3, pz);
-        group.add(arm);
-
-        const lamp = new THREE.Mesh(pylonLampGeo, mats.omniGlow);
-        lamp.position.set(px + sign * 0.72, 4.22, pz);
-        group.add(lamp);
-      });
-    });
-
-    // Overhead Metro Gantry Arch every other chunk
-    if (i % 2 === 0) {
-      [-5.2, 5.2].forEach((ax) => {
-        const ap = new THREE.Mesh(archPostGeo, mats.pylonBody);
-        ap.position.set(ax, 3.6, 0);
-        group.add(ap);
-      });
-      const beam = new THREE.Mesh(archBeamGeo, mats.pylonBody);
-      beam.position.set(0, 7.1, 0);
-      group.add(beam);
-
-      const trim = new THREE.Mesh(archTrimGeo, mats.omniGlow);
-      trim.position.set(0, 6.82, 0);
-      group.add(trim);
-    }
-
-    // Parallax Bellwood Skyline Towers on both flanks + rooftop spires
-    const leftPositions: [number, number, THREE.BufferGeometry, number, boolean][] = [
-      [-15.5, -8, bldgGeoA, 22, false],
-      [-16.5, 6, bldgGeoB, 32, true],
-      [-26, -1, bldgGeoB, 32, false],
-    ];
-    const rightPositions: [number, number, THREE.BufferGeometry, number, boolean][] = [
-      [15.5, -6, bldgGeoC, 16, false],
-      [16.2, 8, bldgGeoB, 32, true],
-      [25.5, 1, bldgGeoA, 22, false],
-    ];
-
-    [...leftPositions, ...rightPositions].forEach(([bx, bz, geo, h, hasSpire]) => {
-      const bldg = new THREE.Mesh(geo, mats.buildingMat);
-      bldg.position.set(bx, h / 2 - 0.2, bz);
-      group.add(bldg);
-
-      const cap = new THREE.Mesh(roofCapGeo, roofCapMat);
-      cap.position.set(bx, h + 0.1, bz);
-      group.add(cap);
-
-      if (hasSpire) {
-        const spire = new THREE.Mesh(spireGeo, mats.pylonBody);
-        spire.position.set(bx, h + 2.7, bz);
-        group.add(spire);
-        const tip = new THREE.Mesh(beaconTipGeo, mats.omniGlow);
-        tip.position.set(bx, h + 5.15, bz);
-        group.add(tip);
-      }
-    });
+    const roofCaps = new THREE.Mesh(mergedRoofCapGeo, roofCapMat);
+    group.add(roofCaps);
 
     chunks.push({ group, z });
   }
@@ -493,6 +532,9 @@ export class WorldEntityBuilder {
   private localMats: THREE.Material[] = [];
   private mats: GameMaterialLibrary;
   private nextId = 1;
+  private trainMaterials: THREE.Material[];
+  private obstaclePools: Map<ObstacleKind, ActiveObstacle[]> = new Map();
+  private collectiblePools: Map<CollectibleKind, ActiveCollectible[]> = new Map();
 
   // Shared obstacle geometries
   private barrierPostGeo: THREE.CylinderGeometry;
@@ -696,6 +738,101 @@ export class WorldEntityBuilder {
         color: 0x020408,
       })
     );
+    this.trainMaterials = [
+      this.mats.trainBody, // +X side (subway-train-side.svg)
+      this.mats.trainBody, // -X side (subway-train-side.svg)
+      this.mats.trainRoof, // +Y roof deck
+      this.mats.trainCabHull, // -Y underside
+      this.mats.trainFront, // +Z front cab (subway-train-front.svg)
+      this.mats.trainFront, // -Z rear cab
+    ];
+  }
+
+  public acquireObstacle(
+    kind: ObstacleKind,
+    lane: number,
+    z: number,
+    speedOffset = 0
+  ): ActiveObstacle {
+    const pool = this.obstaclePools.get(kind);
+    if (pool && pool.length > 0) {
+      const obs = pool.pop()!;
+      const x = LANE_X[lane];
+      obs.id = this.nextId++;
+      obs.lane = lane;
+      obs.x = x;
+      obs.y = 0;
+      obs.z = z;
+      obs.prevZ = z;
+      obs.speedOffset = kind === 'moving_train' ? speedOffset : 0;
+      obs.smashed = false;
+      obs.nearMissAwarded = false;
+      obs.warningFired = false;
+      if (kind === 'drone') {
+        obs.minY = 1.24;
+        obs.maxY = 1.82;
+      }
+      obs.mesh.position.set(x, 0, z);
+      obs.mesh.rotation.set(0, 0, 0);
+      obs.mesh.scale.set(1, 1, 1);
+      obs.mesh.visible = true;
+      if (obs.beamMesh) obs.beamMesh.scale.set(1, 1, 1);
+      if (obs.rotorA) obs.rotorA.rotation.set(0, 0, 0);
+      if (obs.rotorB) obs.rotorB.rotation.set(0, 0, 0);
+      if (obs.headlightBeam) obs.headlightBeam.visible = true;
+      return obs;
+    }
+    return this.createObstacle(kind, lane, z, speedOffset);
+  }
+
+  public releaseObstacle(obs: ActiveObstacle): void {
+    obs.mesh.visible = false;
+    let pool = this.obstaclePools.get(obs.kind);
+    if (!pool) {
+      pool = [];
+      this.obstaclePools.set(obs.kind, pool);
+    }
+    if (pool.length < 28) {
+      pool.push(obs);
+    }
+  }
+
+  public acquireCollectible(
+    kind: CollectibleKind,
+    lane: number,
+    y: number,
+    z: number
+  ): ActiveCollectible {
+    const pool = this.collectiblePools.get(kind);
+    if (pool && pool.length > 0) {
+      const item = pool.pop()!;
+      const x = LANE_X[lane];
+      item.id = this.nextId++;
+      item.lane = lane;
+      item.x = x;
+      item.y = y;
+      item.z = z;
+      item.collected = false;
+      item.mesh.position.set(x, y, z);
+      item.mesh.rotation.set(0, 0, 0);
+      item.mesh.scale.set(1, 1, 1);
+      item.mesh.visible = true;
+      return item;
+    }
+    return this.createCollectible(kind, lane, y, z);
+  }
+
+  public releaseCollectible(item: ActiveCollectible): void {
+    item.mesh.visible = false;
+    let pool = this.collectiblePools.get(item.kind);
+    if (!pool) {
+      pool = [];
+      this.collectiblePools.set(item.kind, pool);
+    }
+    const maxCap = item.kind === 'orb' ? 160 : 28;
+    if (pool.length < maxCap) {
+      pool.push(item);
+    }
   }
 
   public createObstacle(kind: ObstacleKind, lane: number, z: number, speedOffset = 0): ActiveObstacle {
@@ -787,14 +924,7 @@ export class WorldEntityBuilder {
 
     if (kind === 'hover_train' || kind === 'moving_train') {
       // Composite 12-part Bellwood Subway Express Car with standalone SVG textures
-      const body = new THREE.Mesh(this.trainHullGeo, [
-        this.mats.trainBody, // +X side (subway-train-side.svg)
-        this.mats.trainBody, // -X side (subway-train-side.svg)
-        this.mats.trainRoof, // +Y roof deck
-        this.mats.trainCabHull, // -Y underside
-        this.mats.trainFront, // +Z front cab (subway-train-front.svg)
-        this.mats.trainFront, // -Z rear cab
-      ]);
+      const body = new THREE.Mesh(this.trainHullGeo, this.trainMaterials);
       body.position.set(0, 1.70, 0); // Top surface sits cleanly at y = 3.02
       body.castShadow = true;
       body.receiveShadow = true;
@@ -1119,6 +1249,8 @@ export class WorldEntityBuilder {
   }
 
   public dispose(): void {
+    this.obstaclePools.clear();
+    this.collectiblePools.clear();
     this.geos.forEach((g) => g.dispose());
     this.localMats.forEach((m) => m.dispose());
   }

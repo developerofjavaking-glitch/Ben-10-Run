@@ -1,6 +1,6 @@
 import { Award, Check, Eye, Hand, Lock, Settings, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion, useDragControls } from 'motion/react';
-import { useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { HeroForm } from '../game/characterModels';
 import {
   AchievementId,
@@ -29,6 +29,8 @@ const HERO_ICONS: Record<HeroForm, AnimatedIconName> = {
   heatblast: 'heatblast',
   fourarms: 'fourarms',
 };
+
+const HERO_MAP = new Map(HERO_CATALOG.map((h) => [h.id, h]));
 
 const UPGRADE_META: Record<
   PowerUpUpgradeKind,
@@ -93,7 +95,7 @@ interface ShopModalProps {
   onToggleArmBooster: (kind: BoosterKind) => void;
 }
 
-export function ShopModal({
+export const ShopModal = memo(function ShopModal({
   open,
   activeTab,
   onTabChange,
@@ -485,7 +487,7 @@ export function ShopModal({
       )}
     </AnimatePresence>
   );
-}
+});
 
 interface MissionsModalProps {
   open: boolean;
@@ -494,7 +496,7 @@ interface MissionsModalProps {
   onClaimMission: (missionId: DailyMission['id']) => void;
 }
 
-export function MissionsModal({
+export const MissionsModal = memo(function MissionsModal({
   open,
   onClose,
   progression,
@@ -650,7 +652,7 @@ export function MissionsModal({
       )}
     </AnimatePresence>
   );
-}
+});
 
 interface LoadoutDrawerProps {
   open: boolean;
@@ -663,7 +665,7 @@ interface LoadoutDrawerProps {
   onOpenShop: (tab: ShopTab) => void;
 }
 
-export function LoadoutDrawer({
+export const LoadoutDrawer = memo(function LoadoutDrawer({
   open,
   onClose,
   progression,
@@ -917,7 +919,7 @@ export function LoadoutDrawer({
       )}
     </AnimatePresence>
   );
-}
+});
 
 interface SettingsModalProps {
   open: boolean;
@@ -927,7 +929,7 @@ interface SettingsModalProps {
   onUpdateSettings: (next: GameSettings) => void;
 }
 
-export function SettingsModal({
+export const SettingsModal = memo(function SettingsModal({
   open,
   onClose,
   settings,
@@ -1199,7 +1201,7 @@ export function SettingsModal({
       )}
     </AnimatePresence>
   );
-}
+});
 
 interface AchievementsModalProps {
   open: boolean;
@@ -1208,7 +1210,7 @@ interface AchievementsModalProps {
   onClaimAchievement: (id: AchievementId) => void;
 }
 
-export function AchievementsModal({
+export const AchievementsModal = memo(function AchievementsModal({
   open,
   onClose,
   progression,
@@ -1216,8 +1218,14 @@ export function AchievementsModal({
 }: AchievementsModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useAccessibleModal(open, panelRef, onClose);
-  const items = getAchievementList(progression);
-  const completedCount = items.filter((a) => a.completed).length;
+  const items = useMemo(
+    () => (open ? getAchievementList(progression) : []),
+    [open, progression]
+  );
+  const completedCount = useMemo(
+    () => items.filter((a) => a.completed).length,
+    [items]
+  );
 
   return (
     <AnimatePresence>
@@ -1340,7 +1348,7 @@ export function AchievementsModal({
       )}
     </AnimatePresence>
   );
-}
+});
 
 interface BestRunsModalProps {
   open: boolean;
@@ -1348,10 +1356,13 @@ interface BestRunsModalProps {
   progression: ProgressionState;
 }
 
-export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps) {
+export const BestRunsModal = memo(function BestRunsModal({
+  open,
+  onClose,
+  progression,
+}: BestRunsModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useAccessibleModal(open, panelRef, onClose);
-  const heroMap = new Map(HERO_CATALOG.map((h) => [h.id, h]));
 
   return (
     <AnimatePresence>
@@ -1415,7 +1426,7 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
                 </div>
               ) : (
                 progression.bestRuns.map((run, index) => {
-                  const heroMeta = heroMap.get(run.hero) ?? HERO_CATALOG[0];
+                  const heroMeta = HERO_MAP.get(run.hero) ?? HERO_CATALOG[0];
                   return (
                     <div
                       key={run.id}
@@ -1470,4 +1481,4 @@ export function BestRunsModal({ open, onClose, progression }: BestRunsModalProps
       )}
     </AnimatePresence>
   );
-}
+});

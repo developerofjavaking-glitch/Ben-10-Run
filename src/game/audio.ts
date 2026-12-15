@@ -41,13 +41,18 @@ const RUN_PATTERN = [130.81, 130.81, 196.0, 233.08, 174.61, 196.0, 261.63, 233.0
 class SoundManager {
   private pools = new Map<SfxKey, HTMLAudioElement[]>();
   private poolIdx = new Map<SfxKey, number>();
+  private sfxBuffers = new Map<SfxKey, AudioBuffer>();
+  private sfxDecodeStarted = false;
   private muted = false;
   private sfxVolume = 0.78;
   private musicVolume = 0.42;
   private initialized = false;
   private unlocked = false;
+  private htmlAudioPrimed = false;
+  private htmlAudioPriming = false;
 
-  private musicCtx: AudioContext | null = null;
+  private audioCtx: AudioContext | null = null;
+  private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private musicContext: MusicContext = 'none';
   private musicTimer: number | null = null;
@@ -93,22 +98,56 @@ class SoundManager {
         pool[i].volume = v;
       }
     });
+    if (this.audioCtx && this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(
+        this.muted ? 0 : this.sfxVolume,
+        this.audioCtx.currentTime,
+        0.02
+      );
+    }
   }
 
-  private ensureMusicNodes(): void {
-    if (typeof window === 'undefined') return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+  private ensureAudioNodes(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
 
-    if (!this.musicCtx) {
-      this.musicCtx = new AudioCtx();
-      this.musicGain = this.musicCtx.createGain();
+    if (!this.audioCtx) {
+      this.audioCtx = new AudioCtx();
+      this.musicGain = this.audioCtx.createGain();
       this.musicGain.gain.value = this.getEffectiveMusicGain();
-      this.musicGain.connect(this.musicCtx.destination);
+      this.musicGain.connect(this.audioCtx.destination);
+
+      this.sfxGain = this.audioCtx.createGain();
+      this.sfxGain.gain.value = this.muted ? 0 : this.sfxVolume;
+      this.sfxGain.connect(this.audioCtx.destination);
     }
-    if (this.musicCtx.state === 'suspended') {
-      this.musicCtx.resume().catch(() => {});
+    if (this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
     }
+    return this.audioCtx;
+  }
+
+  private preloadSfxBuffers(): void {
+    if (this.sfxDecodeStarted || typeof fetch !== 'function') return;
+    const ctx = this.ensureAudioNodes();
+    if (!ctx) return;
+    this.sfxDecodeStarted = true;
+
+    (Object.keys(SFX_SOURCES) as SfxKey[]).forEach((key) => {
+      const { url } = SFX_SOURCES[key];
+      void fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('fetch failed'))))
+        .then((buf) => ctx.decodeAudioData(buf))
+        .then((decoded) => {
+          this.sfxBuffers.set(key, decoded);
+        })
+        .catch(() => {
+          // Keep HTMLAudioElement fallback if decodeAudioData is unavailable
+        });
+    });
   }
 
   private getEffectiveMusicGain(): number {
@@ -118,8 +157,8 @@ class SoundManager {
   }
 
   private syncMusicGain(): void {
-    if (!this.musicCtx || !this.musicGain) return;
-    this.musicGain.gain.setTargetAtTime(this.getEffectiveMusicGain(), this.musicCtx.currentTime, 0.08);
+    if (!this.audioCtx || !this.musicGain) return;
+    this.musicGain.gain.setTargetAtTime(this.getEffectiveMusicGain(), this.audioCtx.currentTime, 0.08);
   }
 
   private scheduleMusicTick = (): void => {
@@ -133,8 +172,7 @@ class SoundManager {
       return;
     }
 
-    this.ensureMusicNodes();
-    const ctx = this.musicCtx;
+    const ctx = this.ensureAudioNodes();
     const gain = this.musicGain;
     if (!ctx || !gain || ctx.state !== 'running') return;
 
@@ -176,7 +214,7 @@ class SoundManager {
     if (!this.unlocked || this.muted || this.musicVolume <= 0.005 || this.musicContext === 'none') {
       return;
     }
-    this.ensureMusicNodes();
+    this.ensureAudioNodes();
     const intervalMs = this.musicContext === 'run' ? 235 : 440;
     this.musicTimer = window.setInterval(this.scheduleMusicTick, intervalMs);
   }
@@ -209,46 +247,71 @@ class SoundManager {
   }
 
   public unlock(): void {
+    // Fast-path: zero work on every tap/key press once unlocked and AudioContext is running
+    if (this.unlocked && this.htmlAudioPrimed) {
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return;
+    }
+
     if (!this.initialized) this.init();
     if (typeof Audio === 'undefined') return;
+
+    this.ensureAudioNodes();
+    this.preloadSfxBuffers();
+
     if (!this.unlocked) {
       this.unlocked = true;
       this.restartMusicLoop();
     } else {
       this.resumeIfNeeded();
     }
-    if (this.muted) return;
 
-    // Prime a dedicated silent audio instance so pooled SFX elements are never paused mid-play
+    if (this.muted || this.htmlAudioPrimed || this.htmlAudioPriming) return;
+
+    // Prime HTMLAudio once so pooled fallback elements are unlocked without per-tap allocations
+    this.htmlAudioPriming = true;
     try {
       const primer = new Audio(SFX_SOURCES.lane.url);
       primer.volume = 0;
       const p = primer.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
+          this.htmlAudioPrimed = true;
+          this.htmlAudioPriming = false;
           primer.pause();
           primer.src = '';
         }).catch(() => {
-          if (!this.musicCtx || this.musicCtx.state !== 'running') {
+          this.htmlAudioPriming = false;
+          if (!this.audioCtx || this.audioCtx.state !== 'running') {
             this.unlocked = false;
             this.restartMusicLoop();
           }
         });
+      } else {
+        this.htmlAudioPrimed = true;
+        this.htmlAudioPriming = false;
       }
     } catch {
-      if (!this.musicCtx || this.musicCtx.state !== 'running') {
+      this.htmlAudioPriming = false;
+      if (!this.musicCtxRunning()) {
         this.unlocked = false;
         this.restartMusicLoop();
       }
     }
   }
 
+  private musicCtxRunning(): boolean {
+    return Boolean(this.audioCtx && this.audioCtx.state === 'running');
+  }
+
   public resumeIfNeeded(): void {
-    if (!this.unlocked || this.muted || this.musicVolume <= 0.005 || this.musicContext === 'none') {
+    if (!this.unlocked || this.muted) {
       return;
     }
-    if (this.musicCtx && this.musicCtx.state === 'suspended') {
-      this.musicCtx.resume().catch(() => {});
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
     }
   }
 
@@ -259,6 +322,7 @@ class SoundManager {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     safeSetItem('ben10run_muted', String(muted));
+    this.refreshPoolVolumes();
     this.restartMusicLoop();
   }
 
@@ -271,6 +335,26 @@ class SoundManager {
     if (this.muted || this.sfxVolume <= 0.005) return;
     if (!this.initialized) this.init();
 
+    const safeRate = Number.isFinite(playbackRate) ? Math.max(0.5, Math.min(2.5, playbackRate)) : 1.0;
+
+    // Prefer decoded WebAudio buffer playback for zero-hitch rapid SFX (e.g. orb chains)
+    const buffer = this.sfxBuffers.get(key);
+    if (buffer && this.audioCtx && this.sfxGain && this.audioCtx.state === 'running') {
+      try {
+        const src = this.audioCtx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = safeRate;
+        const perKeyGain = this.audioCtx.createGain();
+        perKeyGain.gain.value = SFX_SOURCES[key].volume;
+        src.connect(perKeyGain);
+        perKeyGain.connect(this.sfxGain);
+        src.start();
+        return;
+      } catch {
+        // Fallback to HTMLAudio pool below
+      }
+    }
+
     const pool = this.pools.get(key);
     if (!pool || pool.length === 0) return;
 
@@ -279,7 +363,7 @@ class SoundManager {
     this.poolIdx.set(key, (idx + 1) % pool.length);
 
     try {
-      audio.playbackRate = Number.isFinite(playbackRate) ? playbackRate : 1.0;
+      audio.playbackRate = safeRate;
       audio.currentTime = 0;
       const p = audio.play();
       if (p && typeof p.catch === 'function') {

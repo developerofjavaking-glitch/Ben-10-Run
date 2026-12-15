@@ -1047,14 +1047,16 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   deathRing.visible = false;
   wrapper.add(deathRing);
 
+  const FORM_KEYS: readonly HeroForm[] = ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'];
   let activeForm: HeroForm = 'ben';
   let runPhase = 0;
 
   const setForm = (form: HeroForm) => {
     activeForm = form;
-    (Object.keys(forms) as HeroForm[]).forEach((k) => {
+    for (let i = 0; i < FORM_KEYS.length; i++) {
+      const k = FORM_KEYS[i];
       forms[k].root.visible = k === form;
-    });
+    }
   };
 
   const setPowerVisuals = (
@@ -1064,7 +1066,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     jetpackRig.visible = opts.jetpack;
     if (opts.jetpack) {
       const flicker = 0.85 + Math.sin(elapsed * 42) * 0.25;
-      jpFlames.forEach((f) => f.scale.set(1, flicker, 1));
+      for (let i = 0; i < jpFlames.length; i++) {
+        jpFlames[i].scale.set(1, flicker, 1);
+      }
     }
 
     shieldRig.visible = opts.shield;
@@ -1136,9 +1140,11 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * (0.18 + poseWave * 0.3);
       }
       if (hero.flameParts) {
-        hero.flameParts.forEach((p, idx) => {
-          p.scale.setScalar(0.92 + poseWave * 0.28 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14);
-        });
+        for (let idx = 0; idx < hero.flameParts.length; idx++) {
+          hero.flameParts[idx].scale.setScalar(
+            0.92 + poseWave * 0.28 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14
+          );
+        }
       }
       const poseScale = 1 + poseWave * 0.06;
       hero.bodyPivot.scale.set(poseScale, poseScale, poseScale);
@@ -1211,9 +1217,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.22;
     }
     if (hero.flameParts) {
-      hero.flameParts.forEach((p, idx) => {
-        p.scale.setScalar(0.9 + Math.sin(elapsed * 22 + idx * 1.4) * 0.16);
-      });
+      for (let idx = 0; idx < hero.flameParts.length; idx++) {
+        hero.flameParts[idx].scale.setScalar(0.9 + Math.sin(elapsed * 22 + idx * 1.4) * 0.16);
+      }
     }
 
     // Squash & stretch on jump/landing
@@ -1225,7 +1231,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     deathRing.visible = false;
     deathRing.scale.setScalar(1);
     deathRingMat.opacity = 0;
-    (Object.keys(forms) as HeroForm[]).forEach((formKey) => {
+    for (let i = 0; i < FORM_KEYS.length; i++) {
+      const formKey = FORM_KEYS[i];
       const hero = forms[formKey];
       const baseHeight = formKey === 'ben' ? 0.88 : formKey === 'fourarms' ? 0.98 : 0.94;
       hero.bodyPivot.position.set(0, baseHeight, 0);
@@ -1240,11 +1247,13 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       if (hero.extraRightArm) hero.extraRightArm.rotation.set(0, 0, 0);
       if (hero.tailGroup) hero.tailGroup.rotation.set(0, 0, 0);
       if (hero.flameParts) {
-        hero.flameParts.forEach((p) => p.scale.setScalar(1));
+        for (let idx = 0; idx < hero.flameParts.length; idx++) {
+          hero.flameParts[idx].scale.setScalar(1);
+        }
       }
       hero.contactShadow.visible = true;
       hero.contactShadow.scale.set(1, 1, 1);
-    });
+    }
   };
 
   const updateDeathAnimation = (
@@ -1339,9 +1348,11 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     // Sputtering embers for Heatblast during crash/KO
     if (hero.flameParts) {
       const emberScale = Math.max(0.32, 0.95 - p * 0.63);
-      hero.flameParts.forEach((fp, idx) => {
-        fp.scale.setScalar(emberScale + Math.sin(elapsed * 14 + idx * 1.4) * 0.06);
-      });
+      for (let idx = 0; idx < hero.flameParts.length; idx++) {
+        hero.flameParts[idx].scale.setScalar(
+          emberScale + Math.sin(elapsed * 14 + idx * 1.4) * 0.06
+        );
+      }
     }
   };
 

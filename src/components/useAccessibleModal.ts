@@ -50,7 +50,7 @@ export function useAccessibleModal(
 
       if (e.key === 'Escape' && onCloseRef.current) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         onCloseRef.current();
         return;
       }

@@ -1,25 +1,51 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
-      <stop offset="0%" stop-color="#112419" />
-      <stop offset="100%" stop-color="#070d12" />
+    <radialGradient id="bg" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#173824" />
+      <stop offset="65%" stop-color="#0a1614" />
+      <stop offset="100%" stop-color="#05090d" />
     </radialGradient>
     <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#475569" />
-      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="45%" stop-color="#334155" />
       <stop offset="100%" stop-color="#0f172a" />
     </linearGradient>
-    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#a3ff57" />
+    <radialGradient id="coreGlow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#e5ff80" />
+      <stop offset="48%" stop-color="#4ade80" />
+      <stop offset="100%" stop-color="#15803d" />
+    </radialGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ccff66" />
       <stop offset="100%" stop-color="#22c55e" />
     </linearGradient>
   </defs>
+
+  <!-- Rounded PWA Tile -->
   <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <circle cx="256" cy="256" r="196" fill="url(#rim)" stroke="#39e600" stroke-width="12" />
-  <circle cx="256" cy="256" r="158" fill="#070d12" stroke="#1e293b" stroke-width="8" />
-  <path d="M 140 144 L 372 144 L 256 256 Z" fill="url(#green)" />
-  <path d="M 140 368 L 372 368 L 256 256 Z" fill="url(#green)" />
-  <polygon points="122,172 204,256 122,340" fill="#0f172a" stroke="#334155" stroke-width="6" />
-  <polygon points="390,172 308,256 390,340" fill="#0f172a" stroke="#334155" stroke-width="6" />
-  <circle cx="256" cy="256" r="154" fill="none" stroke="#65ff2e" stroke-opacity="0.35" stroke-width="6" />
+  <rect x="14" y="14" width="484" height="484" rx="98" fill="none" stroke="#39e600" stroke-opacity="0.22" stroke-width="4" />
+
+  <!-- Outer Gunmetal Omnitrix Bezel -->
+  <circle cx="256" cy="256" r="198" fill="url(#rim)" stroke="#39e600" stroke-width="10" />
+  <circle cx="256" cy="256" r="168" fill="#070d14" stroke="#1e293b" stroke-width="6" />
+
+  <!-- Glowing Dial Plate -->
+  <circle cx="256" cy="256" r="150" fill="url(#coreGlow)" />
+
+  <!-- Upper & Lower Hourglass Void -->
+  <polygon points="146,146 366,146 256,256" fill="#070d14" />
+  <polygon points="146,366 366,366 256,256" fill="#070d14" />
+
+  <!-- Beveled Side Wings -->
+  <polygon points="142,158 244,256 142,354 114,312 114,200" fill="url(#blade)" stroke="#070d14" stroke-width="10" stroke-linejoin="round" />
+  <polygon points="370,158 268,256 370,354 398,312 398,200" fill="url(#blade)" stroke="#070d14" stroke-width="10" stroke-linejoin="round" />
+
+  <!-- 4 Calibration Lock Pins -->
+  <circle cx="256" cy="74" r="15" fill="#84ff4d" stroke="#070d14" stroke-width="5" />
+  <circle cx="256" cy="438" r="15" fill="#84ff4d" stroke="#070d14" stroke-width="5" />
+  <circle cx="74" cy="256" r="15" fill="#84ff4d" stroke="#070d14" stroke-width="5" />
+  <circle cx="438" cy="256" r="15" fill="#84ff4d" stroke="#070d14" stroke-width="5" />
+
+  <!-- Glass Specular Highlight Arc -->
+  <path d="M 148 166 A 136 136 0 0 1 350 154" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="10" stroke-linecap="round" />
 </svg>

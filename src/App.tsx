@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -238,6 +238,7 @@ export default function App() {
   const [shareCopied, setShareCopied] = useState(false);
   const [autoQualityToast, setAutoQualityToast] = useState(false);
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
+  const [bootAntialias, setBootAntialias] = useState<boolean | undefined>(undefined);
   const pauseModalRef = useRef<HTMLDivElement | null>(null);
   const reviveModalRef = useRef<HTMLDivElement | null>(null);
   const gameOverModalRef = useRef<HTMLDivElement | null>(null);
@@ -402,6 +403,7 @@ export default function App() {
 
         mountedEngine = engine;
         engineRef.current = engine;
+        setBootAntialias(engine.getBootAntialias());
         setEngineError(null);
         setEngineReady(true);
 
@@ -797,16 +799,23 @@ export default function App() {
       ? Math.max(0, Math.min(100, (hud.formTimer / hud.formDuration) * 100))
       : 0;
 
-  const levelInfo = getLevelInfo(progression.xp);
-  const streakStatus = getDailyStreakStatus(progression);
+  const levelInfo = useMemo(() => getLevelInfo(progression.xp), [progression.xp]);
+  const streakStatus = useMemo(() => getDailyStreakStatus(progression), [progression]);
   const armedBoostersCount =
     (progression.armedBoosters.headstart ? 1 : 0) +
     (progression.armedBoosters.startShield ? 1 : 0);
-  const claimableMissionsCount = progression.missions.filter(
-    (m) => !m.claimed && m.progress >= m.target
-  ).length;
-  const claimableAchievementsCount = getClaimableAchievementsCount(progression);
-  const completedMissionsCount = progression.missions.filter((m) => m.progress >= m.target).length;
+  const claimableMissionsCount = useMemo(
+    () => progression.missions.filter((m) => !m.claimed && m.progress >= m.target).length,
+    [progression.missions]
+  );
+  const claimableAchievementsCount = useMemo(
+    () => getClaimableAchievementsCount(progression),
+    [progression]
+  );
+  const completedMissionsCount = useMemo(
+    () => progression.missions.filter((m) => m.progress >= m.target).length,
+    [progression.missions]
+  );
 
   const activePowerUps: {
     kind: PowerUpKind | 'turbo';
@@ -1266,7 +1275,7 @@ export default function App() {
         open={hud.phase === 'title' && loadoutOpen}
         onClose={closeLoadout}
         progression={progression}
-        previewForm={hud.form}
+        previewForm={hud.phase === 'title' ? hud.form : progression.equippedHero}
         onPreviewOrSelectHero={handlePreviewOrSelectHero}
         onBuyOrEquipHero={handleBuyOrEquipHero}
         onToggleArmBooster={handleToggleArmBooster}
@@ -1277,7 +1286,7 @@ export default function App() {
         open={settingsOpen}
         onClose={closeSettings}
         settings={settings}
-        bootAntialias={engineRef.current?.getBootAntialias()}
+        bootAntialias={bootAntialias}
         onUpdateSettings={handleUpdateSettings}
       />
 
@@ -1287,7 +1296,7 @@ export default function App() {
         onTabChange={setShopTab}
         onClose={closeShop}
         progression={progression}
-        previewForm={hud.form}
+        previewForm={hud.phase === 'title' ? hud.form : progression.equippedHero}
         onPreviewHero={handlePreviewOnly}
         onBuyOrEquipHero={handleBuyOrEquipHero}
         onUpgradePowerUp={handleUpgradePowerUp}

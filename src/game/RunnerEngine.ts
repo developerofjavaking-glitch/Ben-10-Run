@@ -16,6 +16,7 @@ import {
   ActiveCollectible,
   ActiveObstacle,
   CHUNK_LEN,
+  CollectibleKind,
   createLobbySlidingDoors,
   createParticleBurstPool,
   createSentryBossRig,
@@ -24,6 +25,7 @@ import {
   createTrackChunks,
   LANE_X,
   NUM_CHUNKS,
+  ObstacleKind,
   ParticleBurstPool,
   SentryBossRig,
   SpeedLinePool,
@@ -644,15 +646,97 @@ export class RunnerEngine {
     this.spawnLobbyTrains();
     this.populateInitialWave(-60);
 
-    if (!this.isSoftwareGl && !this.isContextLost()) {
-      this.renderer.compile(this.scene, this.camera);
+    this.precompileShaders();
+  }
+
+  private precompileShaders(): void {
+    if (this.isSoftwareGl || this.isContextLost()) return;
+    const formsToRestore = this.phase === 'title' ? this.previewForm : this.activeForm;
+    const allForms: HeroForm[] = ['ben', 'xlr8', 'diamondhead', 'heatblast', 'fourarms'];
+    for (let i = 0; i < allForms.length; i++) {
+      this.hero.forms[allForms[i]].root.visible = true;
     }
+    this.hero.setPowerVisuals(
+      { jetpack: true, magnet: true, shield: true, multiplier: true, overdrive: true },
+      0
+    );
+    this.bossRig.update(true, 0, [true, true, true], true);
+
+    const obsKinds: ObstacleKind[] = [
+      'low_barrier',
+      'laser_gate',
+      'hover_train',
+      'moving_train',
+      'ramp',
+      'drone',
+      'rail_gap',
+    ];
+    const colKinds: CollectibleKind[] = [
+      'orb',
+      'core',
+      'jetpack',
+      'magnet',
+      'multiplier',
+      'shield',
+      'speed_pad',
+    ];
+    const tempObs: ActiveObstacle[] = [];
+    const tempCol: ActiveCollectible[] = [];
+
+    for (let i = 0; i < obsKinds.length; i++) {
+      const o = this.entityBuilder.acquireObstacle(obsKinds[i], 1, -24, 0);
+      this.scene.add(o.mesh);
+      tempObs.push(o);
+    }
+    for (let i = 0; i < colKinds.length; i++) {
+      const c = this.entityBuilder.acquireCollectible(colKinds[i], 1, 1.0, -24);
+      this.scene.add(c.mesh);
+      tempCol.push(c);
+    }
+
+    this.renderer.compile(this.scene, this.camera);
+
+    for (let i = 0; i < tempObs.length; i++) {
+      this.scene.remove(tempObs[i].mesh);
+      this.entityBuilder.releaseObstacle(tempObs[i]);
+    }
+    for (let i = 0; i < tempCol.length; i++) {
+      this.scene.remove(tempCol[i].mesh);
+      this.entityBuilder.releaseCollectible(tempCol[i]);
+    }
+
+    this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.hero.setPowerVisuals(
+      {
+        jetpack: this.jetpackTimer > 0,
+        magnet: this.magnetTimer > 0,
+        shield: this.shieldTimer > 0,
+        multiplier: this.multiplierTimer > 0 || this.surgeTimer > 0,
+        overdrive: this.surgeTimer > 0,
+      },
+      0
+    );
+    this.hero.setForm(formsToRestore);
+  }
+
+  private removeObstacleAt(index: number): void {
+    const o = this.obstacles[index];
+    this.scene.remove(o.mesh);
+    this.entityBuilder.releaseObstacle(o);
+    this.obstacles.splice(index, 1);
+  }
+
+  private removeCollectibleAt(index: number): void {
+    const c = this.collectibles[index];
+    this.scene.remove(c.mesh);
+    this.entityBuilder.releaseCollectible(c);
+    this.collectibles.splice(index, 1);
   }
 
   private spawnLobbyTrains(): void {
     this.clearLobbyTrains();
-    const rightTrain = this.entityBuilder.createObstacle('hover_train', 2, -3.8, 0);
-    const shuttleTrain = this.entityBuilder.createObstacle('hover_train', 0, -48, 0);
+    const rightTrain = this.entityBuilder.acquireObstacle('hover_train', 2, -3.8, 0);
+    const shuttleTrain = this.entityBuilder.acquireObstacle('hover_train', 0, -48, 0);
     const doors = createLobbySlidingDoors(this.mats);
     shuttleTrain.mesh.add(doors.leftDoor, doors.rightDoor);
     this.lobbyShuttleTrain = shuttleTrain;
@@ -662,7 +746,17 @@ export class RunnerEngine {
   }
 
   private clearLobbyTrains(): void {
-    this.lobbyTrains.forEach((t) => this.scene.remove(t.mesh));
+    if (this.lobbyShuttleTrain && this.lobbyShuttleDoors) {
+      this.lobbyShuttleTrain.mesh.remove(
+        this.lobbyShuttleDoors.leftDoor,
+        this.lobbyShuttleDoors.rightDoor
+      );
+    }
+    for (let i = 0; i < this.lobbyTrains.length; i++) {
+      const t = this.lobbyTrains[i];
+      this.scene.remove(t.mesh);
+      this.entityBuilder.releaseObstacle(t);
+    }
     this.lobbyTrains = [];
     this.lobbyShuttleTrain = null;
     if (this.lobbyShuttleDoors) {
@@ -681,8 +775,16 @@ export class RunnerEngine {
   }
 
   private clearEntities(): void {
-    this.obstacles.forEach((o) => this.scene.remove(o.mesh));
-    this.collectibles.forEach((c) => this.scene.remove(c.mesh));
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      this.scene.remove(o.mesh);
+      this.entityBuilder.releaseObstacle(o);
+    }
+    for (let i = 0; i < this.collectibles.length; i++) {
+      const c = this.collectibles[i];
+      this.scene.remove(c.mesh);
+      this.entityBuilder.releaseCollectible(c);
+    }
     this.obstacles = [];
     this.collectibles = [];
   }
@@ -759,7 +861,7 @@ export class RunnerEngine {
     const wave = buildWaveSpecs(dist, shuffleLanes, pattern);
     for (let i = 0; i < wave.obstacles.length; i++) {
       const spec = wave.obstacles[i];
-      const obs = this.entityBuilder.createObstacle(
+      const obs = this.entityBuilder.acquireObstacle(
         spec.kind,
         spec.lane,
         z + spec.zOffset,
@@ -771,7 +873,7 @@ export class RunnerEngine {
 
     for (let i = 0; i < wave.collectibles.length; i++) {
       const spec = wave.collectibles[i];
-      const item = this.entityBuilder.createCollectible(spec.kind, spec.lane, spec.y, z + spec.zOffset);
+      const item = this.entityBuilder.acquireCollectible(spec.kind, spec.lane, spec.y, z + spec.zOffset);
       this.collectibles.push(item);
       this.scene.add(item.mesh);
     }
@@ -1123,6 +1225,8 @@ export class RunnerEngine {
   public togglePause(): void {
     if (this.phase === 'playing') {
       this.phase = 'paused';
+      this.swipePointerId = null;
+      this.swipeConsumed = false;
       soundManager.setMusicContext('none');
       this.saveRecords();
       this.emitHud();
@@ -1358,19 +1462,20 @@ export class RunnerEngine {
       const o = this.obstacles[i];
       if (o.smashed || o.kind === 'ramp' || o.kind === 'rail_gap') continue;
       if (o.kind !== 'hover_train' && o.kind !== 'moving_train' && o.z >= -24 && o.z <= 4) {
-        o.smashed = true;
-        this.scene.remove(o.mesh);
+        const ox = o.x;
+        const oz = o.z;
+        const oy = Math.max(0.8, o.minY + 0.5);
+        this.removeObstacleAt(i);
         this.smashedCount += 1;
         this.score += 150 * (this.multiplierTimer > 0 ? 2 : 1) * 2;
-        this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0x84ff4d, 12, 8);
+        this.particles.spawn(ox, oy, oz, 0x84ff4d, 12, 8);
       }
     }
     this.emitHud();
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
-    if (e.repeat) return;
-    if (this.uiBlocked) return;
+    if (e.defaultPrevented || e.repeat || this.uiBlocked) return;
     const code = e.code;
 
     if (code === 'Escape' || code === 'KeyP') {
@@ -1442,7 +1547,7 @@ export class RunnerEngine {
           if (Math.random() < 0.35) {
             skyLane = Math.max(0, Math.min(2, skyLane + (Math.random() < 0.5 ? -1 : 1)));
           }
-          const orb = this.entityBuilder.createCollectible('orb', skyLane, 4.65, z);
+          const orb = this.entityBuilder.acquireCollectible('orb', skyLane, 4.65, z);
           this.collectibles.push(orb);
           this.scene.add(orb.mesh);
         }
@@ -1554,9 +1659,7 @@ export class RunnerEngine {
     this.lastPixelRatio = 0;
     this.rebuildEnvTexture();
     this.applyQualityMode(this.effectiveQuality);
-    if (!this.isSoftwareGl && !this.isContextLost()) {
-      this.renderer.compile(this.scene, this.camera);
-    }
+    this.precompileShaders();
     this.clock.getDelta();
     this.tick();
   };
@@ -1594,6 +1697,7 @@ export class RunnerEngine {
     const canvas = this.renderer.domElement;
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
@@ -1610,6 +1714,7 @@ export class RunnerEngine {
     const canvas = this.renderer.domElement;
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('resize', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('pointerdown', this.handleAudioUnlock);
@@ -1696,6 +1801,7 @@ export class RunnerEngine {
     this.reviveCountdown = 0;
     this.invulnTimer = TUNING.REVIVE_INVULN_DURATION;
     this.reviveSlowTimer = TUNING.REVIVE_SLOW_DURATION;
+    this.slowMoTimer = 0;
     this.currentSpeed = Math.max(TUNING.BASE_START_SPEED * 0.85, this.currentSpeed * TUNING.REVIVE_SPEED_MULT);
     this.slideTimer = 0;
     this.turboTimer = 0;
@@ -1720,8 +1826,7 @@ export class RunnerEngine {
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       if (o.z >= -TUNING.REVIVE_CLEAR_METERS && o.z <= 12) {
-        this.scene.remove(o.mesh);
-        this.obstacles.splice(i, 1);
+        this.removeObstacleAt(i);
       }
     }
 
@@ -1929,8 +2034,7 @@ export class RunnerEngine {
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
         if (obs.z < -8) {
-          this.scene.remove(obs.mesh);
-          this.obstacles.splice(i, 1);
+          this.removeObstacleAt(i);
         }
       }
       this.nextSpawnZ = -85;
@@ -1949,8 +2053,7 @@ export class RunnerEngine {
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
         if (obs.z < -8) {
-          this.scene.remove(obs.mesh);
-          this.obstacles.splice(i, 1);
+          this.removeObstacleAt(i);
         }
       }
       this.nextSpawnZ = -86;
@@ -1963,7 +2066,7 @@ export class RunnerEngine {
         this.orbRushSpawnAccum -= TUNING.ORB_RUSH_ROW_STEP;
         const orbY = isFlying ? 4.65 : 0.9;
         for (let lane = 0; lane < 3; lane++) {
-          const rushOrb = this.entityBuilder.createCollectible('orb', lane, orbY, -62);
+          const rushOrb = this.entityBuilder.acquireCollectible('orb', lane, orbY, -62);
           this.collectibles.push(rushOrb);
           this.scene.add(rushOrb.mesh);
         }
@@ -2053,7 +2156,7 @@ export class RunnerEngine {
       if (this.jetpackOrbAccum >= 4.2) {
         this.jetpackOrbAccum = 0;
         const skyLane = Math.floor(Math.random() * 3);
-        const skyOrb = this.entityBuilder.createCollectible('orb', skyLane, 4.65, -48);
+        const skyOrb = this.entityBuilder.acquireCollectible('orb', skyLane, 4.65, -48);
         this.collectibles.push(skyOrb);
         this.scene.add(skyOrb.mesh);
       }
@@ -2071,12 +2174,14 @@ export class RunnerEngine {
       o.mesh.position.z = o.z;
 
       if (o.kind === 'drone') {
-        const hover = Math.sin(elapsed * 3.8 + o.id) * 0.05;
-        o.mesh.position.y = hover;
-        o.minY = 1.24 + hover;
-        o.maxY = 1.82 + hover;
-        if (o.rotorA) o.rotorA.rotation.y += dt * 22;
-        if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
+        if (o.z > -80) {
+          const hover = Math.sin(elapsed * 3.8 + o.id) * 0.05;
+          o.mesh.position.y = hover;
+          o.minY = 1.24 + hover;
+          o.maxY = 1.82 + hover;
+          if (o.rotorA) o.rotorA.rotation.y += dt * 22;
+          if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
+        }
 
         // Heatblast Passive: Flame aura incinerates nearby drones automatically
         if (
@@ -2086,15 +2191,16 @@ export class RunnerEngine {
           Math.abs(o.z) < 3.6 &&
           Math.abs(this.playerX - o.x) < 1.35
         ) {
-          o.smashed = true;
-          this.scene.remove(o.mesh);
+          const ox = o.x;
+          const oz = o.z;
+          this.removeObstacleAt(i);
           this.smashedCount += 1;
           this.score += 150 * scoreMult;
           soundManager.play('smash');
-          this.particles.spawn(o.x, 1.5, o.z, 0xf97316, 16, 9);
+          this.particles.spawn(ox, 1.5, oz, 0xf97316, 16, 9);
           continue;
         }
-      } else if (o.kind === 'laser_gate' && o.beamMesh) {
+      } else if (o.kind === 'laser_gate' && o.beamMesh && o.z > -80) {
         const pulse = 1 + Math.sin(elapsed * 16 + o.id) * 0.18;
         o.beamMesh.scale.set(pulse, 1, pulse);
       } else if (o.kind === 'moving_train' && !o.smashed) {
@@ -2113,8 +2219,7 @@ export class RunnerEngine {
       }
 
       if (o.z > 20) {
-        this.scene.remove(o.mesh);
-        this.obstacles.splice(i, 1);
+        this.removeObstacleAt(i);
       }
     }
     this.trainWarningLane = nextTrainWarningLane;
@@ -2334,14 +2439,16 @@ export class RunnerEngine {
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
-            o.smashed = true;
-            this.scene.remove(o.mesh);
+            const ox = o.x;
+            const oz = o.z;
+            const oy = Math.max(1.0, o.minY + 0.5);
+            this.removeObstacleAt(i);
             if (isSurging) {
               this.smashedCount += 1;
               this.score += 150 * scoreMult;
               soundManager.play('smash');
             }
-            this.particles.spawn(o.x, Math.max(1.0, o.minY + 0.5), o.z, isSurging ? 0xfacc15 : 0x65ff2e, 14, 8);
+            this.particles.spawn(ox, oy, oz, isSurging ? 0xfacc15 : 0x65ff2e, 14, 8);
           }
           continue;
         }
@@ -2354,14 +2461,15 @@ export class RunnerEngine {
           o.kind === 'moving_train'
         ) {
           this.fourArmsTrainSmashUsed = true;
-          o.smashed = true;
-          this.scene.remove(o.mesh);
+          const ox = o.x;
+          const oz = o.z;
+          this.removeObstacleAt(i);
           this.smashedCount += 1;
           this.score += 350 * scoreMult;
           this.hitstopTimer = 0.055;
           this.shakeIntensity = 0.42;
           soundManager.play('smash');
-          this.particles.spawn(o.x, 1.4, o.z, 0xef4444, 30, 12);
+          this.particles.spawn(ox, 1.4, oz, 0xef4444, 30, 12);
           this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
           this.emitHud();
           continue;
@@ -2373,8 +2481,10 @@ export class RunnerEngine {
           !isTrain &&
           o.kind !== 'rail_gap'
         ) {
-          o.smashed = true;
-          this.scene.remove(o.mesh);
+          const ox = o.x;
+          const oz = o.z;
+          const oy = Math.max(0.8, o.minY + 0.5);
+          this.removeObstacleAt(i);
           this.smashedCount += 1;
           const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
           this.score += smashBonus * scoreMult;
@@ -2383,7 +2493,7 @@ export class RunnerEngine {
           this.shakeIntensity = 0.28;
           soundManager.play('smash');
           const smashColor = this.activeForm === 'fourarms' ? 0xef4444 : 0x2dd4bf;
-          this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, smashColor, 22, 11);
+          this.particles.spawn(ox, oy, oz, smashColor, 22, 11);
           this.emitHud();
           continue;
         }
@@ -2428,8 +2538,7 @@ export class RunnerEngine {
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
-            o.smashed = true;
-            this.scene.remove(o.mesh);
+            this.removeObstacleAt(i);
           }
           this.hitstopTimer = 0.045;
           this.shakeIntensity = 0.36;
@@ -2455,8 +2564,7 @@ export class RunnerEngine {
             this.isGrounded = false;
             this.hero.wrapper.position.y = this.playerY;
           } else {
-            o.smashed = true;
-            this.scene.remove(o.mesh);
+            this.removeObstacleAt(i);
           }
           this.revertToBen(true);
           continue;
@@ -2529,7 +2637,7 @@ export class RunnerEngine {
         c.z = THREE.MathUtils.damp(c.z, 0, 15, dt);
       }
 
-      if (c.kind === 'speed_pad') {
+      if (c.kind === 'speed_pad' || c.z < -72) {
         c.mesh.position.set(c.x, c.y, c.z);
       } else {
         c.mesh.position.set(c.x, c.y + Math.sin(elapsed * 4 + c.id) * 0.1, c.z);
@@ -2537,8 +2645,7 @@ export class RunnerEngine {
       }
 
       if (c.z > 16) {
-        this.scene.remove(c.mesh);
-        this.collectibles.splice(i, 1);
+        this.removeCollectibleAt(i);
         continue;
       }
 
@@ -2552,10 +2659,13 @@ export class RunnerEngine {
       const zPad = c.kind === 'speed_pad' ? 1.55 : 0.65;
       const sweptZ = maxZ + zPad >= -playerHalfZ && minZ - zPad <= playerHalfZ;
       if (dx < 1.0 && inVerticalBody && sweptZ) {
-        this.scene.remove(c.mesh);
-        this.collectibles.splice(i, 1);
+        const cx = c.x;
+        const cy = c.y;
+        const cz = c.z;
+        const kind = c.kind;
+        this.removeCollectibleAt(i);
 
-        if (c.kind === 'orb') {
+        if (kind === 'orb') {
           this.orbs += 1;
           this.orbComboCount += 1;
           if (this.orbComboCount > this.maxCombo) {
@@ -2571,21 +2681,21 @@ export class RunnerEngine {
           this.addSurgeCharge(5);
           soundManager.play('orb');
           this.particles.spawn(
-            c.x,
-            c.y,
-            c.z,
+            cx,
+            cy,
+            cz,
             this.activeForm === 'heatblast' ? 0xf97316 : 0x65ff2e,
             8,
             5.5
           );
-        } else if (c.kind === 'speed_pad') {
+        } else if (kind === 'speed_pad') {
           this.turboTimer = 2.2;
           this.score += 100 * scoreMult;
           this.addSurgeCharge(18);
           soundManager.play('transform');
           this.showNotice('TURBO BOOST!', '#39e600', 1.15);
           this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
-        } else if (c.kind === 'core') {
+        } else if (kind === 'core') {
           this.pickupsCount += 1;
           this.score += 150 * scoreMult;
           this.addSurgeCharge(12);
@@ -2593,7 +2703,7 @@ export class RunnerEngine {
         } else {
           this.pickupsCount += 1;
           this.addSurgeCharge(12);
-          this.activatePowerUp(c.kind);
+          this.activatePowerUp(kind);
         }
       }
     }
@@ -2693,6 +2803,9 @@ export class RunnerEngine {
   private triggerCrash(): void {
     this.orbComboCount = 0;
     this.orbComboTimer = 0;
+    this.slowMoTimer = 0;
+    this.swipePointerId = null;
+    this.swipeConsumed = false;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
@@ -2804,6 +2917,7 @@ export class RunnerEngine {
 
   private finalizeGameOver(): void {
     this.phase = 'gameover';
+    this.slowMoTimer = 0;
     soundManager.setMusicContext('none');
     this.reviveCountdown = 0;
     this.saveRecords();

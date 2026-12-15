@@ -1,14 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="cabShell" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#334155"/>
-      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="48%" stop-color="#1e293b"/>
       <stop offset="100%" stop-color="#090d16"/>
     </linearGradient>
     <linearGradient id="cabGlass" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="42%" stop-color="#0284c7"/>
       <stop offset="100%" stop-color="#082f49"/>
     </linearGradient>
+    <linearGradient id="noseEnergy" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#15803d"/>
+      <stop offset="50%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <radialGradient id="headLamp" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </radialGradient>
     <pattern id="cabBumper" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="20" height="40" fill="#facc15"/>
       <rect x="20" width="20" height="40" fill="#090d16"/>
@@ -16,38 +27,54 @@
   </defs>
 
   <rect width="512" height="512" fill="url(#cabShell)"/>
-  <!-- Destination LED header -->
-  <rect x="96" y="28" width="320" height="52" rx="10" fill="#090d16" stroke="#475569" stroke-width="4"/>
-  <text x="256" y="64" text-anchor="middle" font-family="monospace" font-weight="900" font-size="30" letter-spacing="4" fill="#65ff2e">LINE 10 · EXPRESS</text>
+  <!-- Recessed Vertical Armored Seams -->
+  <line x1="28" y1="0" x2="28" y2="452" stroke="#0f172a" stroke-width="4"/>
+  <line x1="484" y1="0" x2="484" y2="452" stroke="#0f172a" stroke-width="4"/>
+  <line x1="28" y1="292" x2="484" y2="292" stroke="#64748b" stroke-width="3"/>
 
-  <!-- Panoramic cab windshield -->
-  <rect x="46" y="102" width="420" height="176" rx="22" fill="url(#cabGlass)" stroke="#94a3b8" stroke-width="8"/>
-  <line x1="256" y1="104" x2="256" y2="276" stroke="#1e293b" stroke-width="10"/>
-  <polygon points="68,116 144,116 96,264 60,264" fill="#e0f2fe" opacity="0.32"/>
-  <polygon points="278,116 354,116 306,264 270,264" fill="#e0f2fe" opacity="0.32"/>
+  <!-- Destination LED Matrix Header -->
+  <rect x="84" y="24" width="344" height="56" rx="12" fill="#060b12" stroke="#64748b" stroke-width="4"/>
+  <rect x="92" y="32" width="328" height="40" rx="7" fill="#07130d"/>
+  <text x="256" y="61" text-anchor="middle" font-family="monospace" font-weight="900" font-size="28" letter-spacing="4" fill="#65ff2e">LINE 10 · EXPRESS</text>
 
-  <!-- Green energy chevron nose band -->
-  <polygon points="0,302 512,302 512,350 256,374 0,350" fill="#22c55e"/>
-  <polygon points="0,302 512,302 512,312 0,312" fill="#a3ff33"/>
+  <!-- Panoramic Split Cab Windshield -->
+  <rect x="44" y="98" width="424" height="178" rx="22" fill="url(#cabGlass)" stroke="#94a3b8" stroke-width="8"/>
+  <line x1="256" y1="100" x2="256" y2="274" stroke="#0f172a" stroke-width="12"/>
+  <polygon points="66,110 144,110 92,266 56,266" fill="#e0f2fe" opacity="0.34"/>
+  <polygon points="278,110 356,110 304,266 268,266" fill="#e0f2fe" opacity="0.34"/>
+  <!-- Windshield Wipers -->
+  <line x1="150" y1="270" x2="216" y2="176" stroke="#090d16" stroke-width="5" stroke-linecap="round"/>
+  <line x1="364" y1="270" x2="424" y2="176" stroke="#090d16" stroke-width="5" stroke-linecap="round"/>
 
-  <!-- Center Omnitrix crest -->
+  <!-- Green Energy Chevron Nose Fairing -->
+  <polygon points="0,300 512,300 512,350 256,380 0,350" fill="url(#noseEnergy)"/>
+  <polygon points="0,298 512,298 512,310 0,310" fill="#a3ff33"/>
+
+  <!-- Center Omnitrix Crest -->
   <g transform="translate(256, 362)">
-    <circle r="38" fill="#090d16" stroke="#cbd5e1" stroke-width="5"/>
-    <circle r="28" fill="#39e600"/>
-    <polygon points="-16,-17 16,-17 0,0" fill="#090d16"/>
-    <polygon points="-16,17 16,17 0,0" fill="#090d16"/>
-    <polygon points="-14,-13 0,0 -14,13" fill="#a3ff33"/>
-    <polygon points="14,-13 0,0 14,13" fill="#a3ff33"/>
+    <circle r="44" fill="#060b12" stroke="#cbd5e1" stroke-width="5"/>
+    <circle r="33" fill="#22c55e"/>
+    <polygon points="-20,-21 20,-21 0,0" fill="#070c14"/>
+    <polygon points="-20,21 20,21 0,0" fill="#070c14"/>
+    <polygon points="-19,-18 -2,0 -19,18 -26,10 -26,-10" fill="#a3ff33" stroke="#070c14" stroke-width="2.5"/>
+    <polygon points="19,-18 2,0 19,18 26,10 26,-10" fill="#a3ff33" stroke="#070c14" stroke-width="2.5"/>
   </g>
 
-  <!-- Twin headlights housings -->
-  <rect x="44" y="376" width="96" height="48" rx="14" fill="#090d16" stroke="#64748b" stroke-width="4"/>
-  <circle cx="92" cy="400" r="18" fill="#fef08a"/>
-  <rect x="372" y="376" width="96" height="48" rx="14" fill="#090d16" stroke="#64748b" stroke-width="4"/>
-  <circle cx="420" cy="400" r="18" fill="#fef08a"/>
+  <!-- Twin Multi-Ring Headlight Pods -->
+  <rect x="40" y="372" width="108" height="54" rx="16" fill="#060b12" stroke="#94a3b8" stroke-width="4"/>
+  <circle cx="94" cy="399" r="21" fill="url(#headLamp)"/>
+  <circle cx="94" cy="399" r="10" fill="#ffffff"/>
+  <rect x="364" y="372" width="108" height="54" rx="16" fill="#060b12" stroke="#94a3b8" stroke-width="4"/>
+  <circle cx="418" cy="399" r="21" fill="url(#headLamp)"/>
+  <circle cx="418" cy="399" r="10" fill="#ffffff"/>
 
-  <!-- Hazard bumper -->
-  <rect x="0" y="454" width="512" height="58" fill="url(#cabBumper)"/>
-  <rect x="166" y="454" width="180" height="58" fill="#0f172a" stroke="#64748b" stroke-width="4"/>
-  <text x="256" y="492" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="24" fill="#94a3b8">METRO 10</text>
+  <!-- Lower Grille Louvers -->
+  <rect x="174" y="416" width="164" height="24" rx="6" fill="#090d16" stroke="#334155" stroke-width="2"/>
+  <line x1="186" y1="424" x2="326" y2="424" stroke="#475569" stroke-width="3"/>
+  <line x1="186" y1="432" x2="326" y2="432" stroke="#475569" stroke-width="3"/>
+
+  <!-- Hazard Bumper & Number Plate -->
+  <rect x="0" y="452" width="512" height="60" fill="url(#cabBumper)"/>
+  <rect x="164" y="452" width="184" height="60" fill="#090d16" stroke="#94a3b8" stroke-width="4"/>
+  <text x="256" y="492" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="26" letter-spacing="2" fill="#e2e8f0">METRO 10</text>
 </svg>
