@@ -1,5 +1,29 @@
 import React from 'react';
+import bossHexSvg from '../assets/svg/boss-hex.svg';
+import bossKevin11Svg from '../assets/svg/boss-kevin11.svg';
+import bossSentrySvg from '../assets/svg/boss-sentry.svg';
+import bossVilgaxSvg from '../assets/svg/boss-vilgax.svg';
+import cosmeticsPaletteSvg from '../assets/svg/cosmetics-palette.svg';
+import controlsHudDiagramSvg from '../assets/svg/controls-hud-diagram.svg';
+import galvanTrainSideSvg from '../assets/svg/galvan-train-side.svg';
+import heroGhostfreakSvg from '../assets/svg/hero-ghostfreak.svg';
+import heroStinkflySvg from '../assets/svg/hero-stinkfly.svg';
+import heroUpgradeSvg from '../assets/svg/hero-upgrade.svg';
+import heroWildmuttSvg from '../assets/svg/hero-wildmutt.svg';
+import plumberTrainSideSvg from '../assets/svg/plumber-train-side.svg';
+import rustTankerSideSvg from '../assets/svg/rust-tanker-side.svg';
+import subwayStationSignSvg from '../assets/svg/subway-station-sign.svg';
+import subwayTrainFrontSvg from '../assets/svg/subway-train-front.svg';
+import subwayTrainSideSvg from '../assets/svg/subway-train-side.svg';
+import wavePatternsDiagramSvg from '../assets/svg/wave-patterns-diagram.svg';
+import zoneBellwoodSvg from '../assets/svg/zone-bellwood.svg';
+import zoneNeonSvg from '../assets/svg/zone-neon.svg';
+import zoneNightSvg from '../assets/svg/zone-night.svg';
+import zoneStormSvg from '../assets/svg/zone-storm.svg';
+import zoneSunsetSvg from '../assets/svg/zone-sunset.svg';
 import { HeroForm } from '../game/characterModels';
+import { CosmeticId } from '../game/progression';
+import type { BossKind } from '../game/worldBuilder';
 import { AnimatedIcon, AnimatedIconName } from './AnimatedIcon';
 
 const GIF_HERO_FORMS = new Set<HeroForm>([
@@ -9,6 +33,40 @@ const GIF_HERO_FORMS = new Set<HeroForm>([
   'heatblast',
   'fourarms',
 ]);
+
+const SVG_HERO_FORMS: Partial<Record<HeroForm, string>> = {
+  stinkfly: heroStinkflySvg,
+  ghostfreak: heroGhostfreakSvg,
+  upgrade: heroUpgradeSvg,
+  wildmutt: heroWildmuttSvg,
+};
+
+export const BOSS_SVGS: Record<BossKind, string> = {
+  sentry: bossSentrySvg,
+  vilgax: bossVilgaxSvg,
+  kevin11: bossKevin11Svg,
+  hex: bossHexSvg,
+};
+
+export const ZONE_SVGS = [
+  zoneBellwoodSvg,
+  zoneNeonSvg,
+  zoneSunsetSvg,
+  zoneNightSvg,
+  zoneStormSvg,
+] as const;
+
+export const TRAIN_LIVERY_SVGS: Partial<Record<CosmeticId, string>> = {
+  train_standard: subwayTrainSideSvg,
+  train_plumber_red: plumberTrainSideSvg,
+  train_galvan_cobalt: galvanTrainSideSvg,
+  train_gold_express: rustTankerSideSvg,
+};
+
+export const STATION_SIGN_SVG = subwayStationSignSvg;
+export const TRAIN_FRONT_SVG = subwayTrainFrontSvg;
+export const CONTROLS_DIAGRAM_SVG = controlsHudDiagramSvg;
+export const WAVE_DIAGRAM_SVG = wavePatternsDiagramSvg;
 
 export function HeroAvatarIcon({
   form,
@@ -31,6 +89,18 @@ export function HeroAvatarIcon({
       />
     );
   }
+  const svgSrc = SVG_HERO_FORMS[form];
+  if (svgSrc) {
+    return (
+      <img
+        src={svgSrc}
+        alt={alt}
+        loading={lazy ? 'lazy' : 'eager'}
+        decoding="async"
+        className={className}
+      />
+    );
+  }
   return <HeroPortraitSvg form={form} className={className} />;
 }
 
@@ -48,18 +118,14 @@ export function DailyChallengeSvg({ className = 'w-5 h-5' }: { className?: strin
 
 export function CosmeticsPaletteSvg({ className = 'w-5 h-5' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <path
-        d="M32 8 C17 8 8 19 8 32 C8 46 19 56 32 56 C38 56 41 52 40 47 C39 43 42 40 46 40 C52 40 56 35 56 29 C56 17 45 8 32 8 Z"
-        fill="#132234"
-        stroke="#c084fc"
-        strokeWidth="3.5"
-      />
-      <circle cx="22" cy="24" r="4.5" fill="#4ade80" />
-      <circle cx="34" cy="19" r="4.5" fill="#38bdf8" />
-      <circle cx="44" cy="26" r="4.5" fill="#f97316" />
-      <circle cx="20" cy="37" r="4.5" fill="#facc15" />
-    </svg>
+    <img
+      src={cosmeticsPaletteSvg}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      className={`${className} object-contain`}
+    />
   );
 }
 

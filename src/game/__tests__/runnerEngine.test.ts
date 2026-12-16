@@ -198,6 +198,12 @@ vi.mock('../materials', () => {
       omniGlow: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 1.35 },
       heroAccentGlow: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 1.35 },
       omnitrixDial: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 0.85 },
+      bossCrestMats: {
+        sentry: {},
+        vilgax: {},
+        kevin11: {},
+        hex: {},
+      },
       setColorblindMode: () => {},
       setHeroSkin: () => {},
       setTrainTheme: () => {},

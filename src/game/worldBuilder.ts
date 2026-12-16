@@ -1868,6 +1868,7 @@ export function createSentryBossRig(
 
   const hullGeo = new THREE.SphereGeometry(1.15, 16, 12);
   const eyeGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 18);
+  const crestGeo = new THREE.CircleGeometry(0.62, 24);
   const rotorGeo = new THREE.BoxGeometry(1.75, 0.1, 0.24);
   const crownGeo = new THREE.TorusGeometry(1.55, 0.08, 8, 24);
   const pauldronGeo = new THREE.BoxGeometry(0.9, 0.85, 0.9);
@@ -1906,6 +1907,10 @@ export function createSentryBossRig(
   eye.rotation.x = Math.PI / 2;
   eye.position.set(0, 0, 1.05);
   bossGroup.add(eye);
+
+  const crest = new THREE.Mesh(crestGeo, mats.bossCrestMats?.sentry ?? bossCoreMat);
+  crest.position.set(0, 0, 1.24);
+  bossGroup.add(crest);
 
   const rotorL = new THREE.Mesh(rotorGeo, bossCoreMat);
   rotorL.position.set(-1.35, 0.75, 0);
@@ -1962,6 +1967,10 @@ export function createSentryBossRig(
 
     if (kind !== lastKind) {
       lastKind = kind;
+      const crestMat = mats.bossCrestMats?.[kind];
+      if (crestMat) {
+        crest.material = crestMat;
+      }
       if (kind === 'vilgax') {
         bossArmorMat.color.setHex(0x450a0a);
         bossArmorMat.emissive.setHex(0x7f1d1d);
@@ -2029,6 +2038,7 @@ export function createSentryBossRig(
       scene.remove(root);
       hullGeo.dispose();
       eyeGeo.dispose();
+      crestGeo.dispose();
       rotorGeo.dispose();
       crownGeo.dispose();
       pauldronGeo.dispose();

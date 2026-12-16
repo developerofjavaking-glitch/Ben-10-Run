@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import bossHexSvgUrl from '../assets/svg/boss-hex.svg';
+import bossKevin11SvgUrl from '../assets/svg/boss-kevin11.svg';
+import bossSentrySvgUrl from '../assets/svg/boss-sentry.svg';
+import bossVilgaxSvgUrl from '../assets/svg/boss-vilgax.svg';
+import galvanTrainSideSvgUrl from '../assets/svg/galvan-train-side.svg';
+import plumberTrainSideSvgUrl from '../assets/svg/plumber-train-side.svg';
+import rustTankerSideSvgUrl from '../assets/svg/rust-tanker-side.svg';
 import stationSignSvgUrl from '../assets/svg/subway-station-sign.svg';
 import trainFrontSvgUrl from '../assets/svg/subway-train-front.svg';
 import trainSideSvgUrl from '../assets/svg/subway-train-side.svg';
@@ -6,14 +13,11 @@ import {
   BEN_FACE_SVG,
   DRONE_CREST_SVG,
   GALVAN_TRAIN_FRONT_SVG,
-  GALVAN_TRAIN_SIDE_SVG,
   HAZARD_BARRIER_SVG,
   JACKET_10_SVG,
   OMNITRIX_SVG,
   PLUMBER_TRAIN_FRONT_SVG,
-  PLUMBER_TRAIN_SIDE_SVG,
   RUST_TANKER_FRONT_SVG,
-  RUST_TANKER_SIDE_SVG,
   svgToCanvasTexture,
   urlToCanvasTexture,
 } from './svgAssets';
@@ -60,6 +64,7 @@ export interface GameMaterialLibrary {
   orbMat: THREE.MeshStandardMaterial;
   orbFaceMat: THREE.MeshStandardMaterial;
   coreMat: THREE.MeshStandardMaterial;
+  bossCrestMats: Record<'sentry' | 'vilgax' | 'kevin11' | 'hex', THREE.MeshBasicMaterial>;
   setColorblindMode: (enabled: boolean) => void;
   setHeroSkin: (colorHex: number) => void;
   setTrainTheme: (theme: 'train_standard' | 'train_plumber_red' | 'train_galvan_cobalt' | 'train_gold_express') => void;
@@ -282,18 +287,22 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
   const jacketTex = svgToCanvasTexture(JACKET_10_SVG, 256, 256, anisotropy, '#16a34a');
   const hazardTex = svgToCanvasTexture(HAZARD_BARRIER_SVG, 512, 128, anisotropy, '#facc15');
 
-  // Standalone .svg file textures for the Subway Train & Station Signboard
+  // Standalone .svg file textures for the Subway Train variants, Station Signboard & Boss Crests
   const trainSideTex = urlToCanvasTexture(trainSideSvgUrl, 1024, 512, anisotropy, '#1e293b');
   const trainFrontTex = urlToCanvasTexture(trainFrontSvgUrl, 512, 512, anisotropy, '#0f172a');
   const stationSignTex = urlToCanvasTexture(stationSignSvgUrl, 1024, 256, anisotropy, '#090d16');
   const droneTex = svgToCanvasTexture(DRONE_CREST_SVG, 256, 256, anisotropy, '#18181b');
   const orbFaceTex = createOrbCoinFaceTexture(anisotropy);
-  const galvanSideTex = svgToCanvasTexture(GALVAN_TRAIN_SIDE_SVG, 1024, 512, anisotropy, '#0f172a');
+  const galvanSideTex = urlToCanvasTexture(galvanTrainSideSvgUrl, 1024, 512, anisotropy, '#0f172a');
   const galvanFrontTex = svgToCanvasTexture(GALVAN_TRAIN_FRONT_SVG, 512, 512, anisotropy, '#0f172a');
-  const plumberSideTex = svgToCanvasTexture(PLUMBER_TRAIN_SIDE_SVG, 1024, 512, anisotropy, '#334155');
+  const plumberSideTex = urlToCanvasTexture(plumberTrainSideSvgUrl, 1024, 512, anisotropy, '#334155');
   const plumberFrontTex = svgToCanvasTexture(PLUMBER_TRAIN_FRONT_SVG, 512, 512, anisotropy, '#334155');
-  const tankerSideTex = svgToCanvasTexture(RUST_TANKER_SIDE_SVG, 1024, 512, anisotropy, '#7c2d12');
+  const tankerSideTex = urlToCanvasTexture(rustTankerSideSvgUrl, 1024, 512, anisotropy, '#7c2d12');
   const tankerFrontTex = svgToCanvasTexture(RUST_TANKER_FRONT_SVG, 512, 512, anisotropy, '#7c2d12');
+  const bossSentryTex = urlToCanvasTexture(bossSentrySvgUrl, 256, 256, anisotropy, '#0b1322');
+  const bossVilgaxTex = urlToCanvasTexture(bossVilgaxSvgUrl, 256, 256, anisotropy, '#1f0808');
+  const bossKevin11Tex = urlToCanvasTexture(bossKevin11SvgUrl, 256, 256, anisotropy, '#140c24');
+  const bossHexTex = urlToCanvasTexture(bossHexSvgUrl, 256, 256, anisotropy, '#1a0a24');
 
   textures.push(
     trackTex,
@@ -314,7 +323,11 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     plumberSideTex,
     plumberFrontTex,
     tankerSideTex,
-    tankerFrontTex
+    tankerFrontTex,
+    bossSentryTex,
+    bossVilgaxTex,
+    bossKevin11Tex,
+    bossHexTex
   );
 
   const reg = <T extends THREE.Material>(m: T): T => {
@@ -697,6 +710,22 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     })
   );
 
+  const mkBossCrestMat = (tex: THREE.CanvasTexture) =>
+    reg(
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+
+  const bossCrestMats = {
+    sentry: mkBossCrestMat(bossSentryTex),
+    vilgax: mkBossCrestMat(bossVilgaxTex),
+    kevin11: mkBossCrestMat(bossKevin11Tex),
+    hex: mkBossCrestMat(bossHexTex),
+  };
+
   return {
     textures,
     materials,
@@ -739,6 +768,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     orbMat,
     orbFaceMat,
     coreMat,
+    bossCrestMats,
     setColorblindMode: (enabled: boolean) => {
       if (enabled) {
         laserBeam.color.setHex(0xff6b00);
@@ -774,18 +804,30 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
         trainBody.color.setHex(0xfca5a5);
         trainFront.color.setHex(0xfca5a5);
         trainRoof.color.setHex(0x7f1d1d);
+        galvanRoof.color.setHex(0xfca5a5);
+        plumberArmor.color.setHex(0xf87171);
+        tankerDrum.color.setHex(0xdc2626);
       } else if (theme === 'train_galvan_cobalt') {
         trainBody.color.setHex(0x93c5fd);
         trainFront.color.setHex(0x93c5fd);
         trainRoof.color.setHex(0x1e3a8a);
+        galvanRoof.color.setHex(0x93c5fd);
+        plumberArmor.color.setHex(0x60a5fa);
+        tankerDrum.color.setHex(0x2563eb);
       } else if (theme === 'train_gold_express') {
         trainBody.color.setHex(0xfde047);
         trainFront.color.setHex(0xfde047);
         trainRoof.color.setHex(0x78350f);
+        galvanRoof.color.setHex(0xfef08a);
+        plumberArmor.color.setHex(0xfbbf24);
+        tankerDrum.color.setHex(0xd97706);
       } else {
         trainBody.color.setHex(0xffffff);
         trainFront.color.setHex(0xffffff);
-        trainRoof.color.setHex(0x1e293b);
+        trainRoof.color.setHex(0x475569);
+        galvanRoof.color.setHex(0xcbd5e1);
+        plumberArmor.color.setHex(0x94a3b8);
+        tankerDrum.color.setHex(0xb91c1c);
       }
     },
     dispose: () => {

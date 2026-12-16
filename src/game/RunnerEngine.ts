@@ -783,7 +783,10 @@ export class RunnerEngine {
       { jetpack: true, magnet: true, shield: true, multiplier: true, jumpShoes: true, overdrive: true },
       0
     );
-    this.bossRig.update(true, 0, [true, true, true], true);
+    const bossKinds: BossKind[] = ['sentry', 'vilgax', 'kevin11', 'hex'];
+    for (let i = 0; i < bossKinds.length; i++) {
+      this.bossRig.update(true, 0, [true, true, true], true, bossKinds[i]);
+    }
 
     const obsKinds: ObstacleKind[] = [
       'low_barrier',
@@ -835,7 +838,7 @@ export class RunnerEngine {
       this.entityBuilder.releaseCollectible(tempCol[i]);
     }
 
-    this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.bossRig.update(false, 0, this.bossWarningLanes, false, 'sentry');
     this.hero.setPowerVisuals(
       {
         jetpack: this.jetpackTimer > 0,
@@ -3592,6 +3595,10 @@ export class RunnerEngine {
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
     this.invulnTimer = 0;
+    this.closeCall = null;
+    this.styleCallout = null;
+    this.recentPickup = null;
+    this.hudNotice = null;
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
       { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },

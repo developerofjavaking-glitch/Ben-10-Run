@@ -33,13 +33,28 @@ import {
 import { AnimatedIcon, AnimatedIconName } from './AnimatedIcon';
 import { PWAInstallButton } from './PwaStatus';
 import {
+  CONTROLS_DIAGRAM_SVG,
   CosmeticsPaletteSvg,
   DailyChallengeSvg,
   HeroAvatarIcon,
+  STATION_SIGN_SVG,
+  TRAIN_LIVERY_SVGS,
+  WAVE_DIAGRAM_SVG,
 } from './SvgIcons';
 import { useAccessibleModal } from './useAccessibleModal';
 
 export type ShopTab = 'heroes' | 'upgrades' | 'boosters' | 'cosmetics';
+
+const COSMETIC_ICONS: Partial<Record<CosmeticId, AnimatedIconName>> = {
+  skin_classic: 'omnitrix',
+  skin_galvan_silver: 'xlr8',
+  skin_albedo_crimson: 'fourarms',
+  skin_plumber_gold: 'badge',
+  trail_omni_green: 'orb',
+  trail_plasma_blue: 'speed',
+  trail_hellfire_orange: 'heatblast',
+  trail_void_violet: 'sparkle',
+};
 
 const HERO_MAP = new Map(HERO_CATALOG.map((h) => [h.id, h]));
 
@@ -607,12 +622,31 @@ export const ShopModal = memo(function ShopModal({
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <div
-                                className="w-11 h-11 rounded-xl border border-white/15 shrink-0 flex items-center justify-center"
+                                className="w-12 h-12 rounded-xl border border-white/15 shrink-0 flex items-center justify-center p-1 overflow-hidden"
                                 style={{
-                                  background: `radial-gradient(circle at 35% 35%, ${item.swatchHex}, #081018 82%)`,
-                                  boxShadow: `0 0 16px ${item.swatchHex}44`,
+                                  background: `radial-gradient(circle at 35% 35%, ${item.swatchHex}55, #081018 82%)`,
+                                  boxShadow: `0 0 16px ${item.swatchHex}38`,
                                 }}
-                              />
+                              >
+                                {TRAIN_LIVERY_SVGS[item.id] ? (
+                                  <img
+                                    src={TRAIN_LIVERY_SVGS[item.id]}
+                                    alt={item.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : COSMETIC_ICONS[item.id] ? (
+                                  <AnimatedIcon
+                                    name={COSMETIC_ICONS[item.id]!}
+                                    alt={item.name}
+                                    lazy
+                                    className="w-8 h-8 object-contain"
+                                  />
+                                ) : (
+                                  <CosmeticsPaletteSvg className="w-7 h-7" />
+                                )}
+                              </div>
                               <div className="min-w-0">
                                 <div className="flex items-baseline gap-2">
                                   <span
@@ -622,11 +656,15 @@ export const ShopModal = memo(function ShopModal({
                                     {item.name}
                                   </span>
                                   <span className="text-[11px] font-display font-bold uppercase text-slate-400">
-                                    {equipped
-                                      ? '· Equipped'
-                                      : unlocked
-                                        ? '· Owned'
-                                        : `· ${item.price} Orbs`}
+                                    {equipped ? (
+                                      '· Equipped'
+                                    ) : unlocked ? (
+                                      '· Owned'
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-amber-300">
+                                        · <AnimatedIcon name="lock" alt="" lazy className="w-3 h-3 inline-block object-contain" /> {item.price} Orbs
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
                                 <p className="text-xs text-slate-400 mt-0.5">{item.desc}</p>
@@ -1044,12 +1082,22 @@ export const LoadoutDrawer = memo(function LoadoutDrawer({
                               : 'bg-[#070e16] hover:bg-[#111c28] text-slate-400 border-white/10'
                       }`}
                     >
-                      <HeroAvatarIcon
-                        form={hero.id}
-                        alt={hero.name}
-                        lazy
-                        className={`w-7 h-7 shrink-0 object-contain ${!unlocked ? 'opacity-65' : ''}`}
-                      />
+                      <span className="relative shrink-0">
+                        <HeroAvatarIcon
+                          form={hero.id}
+                          alt={hero.name}
+                          lazy
+                          className={`w-7 h-7 object-contain ${!unlocked ? 'opacity-65' : ''}`}
+                        />
+                        {!unlocked && (
+                          <AnimatedIcon
+                            name="lock"
+                            alt="Locked"
+                            lazy
+                            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 object-contain drop-shadow"
+                          />
+                        )}
+                      </span>
                       <div className="text-left leading-tight">
                         <div className="text-xs font-bold">{hero.shortName}</div>
                         <div
@@ -1507,6 +1555,37 @@ export const SettingsModal = memo(function SettingsModal({
                   {settings.colorblindMode ? 'ON' : 'OFF'}
                 </button>
               </div>
+
+              <details className="rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-2.5 group">
+                <summary className="flex items-center justify-between gap-2 text-xs font-display font-bold text-slate-100 cursor-pointer list-none select-none min-h-[32px]">
+                  <span className="inline-flex items-center gap-2">
+                    <img
+                      src={STATION_SIGN_SVG}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-4 w-auto rounded object-contain"
+                    />
+                    <span>Controls &amp; HUD Guide</span>
+                  </span>
+                  <span className="text-[11px] font-normal text-slate-400 group-open:hidden">
+                    View diagram
+                  </span>
+                  <span className="text-[11px] font-normal text-[#84ff4d] hidden group-open:inline">
+                    Hide
+                  </span>
+                </summary>
+                <div className="mt-2.5 space-y-2">
+                  <img
+                    src={CONTROLS_DIAGRAM_SVG}
+                    alt="Controls, swipe lanes, and HUD layout diagram"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-auto rounded-lg border border-white/10 bg-[#050a10]"
+                  />
+                </div>
+              </details>
 
               <PWAInstallButton />
             </div>
@@ -2168,6 +2247,37 @@ export const BestRunsModal = memo(function BestRunsModal({
                   );
                 })
               )}
+
+              <details className="rounded-xl bg-[#070e16] border border-white/12 px-3.5 py-2.5 group">
+                <summary className="flex items-center justify-between gap-2 text-xs font-display font-bold text-slate-100 cursor-pointer list-none select-none min-h-[32px]">
+                  <span className="inline-flex items-center gap-2">
+                    <img
+                      src={STATION_SIGN_SVG}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-4 w-auto rounded object-contain"
+                    />
+                    <span>Track Wave Patterns (P0–P10)</span>
+                  </span>
+                  <span className="text-[11px] font-normal text-slate-400 group-open:hidden">
+                    View guide
+                  </span>
+                  <span className="text-[11px] font-normal text-sky-300 hidden group-open:inline">
+                    Hide
+                  </span>
+                </summary>
+                <div className="mt-2.5">
+                  <img
+                    src={WAVE_DIAGRAM_SVG}
+                    alt="Bellwood Express deterministic wave patterns P0 to P10"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-auto rounded-lg border border-white/10 bg-[#050a10]"
+                  />
+                </div>
+              </details>
             </div>
           </motion.div>
         </motion.div>

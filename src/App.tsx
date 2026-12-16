@@ -32,7 +32,15 @@ import {
   ShopTab,
   WelcomeBonusModal,
 } from './components/StationOverlays';
-import { Ben10TitleLockup, HeroAvatarIcon } from './components/SvgIcons';
+import {
+  Ben10TitleLockup,
+  BOSS_SVGS,
+  HeroAvatarIcon,
+  MysteryBoxSvg,
+  STATION_SIGN_SVG,
+  TRAIN_FRONT_SVG,
+  ZONE_SVGS,
+} from './components/SvgIcons';
 import { useAccessibleModal } from './components/useAccessibleModal';
 import { soundManager } from './game/audio';
 import { HeroForm } from './game/characterModels';
@@ -1164,9 +1172,70 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -3, scale: 0.96 }}
               transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-none inline-flex items-center bg-[#081018]/74 backdrop-blur-[2px] border rounded-md sm:rounded-lg px-1.5 py-0.5 sm:px-2.5 sm:py-1 shadow-sm max-w-full min-w-0 shrink"
+              className="pointer-events-none inline-flex items-center gap-1 sm:gap-1.5 bg-[#081018]/74 backdrop-blur-[2px] border rounded-md sm:rounded-lg px-1.5 py-0.5 sm:px-2.5 sm:py-1 shadow-sm max-w-full min-w-0 shrink"
               style={{ borderColor: `${hud.hudNotice.accent}55` }}
             >
+              {hud.hudNotice.text.includes('MYSTERY') ? (
+                <MysteryBoxSvg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              ) : hud.hudNotice.text.startsWith('ZONE ') ? (
+                <img
+                  src={ZONE_SVGS[hud.zoneIndex % ZONE_SVGS.length]}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('DEFEATED') ||
+                hud.hudNotice.text.includes('INCOMING') ||
+                hud.hudNotice.text.includes('DANGER!') ? (
+                <img
+                  src={BOSS_SVGS[hud.bossKind]}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('ORB RUSH') ? (
+                <AnimatedIcon
+                  name="orb"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('HEADSTART') ? (
+                <AnimatedIcon
+                  name="headstart"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('SHIELD') || hud.hudNotice.text.includes('REVIVED') ? (
+                <AnimatedIcon
+                  name="shield"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('TURBO') ? (
+                <AnimatedIcon
+                  name="speed"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : hud.hudNotice.text.includes('SURGE') || hud.hudNotice.text.includes('TIMEOUT') ? (
+                <AnimatedIcon
+                  name="sparkle"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              ) : (
+                <AnimatedIcon
+                  name="omnitrix"
+                  alt=""
+                  lazy={false}
+                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 object-contain"
+                />
+              )}
               <span
                 className="font-display text-[9.5px] sm:text-xs font-bold tracking-wide sm:tracking-wider uppercase leading-none sm:leading-tight whitespace-nowrap truncate"
                 style={{ color: hud.hudNotice.accent }}
@@ -1209,6 +1278,12 @@ export default function App() {
                 : 'bg-[#1a0b0e]/88 border-red-500/75'
             }`}
           >
+            <img
+              src={hud.bossActive ? BOSS_SVGS[hud.bossKind] : TRAIN_FRONT_SVG}
+              alt=""
+              aria-hidden="true"
+              className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 object-contain"
+            />
             <span
               className={`font-display text-[10px] sm:text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${
                 settings.colorblindMode ? 'text-orange-300' : 'text-red-300'
@@ -1329,7 +1404,15 @@ export default function App() {
             </div>
           ) : (
             <>
-              <div className="w-16 h-16 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin flex items-center justify-center shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
+              <div className="relative w-16 h-16 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
+                <img
+                  src="/icon.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-9 h-9 object-contain"
+                />
+              </div>
               <p className="mt-3 font-display text-xs uppercase tracking-[0.2em] text-[#84ff4d]/85">
                 Charging 3D Station...
               </p>
@@ -1812,9 +1895,16 @@ export default function App() {
                     <span>{hud.distance}m</span>
                     <span aria-hidden="true" className="text-slate-600">·</span>
                     <span className="text-sky-300">{hud.speedKmh} km/h</span>
-                    <span aria-hidden="true" className="hidden sm:inline text-slate-600">·</span>
-                    <span className="hidden sm:inline text-[10px] font-display font-semibold tracking-wider text-slate-400">
-                      {hud.zoneLabel}
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <img
+                        src={ZONE_SVGS[hud.zoneIndex % ZONE_SVGS.length]}
+                        alt={hud.zoneLabel}
+                        className="w-3.5 h-3.5 shrink-0 object-contain"
+                      />
+                      <span className="hidden sm:inline text-[10px] font-display font-semibold tracking-wider text-slate-400">
+                        {hud.zoneLabel}
+                      </span>
                     </span>
                     {hud.dailyChallenge && (
                       <span className="rounded bg-sky-500/20 border border-sky-400/50 px-1.5 py-0.2 text-[9px] font-display font-bold text-sky-300 uppercase tracking-wider">
@@ -2023,9 +2113,15 @@ export default function App() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.92 }}
                         transition={{ duration: 0.15 }}
-                        className="rounded-md sm:rounded-lg bg-[#081018]/82 border px-2 py-0.5 sm:px-2.5 sm:py-1 shadow-md whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-md sm:rounded-lg bg-[#081018]/82 border px-2 py-0.5 sm:px-2.5 sm:py-1 shadow-md whitespace-nowrap"
                         style={{ borderColor: `${hud.styleCallout.accent}88` }}
                       >
+                        <AnimatedIcon
+                          name="sparkle"
+                          alt=""
+                          lazy={false}
+                          className="w-3.5 h-3.5 shrink-0 object-contain"
+                        />
                         <span
                           className="font-display text-[10px] sm:text-xs font-bold tracking-wider"
                           style={{ color: hud.styleCallout.accent }}
@@ -2414,13 +2510,20 @@ export default function App() {
                   lazy
                   className="w-10 h-10 shrink-0 object-contain"
                 />
-                <div>
+                <div className="min-w-0">
                   <h2 id="pause-modal-title" className="font-display text-2xl font-bold animate-text-shimmer">
                     Game Paused
                   </h2>
                   <p className="text-xs text-slate-400">Bellwood Line 10 Express</p>
                 </div>
               </div>
+              <img
+                src={STATION_SIGN_SVG}
+                alt="Bellwood Central Station"
+                loading="lazy"
+                decoding="async"
+                className="mt-3 h-6 w-auto rounded object-contain opacity-90"
+              />
 
               <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-200 font-mono-num">
                 <span>Score {hud.score.toLocaleString()}</span>
