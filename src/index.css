@@ -138,6 +138,55 @@
   animation: letterBounce 2.8s ease-in-out infinite;
 }
 
+@keyframes iconSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes iconPulseGlow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes iconHoverBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.icon-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iconSpinSlow 11s linear infinite;
+}
+
+.icon-pulse-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iconPulseGlow 2.2s ease-in-out infinite;
+}
+
+.icon-hover-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iconHoverBob 2.4s ease-in-out infinite;
+}
+
 .omni-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -192,7 +241,10 @@
   .animate-gold-shimmer,
   .animate-title-float,
   .animate-cta-glow,
-  .animate-letter-bounce {
+  .animate-letter-bounce,
+  .icon-spin-slow,
+  .icon-pulse-glow,
+  .icon-hover-bob {
     animation: none;
   }
 }

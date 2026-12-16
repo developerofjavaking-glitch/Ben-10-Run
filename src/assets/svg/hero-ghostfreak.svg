@@ -1,14 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <defs>
-    <radialGradient id="gfBg" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#2e104d" />
-      <stop offset="100%" stop-color="#090414" />
+    <radialGradient id="gfBg" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#3b1566" />
+      <stop offset="70%" stop-color="#140726" />
+      <stop offset="100%" stop-color="#06020e" />
+    </radialGradient>
+    <linearGradient id="gfCloak" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f3e8ff" />
+      <stop offset="55%" stop-color="#c4b5fd" />
+      <stop offset="100%" stop-color="#7e22ce" />
+    </linearGradient>
+    <radialGradient id="gfEye" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#fdf4ff" />
+      <stop offset="45%" stop-color="#e879f9" />
+      <stop offset="100%" stop-color="#a21caf" />
     </radialGradient>
   </defs>
-  <circle cx="48" cy="48" r="45" fill="url(#gfBg)" stroke="#c084fc" stroke-width="4" />
-  <path d="M24 78 C22 46, 28 18, 48 18 C68 18, 74 46, 72 78 L62 72 L54 80 L48 72 L42 80 L34 72 Z" fill="#d8b4fe" fill-opacity="0.88" stroke="#4c1d95" stroke-width="3" />
-  <path d="M48 22 C44 40, 52 54, 48 72" fill="none" stroke="#1e1b4b" stroke-width="3.5" stroke-linecap="round" />
-  <ellipse cx="53" cy="44" rx="8" ry="6" fill="#0f0720" />
-  <circle cx="54" cy="44" r="4.2" fill="#e879f9" />
-  <circle cx="55.5" cy="42.5" r="1.4" fill="#ffffff" />
+  <circle cx="48" cy="48" r="45" fill="url(#gfBg)" stroke="#c084fc" stroke-width="3.5" />
+  <circle cx="48" cy="48" r="39" fill="none" stroke="#a855f7" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="5 5" />
+  <!-- Spectral Wisps -->
+  <path d="M18 58 Q14 40 24 28 M78 58 Q82 40 72 28" fill="none" stroke="#d8b4fe" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round" />
+  <!-- Ectonurite Shroud -->
+  <path d="M23 79 C21 44, 28 16, 48 16 C68 16, 75 44, 73 79 L63 72 L55 81 L48 72 L41 81 L33 72 Z" fill="url(#gfCloak)" stroke="#3b0764" stroke-width="2.8" stroke-linejoin="round" />
+  <!-- Shaded inner folds -->
+  <path d="M28 73 C28 50, 34 24, 48 20 L48 72 L41 78 L34 70 Z" fill="#a78bfa" opacity="0.28" />
+  <!-- Vertical Seam Track -->
+  <path d="M48 19 C43 38, 53 54, 48 72" fill="none" stroke="#1e1b4b" stroke-width="4" stroke-linecap="round" />
+  <path d="M48 19 C43 38, 53 54, 48 72" fill="none" stroke="#6d28d9" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="3 4" />
+  <!-- Sliding Cyclops Eye -->
+  <ellipse cx="53.5" cy="44" rx="9" ry="6.5" fill="#090414" stroke="#4c1d95" stroke-width="1.5" />
+  <circle cx="54.5" cy="44" r="4.8" fill="url(#gfEye)" />
+  <circle cx="56" cy="42.4" r="1.6" fill="#ffffff" />
 </svg>

@@ -1716,7 +1716,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     });
   });
 
-  // 6) Crash Impact Dual Shockwave Rings
+  // 6) Crash Impact Multi-Stage Shockwaves & Omnitrix Overload VFX
   const deathRingMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0xff453a,
@@ -1724,6 +1724,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     })
   );
   const deathRing = new THREE.Mesh(
@@ -1742,16 +1743,72 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     })
   );
   const deathRing2 = new THREE.Mesh(
-    trackRigGeo(new THREE.RingGeometry(0.24, 0.44, 24)),
+    trackRigGeo(new THREE.RingGeometry(0.28, 0.56, 28)),
     deathRing2Mat
   );
   deathRing2.rotation.x = -Math.PI / 2;
   deathRing2.position.set(0, 0.1, 0);
   deathRing2.visible = false;
   wrapper.add(deathRing2);
+
+  // Frontal vertical/tilted shockwave blast halo facing the obstacle impact
+  const impactSlashMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const impactSlashRing = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.55, 0.94, 28)),
+    impactSlashMat
+  );
+  impactSlashRing.position.set(0, 0.98, -0.18);
+  impactSlashRing.visible = false;
+  wrapper.add(impactSlashRing);
+
+  // Initial kinetic energy burst sphere right at collision
+  const deathBurstMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff453a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const deathBurstSphere = new THREE.Mesh(
+    trackRigGeo(new THREE.IcosahedronGeometry(0.76, 1)),
+    deathBurstMat
+  );
+  deathBurstSphere.position.set(0, 0.96, 0);
+  deathBurstSphere.visible = false;
+  wrapper.add(deathBurstSphere);
+
+  // Omnitrix Timeout Overload Ring pulsing around hero's chest/torso
+  const omnitrixPulseMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff2d20,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const omnitrixPulseRing = new THREE.Mesh(
+    trackRigGeo(new THREE.TorusGeometry(0.48, 0.045, 8, 28)),
+    omnitrixPulseMat
+  );
+  omnitrixPulseRing.position.set(0, 0.95, 0);
+  omnitrixPulseRing.visible = false;
+  wrapper.add(omnitrixPulseRing);
 
   // 7) Orbiting 3D KO Dizzy Stars Halo (reused zero-alloc above knocked-out hero)
   const koStarsRig = new THREE.Group();
@@ -2082,9 +2139,22 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     deathRing2.visible = false;
     deathRing2.scale.setScalar(1);
     deathRing2Mat.opacity = 0;
+    impactSlashRing.visible = false;
+    impactSlashRing.scale.setScalar(1);
+    impactSlashRing.rotation.set(0, 0, 0);
+    impactSlashMat.opacity = 0;
+    deathBurstSphere.visible = false;
+    deathBurstSphere.scale.setScalar(1);
+    deathBurstSphere.rotation.set(0, 0, 0);
+    deathBurstMat.opacity = 0;
+    omnitrixPulseRing.visible = false;
+    omnitrixPulseRing.scale.setScalar(1);
+    omnitrixPulseRing.rotation.set(0, 0, 0);
+    omnitrixPulseMat.opacity = 0;
     koStarsRig.visible = false;
     koStarsRig.position.set(0, 1.2, 0);
     koStarsRig.rotation.set(0, 0, 0);
+    koStarsRig.scale.setScalar(1);
     for (let i = 0; i < FORM_KEYS.length; i++) {
       const formKey = FORM_KEYS[i];
       const hero = forms[formKey];
@@ -2124,54 +2194,133 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const alt = variant === 1;
     koStarMat.opacity = 0.94;
 
-    // Tint dual shockwave rings based on obstacle cause
+    // Tint multi-stage shockwaves & impact VFX based on obstacle cause
+    let primaryHex = 0xff453a;
+    let secondaryHex = 0xfbbf24;
     if (cause === 'laser_gate') {
-      deathRingMat.color.setHex(Math.sin(elapsed * 45) > 0 ? 0x38bdf8 : 0xef4444);
-      deathRing2Mat.color.setHex(0x7dd3fc);
+      primaryHex = Math.sin(elapsed * 45) > 0 ? 0x38bdf8 : 0xef4444;
+      secondaryHex = 0x7dd3fc;
     } else if (cause === 'low_barrier') {
-      deathRingMat.color.setHex(0xfacc15);
-      deathRing2Mat.color.setHex(0xfb923c);
+      primaryHex = 0xfacc15;
+      secondaryHex = 0xfb923c;
     } else if (cause === 'moving_train' || cause === 'boss_laser') {
-      deathRingMat.color.setHex(0xff3b30);
-      deathRing2Mat.color.setHex(0xfacc15);
+      primaryHex = 0xff3b30;
+      secondaryHex = 0xfacc15;
     } else if (cause === 'drone') {
-      deathRingMat.color.setHex(0xef4444);
-      deathRing2Mat.color.setHex(0x38bdf8);
+      primaryHex = 0xef4444;
+      secondaryHex = 0x38bdf8;
     } else if (cause === 'rail_gap') {
-      deathRingMat.color.setHex(0xef4444);
-      deathRing2Mat.color.setHex(0x65ff2e);
+      primaryHex = 0xef4444;
+      secondaryHex = 0x65ff2e;
+    }
+    deathRingMat.color.setHex(primaryHex);
+    deathRing2Mat.color.setHex(secondaryHex);
+    deathBurstMat.color.setHex(primaryHex);
+    impactSlashMat.color.setHex(secondaryHex);
+
+    const slamP =
+      cause === 'laser_gate'
+        ? variant === 3
+          ? 0.68
+          : variant === 2
+            ? 0.66
+            : alt
+              ? 0.64
+              : 0.72
+        : cause === 'boss_laser'
+          ? variant === 3
+            ? 0.66
+            : 0.56
+          : cause === 'rail_gap'
+            ? 0.56
+            : cause === 'moving_train'
+              ? variant === 3
+                ? 0.58
+                : 0.54
+              : cause === 'low_barrier'
+                ? variant === 3
+                  ? 0.50
+                  : 0.46
+                : cause === 'drone'
+                  ? variant === 3
+                    ? 0.72
+                    : 0.50
+                  : 0.48;
+
+    // 1) Initial collision energy burst sphere + frontal impact blast halo
+    if (p < 0.28) {
+      const bp = p / 0.28;
+      const bEase = 1 - Math.pow(1 - bp, 2.5);
+      deathBurstSphere.visible = true;
+      deathBurstSphere.position.set(0, Math.max(0.45, hero.bodyPivot.position.y), 0);
+      deathBurstSphere.scale.setScalar(0.55 + bEase * (cause === 'moving_train' || cause === 'boss_laser' ? 1.85 : 1.45));
+      deathBurstSphere.rotation.set(elapsed * 8, elapsed * 10 * fallDir, 0);
+      deathBurstMat.opacity = (1 - bp) * 0.78;
     } else {
-      deathRingMat.color.setHex(0xff453a);
-      deathRing2Mat.color.setHex(0xfbbf24);
+      deathBurstSphere.visible = false;
     }
 
-    // Dual expanding shockwave rings
+    if (cause !== 'rail_gap' && p < 0.42) {
+      const sp = p / 0.42;
+      const sEase = 1 - Math.pow(1 - sp, 2.2);
+      impactSlashRing.visible = true;
+      impactSlashRing.position.set(0, Math.max(0.55, hero.bodyPivot.position.y), -0.18);
+      impactSlashRing.rotation.set(0.18, fallDir * 0.28, elapsed * 4 * fallDir);
+      impactSlashRing.scale.setScalar(0.55 + sEase * (cause === 'moving_train' || cause === 'boss_laser' ? 3.4 : 2.65));
+      impactSlashMat.opacity = (1 - sp) * 0.85;
+    } else {
+      impactSlashRing.visible = false;
+    }
+
+    // 2) Omnitrix Timeout Red-Blink Pulse Ring around hero during overload window
+    if (p > 0.16 && p < 0.88) {
+      const op = (p - 0.16) / 0.72;
+      const redBlink = Math.sin(p * 36) > 0;
+      omnitrixPulseRing.visible = true;
+      omnitrixPulseRing.position.set(0, Math.max(0.35, hero.bodyPivot.position.y), 0);
+      omnitrixPulseRing.rotation.set(Math.PI * 0.35 + op * 1.8, elapsed * 5 * fallDir, op * 2.2);
+      const pulseScale = 0.75 + Math.sin(op * Math.PI) * 1.15 + (redBlink ? 0.18 : 0);
+      omnitrixPulseRing.scale.setScalar(pulseScale);
+      omnitrixPulseMat.color.setHex(redBlink ? 0xff2d20 : 0x65ff2e);
+      omnitrixPulseMat.opacity = Math.sin(op * Math.PI) * (redBlink ? 0.85 : 0.42);
+    } else {
+      omnitrixPulseRing.visible = false;
+    }
+
+    // 3) Ground rings: initial blast ring + secondary crater shockwave at actual ground slam
     if (cause === 'rail_gap') {
-      if (p < 0.34) {
-        const rp = p / 0.34;
+      if (p < 0.42) {
+        const rp = p / 0.42;
         deathRing.visible = true;
-        deathRing.scale.setScalar(0.6 + rp * 2.2);
-        deathRingMat.opacity = (1 - rp) * 0.72;
+        deathRing.scale.setScalar(0.6 + rp * 2.6);
+        deathRingMat.opacity = (1 - rp) * 0.78;
       } else {
         deathRing.visible = false;
       }
-      deathRing2.visible = false;
+      if (p > 0.14 && p < 0.62) {
+        const rp2 = (p - 0.14) / 0.48;
+        deathRing2.visible = true;
+        deathRing2.scale.setScalar(0.4 + rp2 * 3.1);
+        deathRing2Mat.opacity = (1 - rp2) * 0.72;
+      } else {
+        deathRing2.visible = false;
+      }
     } else {
-      if (p < 0.65) {
-        const rp = p / 0.65;
+      if (p < 0.46) {
+        const rp = p / 0.46;
         const ringEase = 1 - Math.pow(1 - rp, 2.4);
         deathRing.visible = true;
-        deathRing.scale.setScalar(0.5 + ringEase * (cause === 'moving_train' || cause === 'boss_laser' ? 4.2 : 3.4));
-        deathRingMat.opacity = (1 - rp) * 0.85;
+        deathRing.scale.setScalar(0.5 + ringEase * (cause === 'moving_train' || cause === 'boss_laser' ? 4.4 : 3.4));
+        deathRingMat.opacity = (1 - rp) * 0.88;
       } else {
         deathRing.visible = false;
       }
-      if (p > 0.08 && p < 0.74) {
-        const rp2 = (p - 0.08) / 0.66;
-        const ease2 = 1 - Math.pow(1 - rp2, 2.2);
+      if (p >= slamP && p < slamP + 0.46) {
+        const rp2 = (p - slamP) / 0.46;
+        const ease2 = 1 - Math.pow(1 - rp2, 2.5);
         deathRing2.visible = true;
-        deathRing2.scale.setScalar(0.4 + ease2 * 3.1);
-        deathRing2Mat.opacity = (1 - rp2) * 0.75;
+        deathRing2.scale.setScalar(0.45 + ease2 * (cause === 'moving_train' || cause === 'boss_laser' ? 4.5 : 3.6));
+        deathRing2Mat.opacity = (1 - rp2) * 0.92;
       } else {
         deathRing2.visible = false;
       }
@@ -3751,21 +3900,30 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       wrapper.updateMatrixWorld(true);
       hero.headGroup.getWorldPosition(_koHeadPos);
       wrapper.worldToLocal(_koHeadPos);
+      const starIntro = Math.min(1, (p - starShowP) / 0.14);
+      const popScale =
+        starIntro < 1
+          ? 0.25 + Math.sin(starIntro * Math.PI * 0.82) * 1.15
+          : 1.0;
       koStarsRig.visible = true;
       koStarsRig.position.set(
         _koHeadPos.x,
-        Math.max(0.62, _koHeadPos.y + 0.48 + Math.sin(elapsed * 4.5) * 0.04),
+        Math.max(0.62, _koHeadPos.y + 0.48 + Math.sin(elapsed * 4.5) * 0.045),
         _koHeadPos.z
       );
-      koStarsRig.rotation.y = elapsed * 3.8 * fallDir;
-      koStarsRig.rotation.z = Math.sin(elapsed * 2.4) * 0.14;
+      koStarsRig.scale.setScalar(popScale);
+      koStarsRig.rotation.x = 0.14;
+      koStarsRig.rotation.y = elapsed * (starIntro < 1 ? 6.4 : 4.1) * fallDir;
+      koStarsRig.rotation.z = Math.sin(elapsed * 2.6) * 0.18;
       koStarMat.color.setHex(cause === 'laser_gate' ? 0x38bdf8 : cause === 'boss_laser' ? 0xfb923c : 0xfacc15);
       for (let i = 0; i < koStars.length; i++) {
-        koStars[i].rotation.y = elapsed * 6 + i * 1.1;
-        koStars[i].position.y = Math.sin(elapsed * 7 + i * 1.6) * 0.05;
+        koStars[i].rotation.y = elapsed * 7.2 + i * 1.1;
+        koStars[i].rotation.z = elapsed * 4.2 + i * 0.7;
+        koStars[i].position.y = Math.sin(elapsed * 7 + i * 1.6) * 0.06;
       }
     } else {
       koStarsRig.visible = false;
+      koStarsRig.scale.setScalar(1);
     }
 
     // Sputtering embers for Heatblast during crash/KO

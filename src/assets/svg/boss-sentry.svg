@@ -1,16 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <radialGradient id="droneOptic" cx="50%" cy="46%" r="54%">
-      <stop offset="0%" stop-color="#fef08a"/>
-      <stop offset="35%" stop-color="#ef4444"/>
+    <linearGradient id="droneFrame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="droneOptic" cx="50%" cy="44%" r="56%">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="28%" stop-color="#f97316"/>
+      <stop offset="65%" stop-color="#dc2626"/>
       <stop offset="100%" stop-color="#450a0a"/>
     </radialGradient>
   </defs>
-  <rect width="256" height="256" rx="48" fill="#0f1117" stroke="#3f3f46" stroke-width="8"/>
-  <circle cx="128" cy="128" r="98" fill="#18181b" stroke="#ef4444" stroke-width="9"/>
-  <circle cx="128" cy="128" r="76" fill="none" stroke="#52525b" stroke-width="4" stroke-dasharray="16 10"/>
-  <circle cx="128" cy="128" r="56" fill="url(#droneOptic)"/>
-  <circle cx="128" cy="128" r="20" fill="#090d16" stroke="#fca5a5" stroke-width="3"/>
-  <circle cx="114" cy="112" r="11" fill="#ffffff" opacity="0.85"/>
-  <path d="M36,128 L70,128 M186,128 L220,128 M128,36 L128,70 M128,186 L128,220" stroke="#f87171" stroke-width="8" stroke-linecap="round"/>
+  <rect width="256" height="256" rx="52" fill="url(#droneFrame)" stroke="#64748b" stroke-width="6"/>
+  <rect x="14" y="14" width="228" height="228" rx="40" fill="#090d16" stroke="#ef4444" stroke-opacity="0.35" stroke-width="3"/>
+  <!-- Corner Armor Bolts -->
+  <circle cx="34" cy="34" r="6" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+  <circle cx="222" cy="34" r="6" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+  <circle cx="34" cy="222" r="6" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+  <circle cx="222" cy="222" r="6" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+  <!-- Outer Targeting Ring -->
+  <circle cx="128" cy="128" r="98" fill="#111827" stroke="#ef4444" stroke-width="9"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#991b1b" stroke-width="3"/>
+  <circle cx="128" cy="128" r="74" fill="none" stroke="#94a3b8" stroke-width="4" stroke-dasharray="16 10"/>
+  <!-- Glowing Optic Lens -->
+  <circle cx="128" cy="128" r="56" fill="url(#droneOptic)" stroke="#7f1d1d" stroke-width="4"/>
+  <circle cx="128" cy="128" r="34" fill="none" stroke="#fca5a5" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="128" cy="128" r="20" fill="#070a12" stroke="#fca5a5" stroke-width="3.5"/>
+  <circle cx="128" cy="128" r="8" fill="#ef4444"/>
+  <!-- Specular Glint -->
+  <circle cx="112" cy="110" r="11" fill="#ffffff" opacity="0.88"/>
+  <circle cx="144" cy="144" r="5" fill="#fecaca" opacity="0.5"/>
+  <!-- Crosshair Reticle Bars -->
+  <path d="M32,128 L68,128 M188,128 L224,128 M128,32 L128,68 M128,188 L128,224" stroke="#f87171" stroke-width="8" stroke-linecap="round"/>
 </svg>

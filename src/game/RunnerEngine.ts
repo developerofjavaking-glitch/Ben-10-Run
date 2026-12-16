@@ -211,7 +211,7 @@ export const TUNING = {
   REVIVE_INVULN_DURATION: 2.5,
   REVIVE_SLOW_DURATION: 2.0,
   REVIVE_SPEED_MULT: 0.85,
-  DEATH_ANIM_DURATION: 1.12,
+  DEATH_ANIM_DURATION: 1.26,
   ZONE_INTERVAL_METERS: 500,
   ZONE_TRANSITION_SEC: 2.0,
   AUTO_QUALITY_WINDOW_SEC: 3.0, // Lobby FPS sampling duration before Auto mode evaluates Low quality
@@ -513,6 +513,7 @@ export class RunnerEngine {
   private fourArmsTrainSmashUsed = false;
   private slowMoTimer = 0;
   private equippedTrailColor = 0x65ff2e;
+  private equippedHeroSkinHex = 0x22c55e;
 
   private equippedHero: HeroForm = 'ben';
   private activeForm: HeroForm = 'ben';
@@ -585,6 +586,7 @@ export class RunnerEngine {
   private deathVariant: DeathVariant = 0;
   private lastDeathVariant: DeathVariant | -1 = -1;
   private deathSparkAccum = 0;
+  private deathOverloadTriggered = false;
   private pickupSeq = 1;
   private noticeSeq = 1;
   private closeSeq = 1;
@@ -1267,7 +1269,10 @@ export class RunnerEngine {
     if (config.equippedCosmetics && this.mats) {
       const skinItem = COSMETIC_CATALOG.find((c) => c.id === config.equippedCosmetics!.skin);
       const trailItem = COSMETIC_CATALOG.find((c) => c.id === config.equippedCosmetics!.trail);
-      if (skinItem) this.mats.setHeroSkin(skinItem.colorValue);
+      if (skinItem) {
+        this.equippedHeroSkinHex = skinItem.colorValue;
+        this.mats.setHeroSkin(skinItem.colorValue);
+      }
       if (trailItem) this.equippedTrailColor = trailItem.colorValue;
       this.mats.setTrainTheme(config.equippedCosmetics.trainTheme);
     }
@@ -1439,13 +1444,12 @@ export class RunnerEngine {
     this.lobbyPoseTimer = 0;
     this.formFlashTimer = 0;
     this.applyZoneImmediate(0);
-    this.mats.omniGlow.emissiveIntensity = 1.35;
-    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
-    this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    this.restoreHeroMaterialsAfterCrash();
     this.hero.wrapper.rotation.y = 0;
     this.hero.resetDeathPose();
     this.deathElapsed = 0;
     this.deathSlamDone = false;
+    this.deathOverloadTriggered = false;
     this.deathKnockZ = 0;
     this.deathStartY = 0;
     this.deathStartX = 0;
@@ -1631,13 +1635,12 @@ export class RunnerEngine {
     this.lobbyPoseTimer = 0;
     this.formFlashTimer = 0;
     this.applyZoneImmediate(0);
-    this.mats.omniGlow.emissiveIntensity = 1.35;
-    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
-    this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    this.restoreHeroMaterialsAfterCrash();
     this.hero.wrapper.rotation.y = 0;
     this.hero.resetDeathPose();
     this.deathElapsed = 0;
     this.deathSlamDone = false;
+    this.deathOverloadTriggered = false;
     this.deathKnockZ = 0;
     this.deathStartY = 0;
     this.deathStartX = 0;
@@ -1899,7 +1902,7 @@ export class RunnerEngine {
     this.invulnTimer = Math.max(this.invulnTimer, 0.45);
     this.squashY = 1.18;
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
-    soundManager.play('transform');
+    soundManager.playSurge();
     soundManager.triggerHaptic([28, 18, 42]);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 18, 9);
     this.showNotice('SURGE BOOST!', '#84ff4d', 1.4);
@@ -2357,6 +2360,7 @@ export class RunnerEngine {
     this.trainWarningLane = null;
     this.deathElapsed = 0;
     this.deathSlamDone = false;
+    this.deathOverloadTriggered = false;
     this.deathKnockZ = 0;
     this.deathStartX = this.playerX;
     this.deathDriftX = 0;
@@ -2364,9 +2368,7 @@ export class RunnerEngine {
     this.deathVariant = 0;
     this.deathSparkAccum = 0;
     this.hero.resetDeathPose();
-    this.mats.omniGlow.emissiveIntensity = 1.35;
-    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
-    this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    this.restoreHeroMaterialsAfterCrash();
     this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
     this.hero.wrapper.visible = true;
 
@@ -2671,7 +2673,7 @@ export class RunnerEngine {
       this.bossPhaseTimer = TUNING.SENTRY_BOSS_WARN_SEC;
       this.pickBossTargetLanes();
       this.showNotice(`${bossEntry.name} INCOMING!`, bossEntry.accent, 2.0);
-      soundManager.play('smash');
+      soundManager.playBossWarning();
       soundManager.triggerHaptic([24, 18, 36]);
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
@@ -2705,7 +2707,7 @@ export class RunnerEngine {
         this.bossPhase = 'fire';
         this.bossPhaseTimer = TUNING.SENTRY_BOSS_FIRE_SEC;
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
-        soundManager.play('smash');
+        soundManager.playBossLaser();
         soundManager.triggerHaptic([18, 16, 30]);
       } else if (this.bossPhase === 'fire') {
         if (
@@ -2766,6 +2768,7 @@ export class RunnerEngine {
         this.bossPhase = 'warn';
         this.bossPhaseTimer = TUNING.SENTRY_BOSS_WARN_SEC;
         this.pickBossTargetLanes();
+        soundManager.playBossWarning();
       }
     } else {
       // Advance spawn frontier & generate new waves with footprint-aware spacing
@@ -3090,7 +3093,7 @@ export class RunnerEngine {
             this.jumpBuffer = 0;
             this.slideTimer = 0;
             this.squashY = 1.28;
-            soundManager.play('jump');
+            soundManager.play('jump', 1.24);
             this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
             this.particles.spawn(this.playerX, this.playerY + 0.12, 0, 0xa3ff33, 8, 5.5);
           }
@@ -3111,7 +3114,7 @@ export class RunnerEngine {
             this.slideBuffer = 0;
             this.slidesCount += 1;
             this.lastSlideElapsed = subElapsed;
-            soundManager.play('slide');
+            soundManager.play('slide', 1.28);
             if (this.playerY > 1.8) {
               this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
             }
@@ -3459,6 +3462,7 @@ export class RunnerEngine {
             this.addSurgeCharge(6 * wildMult);
             this.closeCall = { id: this.closeSeq++ };
             this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
+            soundManager.playNearMiss();
             if (this.nearMissChain >= 3) {
               this.awardStyle('UNTOUCHABLE x3!', 240, '#facc15', 8);
             } else if (this.nearMissChain === 2) {
@@ -3548,7 +3552,8 @@ export class RunnerEngine {
             const multSurge =
               this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
             this.addSurgeCharge(multSurge);
-            soundManager.play('orb');
+            const orbPitch = Math.min(1.58, 1.0 + Math.min(14, this.orbComboCount) * 0.036);
+            soundManager.play('orb', orbPitch);
             if (this.orbComboCount % 10 === 0) {
               soundManager.triggerHaptic(12);
             }
@@ -3783,15 +3788,15 @@ export class RunnerEngine {
       this.clock.elapsedTime
     );
     this.hero.wrapper.visible = true;
-    this.hitstopTimer = cause === 'moving_train' || cause === 'boss_laser' ? 0.085 : cause === 'rail_gap' ? 0.045 : 0.075;
+    this.hitstopTimer = cause === 'moving_train' || cause === 'boss_laser' ? 0.095 : cause === 'rail_gap' ? 0.05 : 0.08;
     this.shakeIntensity =
       cause === 'moving_train'
-        ? 0.85
+        ? 0.92
         : cause === 'boss_laser'
-          ? 0.82
+          ? 0.88
           : cause === 'rail_gap'
-            ? 0.55
-            : 0.68;
+            ? 0.58
+            : 0.74;
     this.phase = 'dying';
     this.deathElapsed = 0;
     this.deathCause = cause;
@@ -3803,6 +3808,7 @@ export class RunnerEngine {
     this.lastDeathVariant = nextVariant;
     this.deathFallDir = this.lane === 0 ? 1 : this.lane === 2 ? -1 : Math.random() < 0.5 ? -1 : 1;
     this.deathSlamDone = false;
+    this.deathOverloadTriggered = false;
     this.deathKnockZ = 0;
     this.deathStartY = this.playerY;
     this.deathStartX = this.playerX;
@@ -3871,6 +3877,14 @@ export class RunnerEngine {
     this.emitHud();
   }
 
+  private restoreHeroMaterialsAfterCrash(): void {
+    this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
+    this.mats.omnitrixDial.emissiveIntensity = 0.85;
+    this.mats.setHeroSkin(this.equippedHeroSkinHex);
+    this.camera.rotation.z = 0;
+  }
+
   private updateDying(dt: number, elapsed: number): void {
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= dt;
@@ -3878,7 +3892,15 @@ export class RunnerEngine {
       return;
     }
 
-    this.deathElapsed += dt;
+    // Bullet-time impact pacing: slow-mo airborne launch apex then snap fast into ground slam
+    const prevP = Math.min(1, this.deathElapsed / TUNING.DEATH_ANIM_DURATION);
+    const timeScale =
+      prevP >= 0.08 && prevP < 0.38
+        ? 0.64
+        : prevP >= 0.38 && prevP < 0.64
+          ? 1.28
+          : 1.0;
+    this.deathElapsed += dt * timeScale;
     const p = Math.min(1, this.deathElapsed / TUNING.DEATH_ANIM_DURATION);
     const cause = this.deathCause;
     const variant = this.deathVariant;
@@ -4009,6 +4031,14 @@ export class RunnerEngine {
       this.deathVariant
     );
 
+    // Omnitrix overload red-alert burst & chime when dial shorts out
+    if (!this.deathOverloadTriggered && p >= 0.20) {
+      this.deathOverloadTriggered = true;
+      soundManager.playOmnitrixTimeout();
+      this.particles.spawn(currentX, Math.max(0.4, currentY + 0.9), this.deathKnockZ, 0xff2d20, 16, 8.5);
+      this.particles.spawn(currentX, Math.max(0.4, currentY + 0.9), this.deathKnockZ, 0x65ff2e, 10, 7.0);
+    }
+
     // Ground slam / pit void dust & spark burst at impact moment
     const slamP =
       cause === 'laser_gate'
@@ -4041,12 +4071,16 @@ export class RunnerEngine {
     if (!this.deathSlamDone && p >= slamP) {
       this.deathSlamDone = true;
       if (cause === 'rail_gap') {
-        this.particles.spawn(currentX, 0.12, 0, 0x65ff2e, 12, 6.5);
-        this.particles.spawn(currentX, 0.18, 0, 0x94a3b8, 14, 5.5);
+        soundManager.playSlamThud(false);
+        this.particles.spawn(currentX, 0.12, 0, 0x65ff2e, 16, 7.2);
+        this.particles.spawn(currentX, 0.2, 0, 0x94a3b8, 18, 6.2);
+        this.particles.spawn(currentX, 0.25, 0, 0xff2d20, 10, 5.8);
       } else {
         const heavy = cause === 'moving_train' || cause === 'boss_laser';
-        this.shakeIntensity = Math.max(this.shakeIntensity, heavy ? 0.48 : 0.38);
-        this.particles.spawn(currentX, 0.22, this.deathKnockZ, 0x94a3b8, heavy ? 28 : 20, heavy ? 9.5 : 7.5);
+        soundManager.playSlamThud(heavy);
+        this.shakeIntensity = Math.max(this.shakeIntensity, heavy ? 0.58 : 0.44);
+        this.particles.spawn(currentX, 0.2, this.deathKnockZ, 0x94a3b8, heavy ? 32 : 24, heavy ? 10.5 : 8.2);
+        this.particles.spawn(currentX, 0.3, this.deathKnockZ, 0xfacc15, heavy ? 16 : 10, heavy ? 12.0 : 9.5);
         this.particles.spawn(
           currentX,
           0.35,
@@ -4058,84 +4092,132 @@ export class RunnerEngine {
               : cause === 'low_barrier'
                 ? 0xfacc15
                 : 0xef4444,
-          heavy ? 22 : 16,
-          heavy ? 11.0 : 9.0
+          heavy ? 24 : 18,
+          heavy ? 11.5 : 9.2
         );
       }
     }
 
-    // High-voltage electrocution strobe & sparks during laser_gate freeze
+    // High-voltage electrocution strobe & airborne spark/smoke trail
     if (cause === 'laser_gate' && p < 0.46) {
       this.heroLight.color.setHex(Math.sin(elapsed * 52) > 0 ? 0x38bdf8 : 0xef4444);
       this.heroLight.position.set(currentX, currentY + 1.2, this.deathKnockZ + 0.5);
-      this.heroLight.intensity = 2.6 + Math.sin(elapsed * 65) * 0.9;
+      this.heroLight.intensity = 2.8 + Math.sin(elapsed * 65) * 1.0;
       this.deathSparkAccum += dt;
-      if (this.deathSparkAccum >= 0.06) {
+      if (this.deathSparkAccum >= 0.05) {
         this.deathSparkAccum = 0;
-        this.particles.spawn(currentX, currentY + 1.0, this.deathKnockZ, 0x38bdf8, 5, 6.5);
+        this.particles.spawn(currentX, currentY + 1.0, this.deathKnockZ, 0x38bdf8, 6, 7.2);
       }
     } else {
       this.heroLight.position.set(currentX, Math.max(0.4, currentY + 1.1), this.deathKnockZ + 0.6);
-      this.heroLight.intensity = THREE.MathUtils.damp(this.heroLight.intensity, 1.4, 6, dt);
-      // Occasional Omnitrix short-circuit spark
+      this.heroLight.intensity = THREE.MathUtils.damp(
+        this.heroLight.intensity,
+        p > 0.2 && p < 0.72 ? (Math.sin(p * 36) > 0 ? 2.4 : 0.9) : 1.35,
+        8,
+        dt
+      );
+      if (p > 0.2 && p < 0.72) {
+        this.heroLight.color.setHex(Math.sin(p * 36) > 0 ? 0xff2d20 : 0x65ff2e);
+      }
       this.deathSparkAccum += dt;
-      if (this.deathSparkAccum >= 0.16) {
+      const sparkInterval = p < slamP ? 0.065 : 0.14;
+      if (this.deathSparkAccum >= sparkInterval) {
         this.deathSparkAccum = 0;
-        this.particles.spawn(
-          currentX,
-          Math.max(0.25, currentY + 0.35),
-          this.deathKnockZ,
-          cause === 'laser_gate' ? 0x38bdf8 : 0x65ff2e,
-          3,
-          4.2
-        );
+        if (cause === 'rail_gap') {
+          this.particles.spawn(currentX, 0.18, 0, 0x65ff2e, 4, 5.2);
+        } else if (p < slamP) {
+          this.particles.spawn(currentX, Math.max(0.28, currentY + 0.55), this.deathKnockZ, 0x94a3b8, 3, 4.8);
+          this.particles.spawn(
+            currentX,
+            Math.max(0.32, currentY + 0.65),
+            this.deathKnockZ,
+            cause === 'boss_laser' ? 0xfb923c : 0xff2d20,
+            3,
+            5.6
+          );
+        } else {
+          this.particles.spawn(
+            currentX,
+            Math.max(0.25, currentY + 0.35),
+            this.deathKnockZ,
+            Math.sin(elapsed * 20) > 0 ? 0xff2d20 : 0x65ff2e,
+            3,
+            4.2
+          );
+        }
       }
     }
 
-    // Omnitrix power-down glitch & dim
-    if (p > 0.32) {
-      const dim = Math.max(0.18, 1 - (p - 0.32) / 0.68);
-      const glitch = p < 0.72 && Math.sin(elapsed * 55) > 0.5 ? 0.55 : 0;
-      this.mats.omniGlow.emissiveIntensity = 1.35 * dim + glitch;
-      this.mats.heroAccentGlow.emissiveIntensity = 1.35 * dim + glitch;
-      this.mats.omnitrixDial.emissiveIntensity = 0.85 * dim + glitch;
+    // Iconic Omnitrix Timeout Red strobe & power-down dim
+    if (p > 0.14 && p <= 0.74) {
+      const redAlert = Math.sin(p * 36) > 0;
+      const alertHex = redAlert ? 0xff2d20 : 0x5c1111;
+      this.mats.heroAccentGlow.emissive.setHex(alertHex);
+      this.mats.omnitrixDial.emissive.setHex(alertHex);
+      const pulseAmp = redAlert ? 1.75 : 0.42;
+      this.mats.omniGlow.emissiveIntensity = redAlert ? 1.1 : 0.38;
+      this.mats.heroAccentGlow.emissiveIntensity = pulseAmp;
+      this.mats.omnitrixDial.emissiveIntensity = pulseAmp * 0.9;
+    } else if (p > 0.74) {
+      const fade = Math.max(0.18, 1 - (p - 0.74) / 0.26);
+      this.mats.heroAccentGlow.emissive.setHex(0x6b1414);
+      this.mats.omnitrixDial.emissive.setHex(0x6b1414);
+      this.mats.omniGlow.emissiveIntensity = 0.25 + 0.2 * fade;
+      this.mats.heroAccentGlow.emissiveIntensity = 0.25 + 0.45 * fade;
+      this.mats.omnitrixDial.emissiveIntensity = 0.22 + 0.35 * fade;
     }
 
-    // Cause-tailored cinematic crash camera
+    // Dynamic orbiting low-angle crash camera + punchy FOV + subtle Dutch roll
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.45);
     const deathShakeScale = this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 1;
     const sx = (Math.random() - 0.5) * this.shakeIntensity * deathShakeScale;
     const sy = (Math.random() - 0.5) * this.shakeIntensity * deathShakeScale;
+    const orbitEase = 1 - Math.pow(1 - p, 2.2);
+    const orbitSweep = (this.reducedMotion ? 0.24 : 0.68) * this.deathFallDir * orbitEase;
 
     if (cause === 'rail_gap') {
-      _camTarget.set(currentX * 0.65 + sx, 3.85 + sy, 4.6);
-      _lookTarget.set(currentX, -0.55, -0.15);
-    } else if (cause === 'moving_train' || cause === 'boss_laser') {
+      const radius = 4.9 - orbitEase * 0.65;
       _camTarget.set(
-        currentX * 0.68 + this.deathFallDir * 1.75 + sx,
-        2.85 + sy,
-        7.4 + this.deathKnockZ * 0.5
+        currentX * 0.72 + Math.sin(orbitSweep * 0.65) * 1.65 + sx,
+        3.85 - orbitEase * 0.55 + sy,
+        radius
       );
-      _lookTarget.set(currentX, 0.45 + currentY * 0.35, this.deathKnockZ - 0.35);
-    } else if (cause === 'laser_gate') {
-      _camTarget.set(
-        currentX * 0.68 + this.deathFallDir * 1.35 + sx,
-        2.25 + sy,
-        5.6 + this.deathKnockZ * 0.5
-      );
-      _lookTarget.set(currentX, 0.55 + currentY * 0.45, this.deathKnockZ - 0.25);
+      _lookTarget.set(currentX, -0.55 - orbitEase * 0.25, -0.15);
     } else {
+      const baseRadius =
+        cause === 'moving_train' || cause === 'boss_laser'
+          ? 6.9
+          : cause === 'laser_gate'
+            ? 5.2
+            : 6.0;
+      const radius = baseRadius - orbitEase * 0.85;
+      const lowHeight =
+        cause === 'moving_train' || cause === 'boss_laser'
+          ? 2.85 - orbitEase * 0.85
+          : cause === 'laser_gate'
+            ? 2.35 - orbitEase * 0.65
+            : 2.65 - orbitEase * 0.78;
       _camTarget.set(
-        currentX * 0.68 + this.deathFallDir * 1.45 + sx,
-        2.55 + sy,
-        6.4 + this.deathKnockZ * 0.55
+        currentX * 0.76 + Math.sin(orbitSweep) * radius * 0.58 + this.deathFallDir * 0.55 + sx,
+        Math.max(1.25, lowHeight + sy),
+        this.deathKnockZ + Math.cos(orbitSweep) * radius
       );
-      _lookTarget.set(currentX, 0.45 + currentY * 0.35, this.deathKnockZ - 0.35);
+      _lookTarget.set(currentX, 0.42 + currentY * 0.4, this.deathKnockZ - 0.25);
     }
-    this.camera.position.lerp(_camTarget, 1 - Math.exp(-9 * dt));
+    this.camera.position.lerp(_camTarget, 1 - Math.exp(-9.5 * dt));
     this.camera.lookAt(_lookTarget);
-    if (Math.abs(this.camera.fov - 56) > 0.05) {
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 56, 6, dt);
+    if (!this.reducedMotion && typeof this.camera.rotateZ === 'function') {
+      const dutchRoll =
+        -this.deathFallDir *
+        0.085 *
+        Math.sin(Math.min(1, p * 1.15) * Math.PI) *
+        (cause === 'rail_gap' ? 0.45 : 1);
+      this.camera.rotateZ(dutchRoll);
+    }
+
+    const targetCrashFov = p < 0.14 ? 67 : THREE.MathUtils.lerp(62, 49, orbitEase);
+    if (Math.abs(this.camera.fov - targetCrashFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetCrashFov, 7, dt);
       this.camera.updateProjectionMatrix();
     }
 
@@ -4426,6 +4508,26 @@ export class RunnerEngine {
         this.deathVariant
       );
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.6);
+      const orbitAmp = this.reducedMotion ? 0.12 : 0.42;
+      const baseOrbit = (this.reducedMotion ? 0.24 : 0.68) * this.deathFallDir;
+      const slowAngle = baseOrbit + Math.sin(elapsed * 0.65) * orbitAmp;
+      if (this.deathCause === 'rail_gap') {
+        _camTarget.set(this.playerX * 0.72 + Math.sin(slowAngle * 0.65) * 1.65, 3.3, 4.25);
+        _lookTarget.set(this.playerX, -0.78, -0.15);
+      } else {
+        const r = this.deathCause === 'moving_train' || this.deathCause === 'boss_laser' ? 6.05 : 5.15;
+        _camTarget.set(
+          this.playerX * 0.76 + Math.sin(slowAngle) * r * 0.58 + this.deathFallDir * 0.55,
+          1.95,
+          this.deathKnockZ + Math.cos(slowAngle) * r
+        );
+        _lookTarget.set(this.playerX, 0.42, this.deathKnockZ - 0.25);
+      }
+      this.camera.position.lerp(_camTarget, 1 - Math.exp(-3.5 * dt));
+      this.camera.lookAt(_lookTarget);
+      // Heartbeat red Omnitrix low-battery pulse while revive countdown runs
+      const heartbeat = Math.pow(Math.max(0, Math.sin(elapsed * 4.2)), 4);
+      this.mats.omnitrixDial.emissiveIntensity = 0.25 + heartbeat * 0.65;
       // Bug #3 fix: only tick down reviveCountdown while window/tab is focused & visible
       if (!this.revivePaused) {
         this.reviveCountdown = Math.max(0, this.reviveCountdown - dt);
@@ -4454,9 +4556,9 @@ export class RunnerEngine {
           this.playerX,
           this.deathCause === 'rail_gap' ? 0.15 : 0.3,
           this.deathKnockZ,
-          this.deathCause === 'laser_gate' ? 0x38bdf8 : 0x65ff2e,
-          2,
-          3.0
+          this.deathCause === 'laser_gate' ? 0x38bdf8 : 0xff2d20,
+          3,
+          3.4
         );
       }
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
@@ -4464,21 +4566,26 @@ export class RunnerEngine {
         (Math.random() - 0.5) *
         this.shakeIntensity *
         (this.reducedMotion ? TUNING.REDUCED_MOTION_SHAKE_MULT : 0.4);
+      const orbitAmp = this.reducedMotion ? 0.14 : 0.48;
+      const baseOrbit = (this.reducedMotion ? 0.24 : 0.68) * this.deathFallDir;
+      const driftAngle = baseOrbit + Math.sin(elapsed * 0.42) * orbitAmp;
       if (this.deathCause === 'rail_gap') {
-        _camTarget.set(this.playerX * 0.65 + Math.sin(elapsed * 0.45) * 0.45 + sx, 3.85, 4.7);
+        _camTarget.set(this.playerX * 0.72 + Math.sin(driftAngle * 0.65) * 1.65 + sx, 3.35, 4.35);
         this.camera.position.lerp(_camTarget, 1 - Math.exp(-3.5 * dt));
-        _lookTarget.set(this.playerX, -0.55, -0.15);
+        _lookTarget.set(this.playerX, -0.78, -0.15);
       } else {
+        const r = this.deathCause === 'moving_train' || this.deathCause === 'boss_laser' ? 6.15 : 5.3;
         _camTarget.set(
-          this.playerX * 0.65 + this.deathFallDir * 1.4 + Math.sin(elapsed * 0.45) * 0.65 + sx,
-          this.deathCause === 'moving_train' || this.deathCause === 'boss_laser' ? 2.75 : 2.5,
-          (this.deathCause === 'moving_train' || this.deathCause === 'boss_laser' ? 7.2 : 6.5) +
-            this.deathKnockZ * 0.55
+          this.playerX * 0.76 + Math.sin(driftAngle) * r * 0.58 + this.deathFallDir * 0.55 + sx,
+          2.05,
+          this.deathKnockZ + Math.cos(driftAngle) * r
         );
         this.camera.position.lerp(_camTarget, 1 - Math.exp(-3.5 * dt));
-        _lookTarget.set(this.playerX, 0.45, this.deathKnockZ - 0.35);
+        _lookTarget.set(this.playerX, 0.42, this.deathKnockZ - 0.25);
       }
       this.camera.lookAt(_lookTarget);
+      const dimPulse = 0.18 + Math.max(0, Math.sin(elapsed * 2.5)) * 0.28;
+      this.mats.omnitrixDial.emissiveIntensity = dimPulse;
     }
 
     this.particles.update(dt);

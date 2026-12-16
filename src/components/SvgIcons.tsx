@@ -97,6 +97,7 @@ export function HeroAvatarIcon({
         alt={alt}
         loading={lazy ? 'lazy' : 'eager'}
         decoding="async"
+        referrerPolicy="no-referrer"
         className={className}
       />
     );
@@ -107,11 +108,31 @@ export function HeroAvatarIcon({
 export function DailyChallengeSvg({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <rect x="8" y="12" width="48" height="44" rx="10" fill="#0d2136" stroke="#38bdf8" strokeWidth="3.5" />
-      <rect x="8" y="12" width="48" height="14" rx="8" fill="#0284c7" />
-      <rect x="20" y="6" width="5" height="12" rx="2.5" fill="#bae6fd" />
-      <rect x="39" y="6" width="5" height="12" rx="2.5" fill="#bae6fd" />
-      <polygon points="32,30 35.5,37.5 44,38.5 37.8,44 39.4,52 32,48 24.6,52 26.2,44 20,38.5 28.5,37.5" fill="#facc15" />
+      <defs>
+        <linearGradient id="dailyCalBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#122c4a" />
+          <stop offset="100%" stopColor="#071322" />
+        </linearGradient>
+        <linearGradient id="dailyCalHdr" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#0284c7" />
+          <stop offset="100%" stopColor="#22d3ee" />
+        </linearGradient>
+        <linearGradient id="dailyStar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+      </defs>
+      <rect x="8" y="12" width="48" height="44" rx="10" fill="url(#dailyCalBody)" stroke="#38bdf8" strokeWidth="3.2" />
+      <rect x="8" y="12" width="48" height="14" rx="8" fill="url(#dailyCalHdr)" />
+      <rect x="20" y="6" width="5" height="12" rx="2.5" fill="#e0f2fe" />
+      <rect x="39" y="6" width="5" height="12" rx="2.5" fill="#e0f2fe" />
+      <polygon
+        points="32,29 35.8,37.2 44.5,38.4 38,44.2 39.8,52.5 32,48.2 24.2,52.5 26,44.2 19.5,38.4 28.2,37.2"
+        fill="url(#dailyStar)"
+        stroke="#451a03"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -124,6 +145,7 @@ export function CosmeticsPaletteSvg({ className = 'w-5 h-5' }: { className?: str
       aria-hidden="true"
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
       className={`${className} object-contain`}
     />
   );
@@ -132,15 +154,26 @@ export function CosmeticsPaletteSvg({ className = 'w-5 h-5' }: { className?: str
 export function MysteryBoxSvg({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <rect x="10" y="10" width="44" height="44" rx="10" fill="#1e1b4b" stroke="#facc15" strokeWidth="3.5" />
+      <defs>
+        <linearGradient id="mBoxFill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#312e81" />
+          <stop offset="100%" stopColor="#0f0a2c" />
+        </linearGradient>
+        <linearGradient id="mBoxRim" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="10" width="44" height="44" rx="10" fill="url(#mBoxFill)" stroke="url(#mBoxRim)" strokeWidth="3.5" />
+      <rect x="14" y="14" width="36" height="36" rx="7" fill="none" stroke="#c084fc" strokeOpacity="0.4" strokeWidth="1.5" />
       <path
-        d="M25 25 C25 20 29 17 33 17 C37 17 41 20 41 24 C41 28 36 30 33 32 C32 33 32 35 32 37"
+        d="M25 25 C25 19.5 29 16.5 33 16.5 C37 16.5 41 19.5 41 24 C41 28 36 30 33 32 C32 33 32 35 32 37"
         fill="none"
-        stroke="#fde047"
-        strokeWidth="4.5"
+        stroke="#fef08a"
+        strokeWidth="4.6"
         strokeLinecap="round"
       />
-      <circle cx="32" cy="45" r="3.2" fill="#fde047" />
+      <circle cx="32" cy="45" r="3.4" fill="#fef08a" />
     </svg>
   );
 }
@@ -154,67 +187,68 @@ export function Ben10TitleLockup() {
       aria-label="Ben 10 Run"
     >
       <defs>
-        <radialGradient id="titleOmniBg" cx="50%" cy="45%" r="55%">
-          <stop offset="0%" stopColor="#d9ff66" />
-          <stop offset="48%" stopColor="#39e600" />
+        <radialGradient id="titleOmniBg" cx="50%" cy="44%" r="58%">
+          <stop offset="0%" stopColor="#f7ffe0" />
+          <stop offset="35%" stopColor="#a3ff33" />
+          <stop offset="72%" stopColor="#22c55e" />
           <stop offset="100%" stopColor="#14532d" />
         </radialGradient>
         <linearGradient id="titleBezel" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#94a3b8" />
+          <stop offset="0%" stopColor="#cbd5e1" />
           <stop offset="45%" stopColor="#334155" />
-          <stop offset="100%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#090f18" />
         </linearGradient>
         <linearGradient id="benGreen" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#d9ff66" />
-          <stop offset="45%" stopColor="#4ade80" />
+          <stop offset="0%" stopColor="#ecfccb" />
+          <stop offset="38%" stopColor="#65ff2e" />
           <stop offset="100%" stopColor="#15803d" />
         </linearGradient>
         <linearGradient id="steelText" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="52%" stopColor="#e2e8f0" />
-          <stop offset="100%" stopColor="#94a3b8" />
+          <stop offset="50%" stopColor="#e2e8f0" />
+          <stop offset="100%" stopColor="#64748b" />
         </linearGradient>
         <linearGradient id="speedSlash" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#39e600" />
-          <stop offset="70%" stopColor="#a3ff33" />
+          <stop offset="0%" stopColor="#65ff2e" />
+          <stop offset="65%" stopColor="#38bdf8" />
           <stop offset="100%" stopColor="#39e600" stopOpacity="0" />
         </linearGradient>
       </defs>
 
       {/* Omnitrix Emblem Crest */}
       <g transform="translate(72, 78)">
-        <circle r="56" fill="#060b12" stroke="url(#titleBezel)" strokeWidth="7" />
-        <circle r="46" fill="#0f172a" stroke="#1e293b" strokeWidth="2.5" />
+        <circle r="57" fill="#050a10" stroke="url(#titleBezel)" strokeWidth="7" />
+        <circle r="46" fill="#0f172a" stroke="#334155" strokeWidth="2.5" />
         <circle r="40" fill="url(#titleOmniBg)" />
         {/* Top & bottom hourglass cutouts */}
-        <polygon points="-25,-28 25,-28 0,0" fill="#070c14" />
-        <polygon points="-25,28 25,28 0,0" fill="#070c14" />
+        <polygon points="-25,-28 25,-28 0,0" fill="#060b12" />
+        <polygon points="-25,28 25,28 0,0" fill="#060b12" />
         {/* Beveled glowing side wings */}
         <polygon
           points="-24,-24 -2,0 -24,24 -32,14 -32,-14"
-          fill="#a3ff33"
-          stroke="#070c14"
+          fill="#b4ff39"
+          stroke="#060b12"
           strokeWidth="3"
           strokeLinejoin="round"
         />
         <polygon
           points="24,-24 2,0 24,24 32,14 32,-14"
-          fill="#a3ff33"
-          stroke="#070c14"
+          fill="#b4ff39"
+          stroke="#060b12"
           strokeWidth="3"
           strokeLinejoin="round"
         />
         {/* 4 directional calibration pins */}
-        <circle cx="0" cy="-49" r="4.2" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
-        <circle cx="0" cy="49" r="4.2" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
-        <circle cx="-49" cy="0" r="4.2" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
-        <circle cx="49" cy="0" r="4.2" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
+        <circle cx="0" cy="-49" r="4.4" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
+        <circle cx="0" cy="49" r="4.4" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
+        <circle cx="-49" cy="0" r="4.4" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
+        <circle cx="49" cy="0" r="4.4" fill="#84ff4d" stroke="#060b12" strokeWidth="1.5" />
         {/* Glass reflection arc */}
         <path
           d="M -28 -22 A 34 34 0 0 1 22 -28"
           fill="none"
           stroke="#ffffff"
-          strokeOpacity="0.48"
+          strokeOpacity="0.54"
           strokeWidth="3.5"
           strokeLinecap="round"
         />
@@ -252,8 +286,8 @@ export function Ben10TitleLockup() {
         </tspan>
       </text>
 
-      {/* Speed underline slash */}
-      <polygon points="146,85 450,85 438,91 142,91" fill="url(#speedSlash)" />
+      {/* Cyber Speed Underline Slash */}
+      <polygon points="146,85 454,85 440,92 142,92" fill="url(#speedSlash)" />
 
       <text
         x="149"
@@ -290,28 +324,28 @@ export function OmnitrixEmblemSvg({ className = 'w-6 h-6' }: { className?: strin
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
-        <radialGradient id="omniEmblemCore" cx="50%" cy="45%" r="55%">
-          <stop offset="0%" stopColor="#d9ff66" />
-          <stop offset="55%" stopColor="#39e600" />
+        <radialGradient id="omniEmblemCore" cx="50%" cy="44%" r="56%">
+          <stop offset="0%" stopColor="#f7ffe0" />
+          <stop offset="45%" stopColor="#65ff2e" />
           <stop offset="100%" stopColor="#14532d" />
         </radialGradient>
         <linearGradient id="omniEmblemRim" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#94a3b8" />
+          <stop offset="0%" stopColor="#cbd5e1" />
           <stop offset="50%" stopColor="#334155" />
-          <stop offset="100%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#090f18" />
         </linearGradient>
       </defs>
       <circle cx="32" cy="32" r="30" fill="#060b12" stroke="url(#omniEmblemRim)" strokeWidth="4" />
       <circle cx="32" cy="32" r="23" fill="url(#omniEmblemCore)" />
-      <polygon points="16,15 48,15 32,32" fill="#070c14" />
-      <polygon points="16,49 48,49 32,32" fill="#070c14" />
-      <polygon points="15,17 31,32 15,47 11,40 11,24" fill="#a3ff33" stroke="#070c14" strokeWidth="1.5" strokeLinejoin="round" />
-      <polygon points="49,17 33,32 49,47 53,40 53,24" fill="#a3ff33" stroke="#070c14" strokeWidth="1.5" strokeLinejoin="round" />
+      <polygon points="16,15 48,15 32,32" fill="#060b12" />
+      <polygon points="16,49 48,49 32,32" fill="#060b12" />
+      <polygon points="15,17 31,32 15,47 11,40 11,24" fill="#b4ff39" stroke="#060b12" strokeWidth="1.5" strokeLinejoin="round" />
+      <polygon points="49,17 33,32 49,47 53,40 53,24" fill="#b4ff39" stroke="#060b12" strokeWidth="1.5" strokeLinejoin="round" />
       <circle cx="32" cy="5.5" r="2.2" fill="#84ff4d" />
       <circle cx="32" cy="58.5" r="2.2" fill="#84ff4d" />
       <circle cx="5.5" cy="32" r="2.2" fill="#84ff4d" />
       <circle cx="58.5" cy="32" r="2.2" fill="#84ff4d" />
-      <path d="M 16 17 A 18 18 0 0 1 44 15" fill="none" stroke="#ffffff" strokeOpacity="0.42" strokeWidth="2" strokeLinecap="round" />
+      <path d="M 16 17 A 18 18 0 0 1 44 15" fill="none" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

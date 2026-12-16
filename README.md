@@ -42,7 +42,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 
 <br />
 
-<img src="./src/assets/images/readme_hero_banner_1797322968459.jpg" alt="Ben 10 Run 3D Key Art Banner" width="100%" />
+<img src="./src/assets/images/hero_key_art_1797412866528.jpg" alt="Ben 10 Run 3D Key Art Banner" width="100%" />
 
 </div>
 
@@ -89,16 +89,16 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
   <thead>
     <tr>
       <th align="center" width="50%">Bellwood Central 3D Station Lobby</th>
-      <th align="center" width="50%">High-Speed Alien Forms &amp; Rooftop Sprint</th>
+      <th align="center" width="50%">High-Speed Alien Forms &amp; Omnitrix Surge</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td align="center">
-        <img src="./src/assets/images/readme_station_lobby_1797322967862.jpg" alt="Bellwood Central Station Lobby Showcase" width="100%" />
+        <img src="./src/assets/images/station_lobby_art_1797412867803.jpg" alt="Bellwood Central Station Lobby Showcase" width="100%" />
       </td>
       <td align="center">
-        <img src="./src/assets/images/readme_powerup_action_1797322969199.jpg" alt="High-Speed Alien Transformation and Drone Dodge Showcase" width="100%" />
+        <img src="./src/assets/images/powerup_surge_art_1797412868969.jpg" alt="High-Speed Alien Transformation and Omnitrix Surge Showcase" width="100%" />
       </td>
     </tr>
     <tr>
@@ -107,6 +107,11 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
       </td>
       <td>
         <strong>60 FPS Swept-Collision Runner</strong> — Climb sloped steel ramps onto <code>y = 3.04m</code> multi-car train roofs, side-transfer between coupled cars, double-jump with Cyber Jump Shoes, unleash Omnitrix Surge, and survive multi-boss laser salvos.
+      </td>
+    </tr>
+    <tr>
+      <td colspan="2" align="center">
+        <img src="./src/assets/images/boss_showdown_art_1797412870419.jpg" alt="Bellwood Express Boss Encounters Showcase" width="100%" />
       </td>
     </tr>
   </tbody>

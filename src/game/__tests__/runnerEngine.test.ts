@@ -1876,6 +1876,61 @@ describe('RunnerEngine collision & substepping fixes', () => {
 
     engine.dispose();
   });
+
+  it('triggers Omnitrix overload during crash and restores dial/camera state on reviveRun and startRun', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      deathOverloadTriggered: boolean;
+      deathSlamDone: boolean;
+      mats: {
+        omniGlow: { emissiveIntensity: number };
+        heroAccentGlow: { emissiveIntensity: number };
+        omnitrixDial: { emissiveIntensity: number };
+      };
+      camera: { rotation: { z: number } };
+      triggerCrash: (cause?: string) => void;
+      updateDying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.triggerCrash('moving_train');
+    expect(internal.deathOverloadTriggered).toBe(false);
+
+    let t = 0;
+    for (let step = 0; step < 40 && internal.phase === 'dying'; step++) {
+      internal.updateDying(0.05, t);
+      t += 0.05;
+    }
+
+    expect(internal.deathOverloadTriggered).toBe(true);
+    expect(internal.deathSlamDone).toBe(true);
+    expect(internal.phase).toBe('revivePrompt');
+    expect(internal.mats.omnitrixDial.emissiveIntensity).toBeLessThan(0.85);
+
+    expect(engine.reviveRun()).toBe(true);
+    expect(internal.phase).toBe('playing');
+    expect(internal.deathOverloadTriggered).toBe(false);
+    expect(internal.mats.omniGlow.emissiveIntensity).toBe(1.35);
+    expect(internal.mats.heroAccentGlow.emissiveIntensity).toBe(1.35);
+    expect(internal.mats.omnitrixDial.emissiveIntensity).toBe(0.85);
+    expect(internal.camera.rotation.z).toBe(0);
+
+    internal.triggerCrash('laser_gate');
+    for (let step = 0; step < 40 && internal.phase === 'dying'; step++) {
+      internal.updateDying(0.05, t);
+      t += 0.05;
+    }
+    engine.startRun();
+    expect(internal.deathOverloadTriggered).toBe(false);
+    expect(internal.mats.omniGlow.emissiveIntensity).toBe(1.35);
+    expect(internal.mats.omnitrixDial.emissiveIntensity).toBe(0.85);
+
+    engine.dispose();
+  });
 });
 
 

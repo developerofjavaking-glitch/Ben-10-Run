@@ -283,6 +283,10 @@ describe('resilient storage & wave passability invariants', () => {
     expect(safeGetItem('ben10run_test_key')).toBe('42');
     expect(hasStorageWarning()).toBe(true);
 
+    const defaultLoaded = loadSettings();
+    expect(DEFAULT_SETTINGS.controlMode).toBe('swipe');
+    expect(defaultLoaded.controlMode).toBe('swipe');
+
     // Subsequent failing writes must not emit duplicate warnings
     saveSettings({
       ...DEFAULT_SETTINGS,
@@ -294,9 +298,16 @@ describe('resilient storage & wave passability invariants', () => {
       colorblindMode: true,
     });
     const loadedSettings = loadSettings();
+    expect(loadedSettings.controlMode).toBe('arrows');
     expect(loadedSettings.oneHandMode).toBe('right');
     expect(loadedSettings.colorblindMode).toBe(true);
     expect(warnings).toHaveLength(1);
+
+    saveSettings({
+      ...DEFAULT_SETTINGS,
+      controlMode: 'both',
+    });
+    expect(loadSettings().controlMode).toBe('both');
 
     unsubscribe();
   });

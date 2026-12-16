@@ -1,6 +1,10 @@
 import { Calendar, Check, Eye, Hand, Smartphone, Volume2, X } from 'lucide-react';
 import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import bossShowdownArt from '../assets/images/boss_showdown_art_1797412870419.jpg';
+import heroKeyArt from '../assets/images/hero_key_art_1797412866528.jpg';
+import powerupSurgeArt from '../assets/images/powerup_surge_art_1797412868969.jpg';
+import stationLobbyArt from '../assets/images/station_lobby_art_1797412867803.jpg';
 import { HeroForm } from '../game/characterModels';
 import { defaultLeaderboardProvider, LeaderboardEntry } from '../game/leaderboard';
 import {
@@ -1347,9 +1351,9 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'both', label: 'Swipe + Arrows' },
-                      { id: 'arrows', label: 'Arrows Only' },
                       { id: 'swipe', label: 'Swipe Only' },
+                      { id: 'arrows', label: 'Arrows Only' },
+                      { id: 'both', label: 'Arrows + Swipe' },
                     ] as { id: ControlMode; label: string }[]
                   ).map((opt) => {
                     const active = settings.controlMode === opt.id;
@@ -1576,14 +1580,57 @@ export const SettingsModal = memo(function SettingsModal({
                     Hide
                   </span>
                 </summary>
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2.5 space-y-2.5">
                   <img
                     src={CONTROLS_DIAGRAM_SVG}
                     alt="Controls, swipe lanes, and HUD layout diagram"
                     loading="lazy"
                     decoding="async"
+                    referrerPolicy="no-referrer"
                     className="w-full h-auto rounded-lg border border-white/10 bg-[#050a10]"
                   />
+                  <div className="grid grid-cols-2 gap-2">
+                    <figure className="rounded-lg overflow-hidden border border-white/10 bg-[#050a10]">
+                      <img
+                        src={heroKeyArt}
+                        alt="Bellwood Express sprint key art"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full aspect-video object-cover"
+                      />
+                    </figure>
+                    <figure className="rounded-lg overflow-hidden border border-white/10 bg-[#050a10]">
+                      <img
+                        src={stationLobbyArt}
+                        alt="Bellwood Central Station lobby art"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full aspect-video object-cover"
+                      />
+                    </figure>
+                    <figure className="rounded-lg overflow-hidden border border-white/10 bg-[#050a10]">
+                      <img
+                        src={powerupSurgeArt}
+                        alt="Omnitrix Surge alien form key art"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full aspect-video object-cover"
+                      />
+                    </figure>
+                    <figure className="rounded-lg overflow-hidden border border-white/10 bg-[#050a10]">
+                      <img
+                        src={bossShowdownArt}
+                        alt="Boss encounter showdown key art"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full aspect-video object-cover"
+                      />
+                    </figure>
+                  </div>
                 </div>
               </details>
 

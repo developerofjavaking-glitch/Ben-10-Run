@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.42,
   sfxVolume: 0.78,
   quality: 'auto',
-  controlMode: 'both',
+  controlMode: 'swipe',
   oneHandMode: 'off',
   colorblindMode: false,
   hapticsEnabled: true,
@@ -48,9 +48,11 @@ export function loadSettings(): GameSettings {
         ? parsed.quality
         : 'auto';
     const controlMode: ControlMode =
-      parsed.controlMode === 'arrows' || parsed.controlMode === 'swipe'
+      parsed.controlMode === 'both' ||
+      parsed.controlMode === 'arrows' ||
+      parsed.controlMode === 'swipe'
         ? parsed.controlMode
-        : 'both';
+        : DEFAULT_SETTINGS.controlMode;
     const oneHandMode: OneHandMode =
       parsed.oneHandMode === 'right' || parsed.oneHandMode === 'left'
         ? parsed.oneHandMode

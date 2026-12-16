@@ -1,17 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 72">
   <defs>
     <linearGradient id="z1Sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0b1623"/>
-      <stop offset="100%" stop-color="#102418"/>
+      <stop offset="0%" stop-color="#07121e"/>
+      <stop offset="55%" stop-color="#0f2321"/>
+      <stop offset="100%" stop-color="#13311e"/>
     </linearGradient>
+    <radialGradient id="z1Glow" cx="50%" cy="32%" r="45%">
+      <stop offset="0%" stop-color="#65ff2e" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#65ff2e" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect width="120" height="72" rx="10" fill="url(#z1Sky)" stroke="#65ff2e" stroke-width="2.5"/>
-  <rect x="10" y="16" width="14" height="34" fill="#16212e"/>
-  <rect x="28" y="10" width="16" height="40" fill="#1b2a38"/>
-  <rect x="78" y="12" width="16" height="38" fill="#1b2a38"/>
-  <rect x="98" y="20" width="12" height="30" fill="#16212e"/>
-  <polygon points="34,72 52,36 68,36 86,72" fill="#09131e"/>
-  <line x1="42" y1="72" x2="55" y2="36" stroke="#65ff2e" stroke-width="2.2"/>
-  <line x1="78" y1="72" x2="65" y2="36" stroke="#65ff2e" stroke-width="2.2"/>
-  <circle cx="60" cy="20" r="7" fill="#65ff2e" fill-opacity="0.25" stroke="#65ff2e" stroke-width="1.5"/>
+  <rect width="120" height="72" rx="10" fill="url(#z1Glow)"/>
+  <!-- Bellwood Towers + Lit Windows -->
+  <rect x="8" y="16" width="15" height="36" fill="#162332"/>
+  <rect x="26" y="9" width="17" height="43" fill="#1c2d3d"/>
+  <rect x="77" y="11" width="17" height="41" fill="#1c2d3d"/>
+  <rect x="97" y="19" width="15" height="33" fill="#162332"/>
+  <g fill="#4ade80" fill-opacity="0.55">
+    <rect x="11" y="21" width="4" height="3"/><rect x="17" y="27" width="4" height="3"/>
+    <rect x="30" y="14" width="4" height="3"/><rect x="36" y="20" width="4" height="3"/>
+    <rect x="81" y="16" width="4" height="3"/><rect x="87" y="24" width="4" height="3"/>
+  </g>
+  <!-- Emerald Omnitrix Sun / Beacon -->
+  <circle cx="60" cy="21" r="8" fill="#65ff2e" fill-opacity="0.24" stroke="#84ff4d" stroke-width="1.6"/>
+  <circle cx="60" cy="21" r="3" fill="#d9ff66"/>
+  <!-- Subway Viaduct -->
+  <polygon points="32,72 51,37 69,37 88,72" fill="#08111b"/>
+  <line x1="60" y1="37" x2="60" y2="72" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="40" y1="72" x2="54" y2="37" stroke="#65ff2e" stroke-width="2.4"/>
+  <line x1="80" y1="72" x2="66" y2="37" stroke="#65ff2e" stroke-width="2.4"/>
 </svg>

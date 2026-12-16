@@ -1,15 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <defs>
-    <radialGradient id="wmBg" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#451a03" />
-      <stop offset="100%" stop-color="#140802" />
+    <radialGradient id="wmBg" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#5c2406" />
+      <stop offset="70%" stop-color="#220d02" />
+      <stop offset="100%" stop-color="#0b0401" />
     </radialGradient>
+    <linearGradient id="wmFur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fb923c" />
+      <stop offset="60%" stop-color="#ea580c" />
+      <stop offset="100%" stop-color="#9a3412" />
+    </linearGradient>
+    <linearGradient id="wmSnout" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdba74" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
   </defs>
-  <circle cx="48" cy="48" r="45" fill="url(#wmBg)" stroke="#f59e0b" stroke-width="4" />
-  <path d="M18 52 L24 24 L38 30 L48 16 L58 30 L72 24 L78 52 L70 72 L48 80 L26 72 Z" fill="#ea580c" stroke="#431407" stroke-width="3" stroke-linejoin="round" />
-  <path d="M30 56 C30 46, 66 46, 66 56 L60 76 C56 80, 40 80, 36 76 Z" fill="#fb923c" stroke="#431407" stroke-width="2.5" />
-  <path d="M24 44 L33 46 M23 51 L32 52 M72 44 L63 46 M73 51 L64 52" stroke="#431407" stroke-width="3" stroke-linecap="round" />
-  <path d="M35 66 Q48 73 61 66" fill="none" stroke="#431407" stroke-width="3" stroke-linecap="round" />
-  <polygon points="39,67 42,61 45,68" fill="#ffffff" />
-  <polygon points="51,68 54,61 57,67" fill="#ffffff" />
+  <circle cx="48" cy="48" r="45" fill="url(#wmBg)" stroke="#f59e0b" stroke-width="3.5" />
+  <!-- Radar Sonar Arcs -->
+  <path d="M18 30 A34 34 0 0 1 78 30" fill="none" stroke="#fbbf24" stroke-opacity="0.3" stroke-width="1.6" stroke-dasharray="4 4" />
+  <!-- Spiky Vulpimancer Mane -->
+  <path d="M16 52 L23 23 L37 29 L48 14 L59 29 L73 23 L80 52 L71 73 L48 82 L25 73 Z" fill="url(#wmFur)" stroke="#431407" stroke-width="2.8" stroke-linejoin="round" />
+  <!-- Highlight fur tufts -->
+  <path d="M35 28 L48 18 L61 28" fill="none" stroke="#fdba74" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round" />
+  <!-- Feral Snout -->
+  <path d="M29 56 C29 45, 67 45, 67 56 L61 76 C56 81, 40 81, 35 76 Z" fill="url(#wmSnout)" stroke="#431407" stroke-width="2.5" />
+  <!-- Dark Nose & Sensory Gills -->
+  <polygon points="44,53 52,53 48,58" fill="#431407" />
+  <path d="M22 43 L32 45 M21 50 L31 51 M74 43 L64 45 M75 50 L65 51" stroke="#431407" stroke-width="3" stroke-linecap="round" />
+  <!-- Snarling Jaw & Fangs -->
+  <path d="M34 65 Q48 75 62 65" fill="#2b0c04" stroke="#431407" stroke-width="2.5" stroke-linecap="round" />
+  <polygon points="38,67 42,60 45,69" fill="#ffffff" />
+  <polygon points="51,69 54,60 58,67" fill="#ffffff" />
 </svg>

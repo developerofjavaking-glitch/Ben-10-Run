@@ -150,4 +150,64 @@ describe('SoundManager unlock and timer safety', () => {
 
     mod2.soundManager.setMusicContext('none');
   });
+
+  it('safely fires all layered SFX accents without throwing under minimal WebAudio mocks', async () => {
+    const fakeGain = () => ({
+      gain: {
+        value: 1,
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
+      },
+      connect: vi.fn(),
+    });
+
+    class MinimalAudioContext {
+      state: 'running' = 'running';
+      currentTime = 1;
+      destination = {};
+      createGain = fakeGain;
+      resume = vi.fn().mockResolvedValue(undefined);
+      decodeAudioData = vi.fn().mockRejectedValue(new Error('skip decode'));
+    }
+
+    (globalThis as unknown as { window: unknown }).window = {
+      AudioContext: MinimalAudioContext,
+    };
+    (globalThis as unknown as { Audio: unknown }).Audio = class {
+      preload = 'auto';
+      volume = 1;
+      playbackRate = 1;
+      currentTime = 0;
+      pause = vi.fn();
+      removeAttribute = vi.fn();
+      load = vi.fn();
+      play = vi.fn(() => Promise.resolve());
+    };
+
+    const { soundManager } = await import('../audio');
+    soundManager.setMuted(false);
+    soundManager.unlock();
+
+    expect(() => {
+      soundManager.play('lane', 1.0);
+      soundManager.play('jump', 1.24);
+      soundManager.play('slide', 1.28);
+      soundManager.play('orb', 1.35);
+      soundManager.play('transform', 1.0);
+      soundManager.play('smash', 1.0);
+      soundManager.play('crash', 1.0);
+      soundManager.play('start', 1.0);
+      soundManager.playHorn();
+      soundManager.playNearMiss();
+      soundManager.playSurge();
+      soundManager.playBossWarning();
+      soundManager.playBossLaser();
+      soundManager.playOmnitrixTimeout();
+      soundManager.playSlamThud();
+    }).not.toThrow();
+
+    soundManager.setMusicContext('none');
+  });
 });
