@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 72">
+  <defs>
+    <linearGradient id="z2Sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#160d29"/>
+      <stop offset="100%" stop-color="#12192c"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="72" rx="10" fill="url(#z2Sky)" stroke="#38bdf8" stroke-width="2.5"/>
+  <rect x="10" y="14" width="16" height="36" fill="#251a3a"/>
+  <rect x="30" y="22" width="14" height="28" fill="#2e2049"/>
+  <rect x="76" y="18" width="16" height="32" fill="#2e2049"/>
+  <rect x="96" y="12" width="14" height="38" fill="#251a3a"/>
+  <polygon points="34,72 52,36 68,36 86,72" fill="#0c1224"/>
+  <line x1="42" y1="72" x2="55" y2="36" stroke="#38bdf8" stroke-width="2.2"/>
+  <line x1="78" y1="72" x2="65" y2="36" stroke="#38bdf8" stroke-width="2.2"/>
+  <rect x="14" y="20" width="8" height="3" fill="#c084fc"/>
+  <rect x="100" y="18" width="6" height="3" fill="#38bdf8"/>
+</svg>

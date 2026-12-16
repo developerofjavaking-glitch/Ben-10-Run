@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="droneOptic" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="35%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#450a0a"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="#0f1117" stroke="#3f3f46" stroke-width="8"/>
+  <circle cx="128" cy="128" r="98" fill="#18181b" stroke="#ef4444" stroke-width="9"/>
+  <circle cx="128" cy="128" r="76" fill="none" stroke="#52525b" stroke-width="4" stroke-dasharray="16 10"/>
+  <circle cx="128" cy="128" r="56" fill="url(#droneOptic)"/>
+  <circle cx="128" cy="128" r="20" fill="#090d16" stroke="#fca5a5" stroke-width="3"/>
+  <circle cx="114" cy="112" r="11" fill="#ffffff" opacity="0.85"/>
+  <path d="M36,128 L70,128 M186,128 L220,128 M128,36 L128,70 M128,186 L128,220" stroke="#f87171" stroke-width="8" stroke-linecap="round"/>
+</svg>

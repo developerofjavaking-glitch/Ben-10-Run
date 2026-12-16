@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="sfBg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#1e3a16" />
+      <stop offset="100%" stop-color="#071206" />
+    </radialGradient>
+  </defs>
+  <circle cx="48" cy="48" r="45" fill="url(#sfBg)" stroke="#84cc16" stroke-width="4" />
+  <ellipse cx="22" cy="44" rx="14" ry="8" transform="rotate(-24 22 44)" fill="#bef264" fill-opacity="0.4" stroke="#d9f99d" stroke-width="2" />
+  <ellipse cx="74" cy="44" rx="14" ry="8" transform="rotate(24 74 44)" fill="#bef264" fill-opacity="0.4" stroke="#d9f99d" stroke-width="2" />
+  <path d="M30 58 C26 36, 36 22, 48 22 C60 22, 70 36, 66 58 L56 76 L40 76 Z" fill="#65a30d" stroke="#1a2e05" stroke-width="3" />
+  <line x1="34" y1="36" x2="20" y2="24" stroke="#365314" stroke-width="4" stroke-linecap="round" />
+  <line x1="62" y1="36" x2="76" y2="24" stroke="#365314" stroke-width="4" stroke-linecap="round" />
+  <circle cx="19" cy="23" r="6" fill="#facc15" stroke="#1a2e05" stroke-width="2" />
+  <circle cx="77" cy="23" r="6" fill="#facc15" stroke="#1a2e05" stroke-width="2" />
+  <circle cx="34" cy="42" r="5" fill="#fde047" stroke="#1a2e05" stroke-width="2" />
+  <circle cx="62" cy="42" r="5" fill="#fde047" stroke="#1a2e05" stroke-width="2" />
+  <circle cx="48" cy="64" r="7" fill="#070c14" stroke="#84ff4d" stroke-width="2" />
+  <polygon points="43,60 53,60 48,64 53,68 43,68 48,64" fill="#84ff4d" />
+</svg>

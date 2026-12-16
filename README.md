@@ -144,25 +144,124 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 
 Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in the **Bellwood Station Armory** or **Loadout Drawer**, or morph mid-run for **`9.0s`** by collecting spinning **Omnitrix Cores**:
 
-| Hero & Species | Unlock Cost | 5-Bar Stats (`SPD / MAG / SHD / SPC`) | Accent | Combat Passives & Unique Run Mechanics |
-| :--- | :---: | :---: | :---: | :--- |
-| **Ben Tennyson**<br />*(Human · Starter)* | **Free** | `3 / 2 / 2 / 3` | `#4ade80` | Classic balanced runner ready to morph with any Omnitrix Core. Compact frame makes tight rail gaps and lane transfers clean. |
-| **XLR8**<br />*(Kineceleran)* | **`150` Orbs** | `5 / 5 / 3 / 4` | `#38bdf8` | **`1.42x`** sprint speed, dynamic turbo FOV, **`4.4m`** passive orb magnet, **`0.3s` (`0.55x` timescale)** slow-mo on close-call dodges, absorbs 1 hit. |
-| **Diamondhead**<br />*(Petrosapien)* | **`250` Orbs** | `3 / 2 / 5 / 4` | `#2dd4bf` | **Crystal Smasher** — shatters low barriers, laser gates &amp; hover drones on contact for **`+200`** base pts &amp; `+5%` Surge, absorbs 1 hit. |
-| **Stinkfly**<br />*(Lepidopterran)* | **`300` Orbs** | `4 / 2 / 2 / 5` | `#84cc16` | **High Leap + Wing Hover Glide** — elevated jump arc with slowed mid-air descent (`0.42x` gravity while gliding) to sail cleanly over trains and rail gaps. |
-| **Heatblast**<br />*(Pyronite)* | **`400` Orbs** | `4 / 2 / 3 / 5` | `#f97316` | **`1.18x` Flame Dash** + **2X Orb Coins** (`+2` wallet coins per orb) + **Flame Burn Aura** incinerating nearby hover drones (`+150` base pts), absorbs 1 hit. |
-| **Ghostfreak**<br />*(Ectonurite)* | **`450` Orbs** | `4 / 3 / 5 / 5` | `#c084fc` | **Spectral Phase (`+180` pts)** — phases straight through barriers, laser gates &amp; drones! Unlimited during `9.0s` Core morph; balanced **`1.5s` phase burst / `6.5s` cooldown** when permanently equipped. |
-| **Four Arms**<br />*(Tetramand)* | **`550` Orbs** | `3 / 4 / 5 / 5` | `#ef4444` | **`3.2m`** passive orb pull + **Titan Smash (`+250` base pts)** + smashes **1 oncoming Moving Express Train** per transformation (**`TITAN TRAIN SMASH!` +350** pts), absorbs 1 hit. |
-| **Upgrade**<br />*(Galvanic Mechamorph)* | **`600` Orbs** | `3 / 5 / 3 / 5` | `#22d3ee` | **`3.8m` Tech Pull** + **`1.5x` Orb Score Multiplier** + **`+20%` extended Power-Up timers** across all core pickups (`Jetpack`, `Magnet`, `Shield`, `Multiplier`, `Jump Shoes`). |
-| **Wildmutt**<br />*(Vulpimancer)* | **`700` Orbs** | `5 / 3 / 4 / 4` | `#f59e0b` | **`1.24x` Feral Sprint** + heightened radar widens near-miss dodge detection for **2X Near-Miss bonus (`+100` base pts)** and **`1.5x` Surge charge speed**. |
+<p align="center">
+  <img src="./src/assets/gif/ben.gif" alt="Ben Tennyson GIF" width="44" height="44" title="Ben Tennyson" />&nbsp;
+  <img src="./src/assets/gif/xlr8.gif" alt="XLR8 GIF" width="44" height="44" title="XLR8" />&nbsp;
+  <img src="./src/assets/gif/diamondhead.gif" alt="Diamondhead GIF" width="44" height="44" title="Diamondhead" />&nbsp;
+  <img src="./src/assets/svg/hero-stinkfly.svg" alt="Stinkfly SVG" width="44" height="44" title="Stinkfly" />&nbsp;
+  <img src="./src/assets/gif/heatblast.gif" alt="Heatblast GIF" width="44" height="44" title="Heatblast" />&nbsp;
+  <img src="./src/assets/svg/hero-ghostfreak.svg" alt="Ghostfreak SVG" width="44" height="44" title="Ghostfreak" />&nbsp;
+  <img src="./src/assets/gif/fourarms.gif" alt="Four Arms GIF" width="44" height="44" title="Four Arms" />&nbsp;
+  <img src="./src/assets/svg/hero-upgrade.svg" alt="Upgrade SVG" width="44" height="44" title="Upgrade" />&nbsp;
+  <img src="./src/assets/svg/hero-wildmutt.svg" alt="Wildmutt SVG" width="44" height="44" title="Wildmutt" />&nbsp;
+  <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core GIF" width="44" height="44" title="Omnitrix Core Morph" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">GIF / SVG</th>
+      <th align="left">Hero &amp; Species</th>
+      <th align="center">Unlock Cost</th>
+      <th align="center">Stats (<code>SPD / MAG / SHD / SPC</code>)</th>
+      <th align="left">Combat Passives &amp; Unique Run Mechanics</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/ben.gif" alt="Ben Tennyson GIF" width="44" height="44" /></td>
+      <td><strong>Ben Tennyson</strong><br /><em>Human · Starter</em></td>
+      <td align="center"><strong>Free</strong><br /><code>#4ade80</code></td>
+      <td align="center"><code>3 / 2 / 2 / 3</code></td>
+      <td>Classic balanced runner ready to morph with any Omnitrix Core. Compact frame makes tight rail gaps and lane transfers clean.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/xlr8.gif" alt="XLR8 GIF" width="44" height="44" /></td>
+      <td><strong>XLR8</strong><br /><em>Kineceleran</em></td>
+      <td align="center"><strong><code>150</code> Orbs</strong><br /><code>#38bdf8</code></td>
+      <td align="center"><code>5 / 5 / 3 / 4</code></td>
+      <td><strong><code>1.42x</code></strong> sprint speed, dynamic turbo FOV, <strong><code>4.4m</code></strong> passive orb magnet, <strong><code>0.3s</code> (<code>0.55x</code> timescale)</strong> slow-mo on close-call dodges, absorbs 1 hit.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/diamondhead.gif" alt="Diamondhead GIF" width="44" height="44" /></td>
+      <td><strong>Diamondhead</strong><br /><em>Petrosapien</em></td>
+      <td align="center"><strong><code>250</code> Orbs</strong><br /><code>#2dd4bf</code></td>
+      <td align="center"><code>3 / 2 / 5 / 4</code></td>
+      <td><strong>Crystal Smasher</strong> — shatters low barriers, laser gates &amp; hover drones on contact for <strong><code>+200</code></strong> base pts &amp; <code>+5%</code> Surge, absorbs 1 hit.</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/hero-stinkfly.svg" alt="Stinkfly SVG" width="40" height="40" />
+        <img src="./src/assets/gif/jump_shoes.gif" alt="Jump Hover GIF" width="24" height="24" />
+      </td>
+      <td><strong>Stinkfly</strong><br /><em>Lepidopterran</em></td>
+      <td align="center"><strong><code>300</code> Orbs</strong><br /><code>#84cc16</code></td>
+      <td align="center"><code>4 / 2 / 2 / 5</code></td>
+      <td><strong>High Leap + Wing Hover Glide</strong> — elevated jump arc with slowed mid-air descent (<code>0.42x</code> gravity while gliding) to sail cleanly over trains and rail gaps.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/heatblast.gif" alt="Heatblast GIF" width="44" height="44" /></td>
+      <td><strong>Heatblast</strong><br /><em>Pyronite</em></td>
+      <td align="center"><strong><code>400</code> Orbs</strong><br /><code>#f97316</code></td>
+      <td align="center"><code>4 / 2 / 3 / 5</code></td>
+      <td><strong><code>1.18x</code> Flame Dash</strong> + <strong>2X Orb Coins</strong> (<code>+2</code> wallet coins per orb) + <strong>Flame Burn Aura</strong> incinerating nearby hover drones (<code>+150</code> base pts), absorbs 1 hit.</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/hero-ghostfreak.svg" alt="Ghostfreak SVG" width="40" height="40" />
+        <img src="./src/assets/gif/omnitrix.gif" alt="Spectral Phase GIF" width="24" height="24" />
+      </td>
+      <td><strong>Ghostfreak</strong><br /><em>Ectonurite</em></td>
+      <td align="center"><strong><code>450</code> Orbs</strong><br /><code>#c084fc</code></td>
+      <td align="center"><code>4 / 3 / 5 / 5</code></td>
+      <td><strong>Spectral Phase (<code>+180</code> pts)</strong> — phases straight through barriers, laser gates &amp; drones! Unlimited during <code>9.0s</code> Core morph; balanced <strong><code>1.5s</code> phase burst / <code>6.5s</code> cooldown</strong> when permanently equipped.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/fourarms.gif" alt="Four Arms GIF" width="44" height="44" /></td>
+      <td><strong>Four Arms</strong><br /><em>Tetramand</em></td>
+      <td align="center"><strong><code>550</code> Orbs</strong><br /><code>#ef4444</code></td>
+      <td align="center"><code>3 / 4 / 5 / 5</code></td>
+      <td><strong><code>3.2m</code></strong> passive orb pull + <strong>Titan Smash (<code>+250</code> base pts)</strong> + smashes <strong>1 oncoming Moving Express Train</strong> per transformation (<strong><code>TITAN TRAIN SMASH!</code> +350</strong> pts), absorbs 1 hit.</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/hero-upgrade.svg" alt="Upgrade SVG" width="40" height="40" />
+        <img src="./src/assets/gif/magnet.gif" alt="Tech Pull GIF" width="24" height="24" />
+      </td>
+      <td><strong>Upgrade</strong><br /><em>Galvanic Mechamorph</em></td>
+      <td align="center"><strong><code>600</code> Orbs</strong><br /><code>#22d3ee</code></td>
+      <td align="center"><code>3 / 5 / 3 / 5</code></td>
+      <td><strong><code>3.8m</code> Tech Pull</strong> + <strong><code>1.5x</code> Orb Score Multiplier</strong> + <strong><code>+20%</code> extended Power-Up timers</strong> across all core pickups (<code>Jetpack</code>, <code>Magnet</code>, <code>Shield</code>, <code>Multiplier</code>, <code>Jump Shoes</code>).</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/hero-wildmutt.svg" alt="Wildmutt SVG" width="40" height="40" />
+        <img src="./src/assets/gif/speed.gif" alt="Feral Sprint GIF" width="24" height="24" />
+      </td>
+      <td><strong>Wildmutt</strong><br /><em>Vulpimancer</em></td>
+      <td align="center"><strong><code>700</code> Orbs</strong><br /><code>#f59e0b</code></td>
+      <td align="center"><code>5 / 3 / 4 / 4</code></td>
+      <td><strong><code>1.24x</code> Feral Sprint</strong> + heightened radar widens near-miss dodge detection for <strong>2X Near-Miss bonus (<code>+100</code> base pts)</strong> and <strong><code>1.5x</code> Surge charge speed</strong>.</td>
+    </tr>
+  </tbody>
+</table>
 
 ### Transformation, Ghostfreak Phase & Glitch Shift Rules
 
-- **Mid-Run Core Morphs (`9.0s`)**: Picking up an Omnitrix Core transforms your runner into a distinct alien form (`+150` base pts, `+6%` Surge). When the timer hits `0.0s`, players revert to Ben—or back to their permanently equipped alien hero.
-- **Post-Expiry Safety Grace (`0.75s`)**: Whenever any timed form or Glitch Shift expires naturally, the engine grants **`0.75s`** of invulnerability (`FORM_REVERT_INVULN_DURATION`) so players phasing or hovering inside an obstacle never suffer an unfair sudden crash.
-- **Omnitrix Timeout Glitch Shift (`28%` Chance)**: When a timed alien form ends naturally (without an armor break), there is a **`28%` chance** the Omnitrix malfunctions into an unstable **`4.5s` Glitch Shift** (`OMNITRIX TIMEOUT! GLITCH SHIFT +200`) into another alien before reverting (never chains infinitely).
-- **Ghostfreak Balance (`1.5s` Burst / `6.5s` Recharge)**: While a timed Omnitrix Core / Glitch Shift Ghostfreak phases continuously for its duration, permanently equipping Ghostfreak activates a tactical **`1.5s` Spectral Phase** whenever crossing an obstacle followed by a **`6.5s` cooldown** (`SPECTRAL PHASE READY!` HUD meter & notice), keeping leaderboards fair across all heroes.
-- **Alien Armor Impact Absorption**: Taking a fatal hit in **any alien form** breaks Alien Armor, triggers `45ms` hitstop + shockwave, grants **`0.9s`** invulnerability, safely vaults over trains (`velY = 5.5`) or rail gaps (`velY = 11.0`), clears non-train hazards, and drops to Ben Tennyson until the next Omnitrix Core pickup.
+<p>
+  <img src="./public/icon.svg" alt="Omnitrix Vector Icon" width="28" height="28" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core GIF" width="28" height="28" align="absmiddle" />&nbsp;
+  <img src="./src/assets/svg/hero-ghostfreak.svg" alt="Ghostfreak Phase SVG" width="28" height="28" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/shield.gif" alt="Armor Safety Grace GIF" width="28" height="28" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/sparkle.gif" alt="Glitch Shift GIF" width="28" height="28" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge GIF" width="28" height="28" align="absmiddle" />
+</p>
+
+- <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core" width="18" height="18" align="absmiddle" /> **Mid-Run Core Morphs (`9.0s`)**: Picking up an Omnitrix Core transforms your runner into a distinct alien form (`+150` base pts, `+6%` Surge). When the timer hits `0.0s`, players revert to Ben—or back to their permanently equipped alien hero.
+- <img src="./src/assets/gif/shield.gif" alt="Safety Grace" width="18" height="18" align="absmiddle" /> **Post-Expiry Safety Grace (`0.75s`)**: Whenever any timed form or Glitch Shift expires naturally, the engine grants **`0.75s`** of invulnerability (`FORM_REVERT_INVULN_DURATION`) so players phasing or hovering inside an obstacle never suffer an unfair sudden crash.
+- <img src="./src/assets/gif/sparkle.gif" alt="Glitch Shift" width="18" height="18" align="absmiddle" /> **Omnitrix Timeout Glitch Shift (`28%` Chance)**: When a timed alien form ends naturally (without an armor break), there is a **`28%` chance** the Omnitrix malfunctions into an unstable **`4.5s` Glitch Shift** (`OMNITRIX TIMEOUT! GLITCH SHIFT +200`) into another alien before reverting (never chains infinitely).
+- <img src="./src/assets/svg/hero-ghostfreak.svg" alt="Ghostfreak Phase" width="18" height="18" align="absmiddle" /> **Ghostfreak Balance (`1.5s` Burst / `6.5s` Recharge)**: While a timed Omnitrix Core / Glitch Shift Ghostfreak phases continuously for its duration, permanently equipping Ghostfreak activates a tactical **`1.5s` Spectral Phase** whenever crossing an obstacle followed by a **`6.5s` cooldown** (`SPECTRAL PHASE READY!` HUD meter &amp; notice), keeping leaderboards fair across all heroes.
+- <img src="./src/assets/gif/smash.gif" alt="Alien Armor" width="18" height="18" align="absmiddle" /> **Alien Armor Impact Absorption**: Taking a fatal hit in **any alien form** breaks Alien Armor, triggers `45ms` hitstop + shockwave, grants **`0.9s`** invulnerability, safely vaults over trains (`velY = 5.5`) or rail gaps (`velY = 11.0`), clears non-train hazards, and drops to Ben Tennyson until the next Omnitrix Core pickup.
 
 ---
 
@@ -312,20 +411,118 @@ All **24 bespoke animated GIF assets** in `src/assets/gif/` are rendered via `An
 
 Customize your runner's Omnitrix suit dial, 3D sprint particle wake, and the Bellwood Express fleet inside the **Styles** tab of the Station Armory (`COSMETIC_CATALOG` in `src/game/progression.ts`):
 
-| Category | Cosmetic Item | Cost | Swatch | Visual Effect in 3D Engine |
-| :--- | :--- | :---: | :---: | :--- |
-| **Omnitrix Suit Skins** | **Classic Omni Green** (`skin_classic`) | **Free** | `#4ade80` | Standard Bellwood green Omnitrix dial &amp; suit trim |
-| | **Galvan Titanium** (`skin_galvan_silver`) | **`180` Orbs** | `#38bdf8` | Polished Azmuth prototype cyan-silver dial finish |
-| | **Albedo Crimson** (`skin_albedo_crimson`) | **`320` Orbs** | `#f43f5e` | Ultimatrix red overdrive core &amp; scarlet visor trim |
-| | **Magister Gold** (`skin_plumber_gold`) | **`450` Orbs** | `#facc15` | Elite Plumber Commander gold trim &amp; amber watch glow |
-| **Sprint Particle Trails** | **Omni Neon Trail** (`trail_omni_green`) | **Free** | `#65ff2e` | Signature green Omnitrix sprint sparks |
-| | **Kineceleran Arc** (`trail_plasma_blue`) | **`140` Orbs** | `#22d3ee` | High-voltage electric cyan speed bursts |
-| | **Pyronite Ember** (`trail_hellfire_orange`) | **`220` Orbs** | `#f97316` | Blazing magma ember wake behind your boots |
-| | **Null Void Prism** (`trail_void_violet`) | **`300` Orbs** | `#c084fc` | Ectonurite violet dimensional particle trail |
-| **Express Train Liveries** | **Bellwood Transit** (`train_standard`) | **Free** | `#64748b` | Original Bellwood Central metallic subway livery |
-| | **Plumber Express Red** (`train_plumber_red`) | **`200` Orbs** | `#dc2626` | Armored crimson transit fleet paint scheme |
-| | **Galvan Prime Cobalt** (`train_galvan_cobalt`) | **`280` Orbs** | `#2563eb` | Sleek sapphire cyber-bullet rail livery |
-| | **Golden Line 10** (`train_gold_express`) | **`400` Orbs** | `#eab308` | Championship gold-plated express commuter cars |
+<p align="center">
+  <img src="./src/assets/svg/cosmetics-palette.svg" alt="Cosmetics Palette SVG" width="42" height="42" />&nbsp;
+  <img src="./src/assets/gif/shop.gif" alt="Armory Shop GIF" width="42" height="42" />&nbsp;
+  <img src="./src/assets/gif/omnitrix.gif" alt="Suit Skins GIF" width="42" height="42" />&nbsp;
+  <img src="./src/assets/gif/sparkle.gif" alt="Particle Trails GIF" width="42" height="42" />&nbsp;
+  <img src="./src/assets/gif/orb.gif" alt="Orb Glow GIF" width="42" height="42" />&nbsp;
+  <img src="./src/assets/svg/subway-train-side.svg" alt="Bellwood Transit SVG" width="110" />&nbsp;
+  <img src="./src/assets/svg/plumber-train-side.svg" alt="Plumber Express SVG" width="110" />&nbsp;
+  <img src="./src/assets/svg/galvan-train-side.svg" alt="Galvan Prime SVG" width="110" />&nbsp;
+  <img src="./src/assets/svg/rust-tanker-side.svg" alt="Golden / Reactor Livery SVG" width="110" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">GIF / SVG</th>
+      <th align="left">Category</th>
+      <th align="left">Cosmetic Item</th>
+      <th align="center">Cost / Swatch</th>
+      <th align="left">Visual Effect in 3D Engine</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/omnitrix.gif" alt="Classic Omni Green GIF" width="32" height="32" /></td>
+      <td><strong>Omnitrix Suit Skins</strong></td>
+      <td><strong>Classic Omni Green</strong> (<code>skin_classic</code>)</td>
+      <td align="center"><strong>Free</strong><br /><code>#4ade80</code></td>
+      <td>Standard Bellwood green Omnitrix dial &amp; suit trim</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/xlr8.gif" alt="Galvan Titanium GIF" width="32" height="32" /></td>
+      <td><strong>Omnitrix Suit Skins</strong></td>
+      <td><strong>Galvan Titanium</strong> (<code>skin_galvan_silver</code>)</td>
+      <td align="center"><strong><code>180</code> Orbs</strong><br /><code>#38bdf8</code></td>
+      <td>Polished Azmuth prototype cyan-silver dial finish</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/heatblast.gif" alt="Albedo Crimson GIF" width="32" height="32" /></td>
+      <td><strong>Omnitrix Suit Skins</strong></td>
+      <td><strong>Albedo Crimson</strong> (<code>skin_albedo_crimson</code>)</td>
+      <td align="center"><strong><code>320</code> Orbs</strong><br /><code>#f43f5e</code></td>
+      <td>Ultimatrix red overdrive core &amp; scarlet visor trim</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/badge.gif" alt="Magister Gold GIF" width="32" height="32" /></td>
+      <td><strong>Omnitrix Suit Skins</strong></td>
+      <td><strong>Magister Gold</strong> (<code>skin_plumber_gold</code>)</td>
+      <td align="center"><strong><code>450</code> Orbs</strong><br /><code>#facc15</code></td>
+      <td>Elite Plumber Commander gold trim &amp; amber watch glow</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/orb.gif" alt="Omni Neon Trail GIF" width="32" height="32" /></td>
+      <td><strong>Sprint Particle Trails</strong></td>
+      <td><strong>Omni Neon Trail</strong> (<code>trail_omni_green</code>)</td>
+      <td align="center"><strong>Free</strong><br /><code>#65ff2e</code></td>
+      <td>Signature green Omnitrix sprint sparks</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/speed.gif" alt="Kineceleran Arc GIF" width="32" height="32" /></td>
+      <td><strong>Sprint Particle Trails</strong></td>
+      <td><strong>Kineceleran Arc</strong> (<code>trail_plasma_blue</code>)</td>
+      <td align="center"><strong><code>140</code> Orbs</strong><br /><code>#22d3ee</code></td>
+      <td>High-voltage electric cyan speed bursts</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/heatblast.gif" alt="Pyronite Ember GIF" width="32" height="32" /></td>
+      <td><strong>Sprint Particle Trails</strong></td>
+      <td><strong>Pyronite Ember</strong> (<code>trail_hellfire_orange</code>)</td>
+      <td align="center"><strong><code>220</code> Orbs</strong><br /><code>#f97316</code></td>
+      <td>Blazing magma ember wake behind your boots</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/sparkle.gif" alt="Null Void Prism GIF" width="32" height="32" /></td>
+      <td><strong>Sprint Particle Trails</strong></td>
+      <td><strong>Null Void Prism</strong> (<code>trail_void_violet</code>)</td>
+      <td align="center"><strong><code>300</code> Orbs</strong><br /><code>#c084fc</code></td>
+      <td>Ectonurite violet dimensional particle trail</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/svg/subway-train-side.svg" alt="Bellwood Transit SVG" width="96" /></td>
+      <td><strong>Express Train Liveries</strong></td>
+      <td><strong>Bellwood Transit</strong> (<code>train_standard</code>)</td>
+      <td align="center"><strong>Free</strong><br /><code>#64748b</code></td>
+      <td>Original Bellwood Central metallic subway livery</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/svg/plumber-train-side.svg" alt="Plumber Express Red SVG" width="96" /></td>
+      <td><strong>Express Train Liveries</strong></td>
+      <td><strong>Plumber Express Red</strong> (<code>train_plumber_red</code>)</td>
+      <td align="center"><strong><code>200</code> Orbs</strong><br /><code>#dc2626</code></td>
+      <td>Armored crimson transit fleet paint scheme</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/svg/galvan-train-side.svg" alt="Galvan Prime Cobalt SVG" width="96" /></td>
+      <td><strong>Express Train Liveries</strong></td>
+      <td><strong>Galvan Prime Cobalt</strong> (<code>train_galvan_cobalt</code>)</td>
+      <td align="center"><strong><code>280</code> Orbs</strong><br /><code>#2563eb</code></td>
+      <td>Sleek sapphire cyber-bullet rail livery</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/rust-tanker-side.svg" alt="Golden Line 10 SVG" width="84" />
+        <img src="./src/assets/gif/trophy.gif" alt="Golden Championship GIF" width="24" height="24" />
+      </td>
+      <td><strong>Express Train Liveries</strong></td>
+      <td><strong>Golden Line 10</strong> (<code>train_gold_express</code>)</td>
+      <td align="center"><strong><code>400</code> Orbs</strong><br /><code>#eab308</code></td>
+      <td>Championship gold-plated express commuter cars</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -333,7 +530,7 @@ Customize your runner's Omnitrix suit dial, 3D sprint particle wake, and the Bel
 
 ### Standalone Vector SVG Files (`public/` & `src/assets/svg/`)
 
-All standalone SVGs are zero-404 local assets. Static `.svg` files are rasterized asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes:
+All standalone SVGs are zero-404 local assets (`22` SVG files in `src/assets/svg/` + `public/icon.svg`). Core 3D texture `.svg` files are rasterized asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes, while hero, zone, boss, and schematic SVGs enrich documentation and modals:
 
 | Preview | File Path | Resolution / Role |
 | :---: | :--- | :--- |
@@ -346,28 +543,122 @@ All standalone SVGs are zero-404 local assets. Static `.svg` files are rasterize
 
 Pooled `10.56m` trains (`halfZ = 5.28`, `carSpacing = 10.65m`) spawn dynamically with flat `y = 3.04m` walkable rooftops for multi-car sprints and side-by-side roof transfers:
 
-| Variant ID | Express Class | Visual &amp; Structural Rig (`worldBuilder.ts`) |
-| :--- | :--- | :--- |
-| `metro_classic` | **Metro Classic 10** | Brushed steel Bellwood commuter car, `subway-train-front.svg` / `subway-train-side.svg` livery, roof AC pods &amp; bogies. |
-| `galvan_bullet` | **Galvan Prime Maglev Bullet** | Aerodynamic tapered dual noses, glowing cyan maglev induction pods &amp; twin plasma stabilizer fins (`GALVAN_TRAIN_*_SVG`). |
-| `plumber_cargo` | **Plumber Armored Cargo Freight** | Heavy exoskeletal hull ribs, side-mounted pressurized plasma canisters &amp; armored corner sensor pods (`PLUMBER_TRAIN_*_SVG`). |
-| `rust_tanker` | **Sector 10 Reactor Tanker** | Industrial flatbed carrier, central cylindrical reactor drum, glowing coolant pipes, handrails &amp; amber beacons (`RUST_TANKER_*_SVG`). |
+<table>
+  <thead>
+    <tr>
+      <th align="center">SVG / GIF Preview</th>
+      <th align="left">Variant ID &amp; Express Class</th>
+      <th align="left">Visual &amp; Structural Rig (<code>worldBuilder.ts</code>)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/subway-train-side.svg" alt="Metro Classic Side SVG" width="124" />&nbsp;
+        <img src="./src/assets/svg/subway-train-front.svg" alt="Metro Classic Front SVG" width="42" />
+      </td>
+      <td><code>metro_classic</code><br /><strong>Metro Classic 10</strong></td>
+      <td>Brushed steel Bellwood commuter car, <code>subway-train-front.svg</code> / <code>subway-train-side.svg</code> livery, roof AC pods &amp; bogies.</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/galvan-train-side.svg" alt="Galvan Prime Maglev Bullet SVG" width="124" />&nbsp;
+        <img src="./src/assets/gif/speed.gif" alt="Maglev Speed GIF" width="32" height="32" />
+      </td>
+      <td><code>galvan_bullet</code><br /><strong>Galvan Prime Maglev Bullet</strong></td>
+      <td>Aerodynamic tapered dual noses, glowing cyan maglev induction pods &amp; twin plasma stabilizer fins (<code>GALVAN_TRAIN_*_SVG</code>).</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/plumber-train-side.svg" alt="Plumber Armored Cargo Freight SVG" width="124" />&nbsp;
+        <img src="./src/assets/gif/shield.gif" alt="Plumber Armor GIF" width="32" height="32" />
+      </td>
+      <td><code>plumber_cargo</code><br /><strong>Plumber Armored Cargo Freight</strong></td>
+      <td>Heavy exoskeletal hull ribs, side-mounted pressurized plasma canisters &amp; armored corner sensor pods (<code>PLUMBER_TRAIN_*_SVG</code>).</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/rust-tanker-side.svg" alt="Sector 10 Reactor Tanker SVG" width="124" />&nbsp;
+        <img src="./src/assets/gif/surge.gif" alt="Reactor Surge GIF" width="32" height="32" />
+      </td>
+      <td><code>rust_tanker</code><br /><strong>Sector 10 Reactor Tanker</strong></td>
+      <td>Industrial flatbed carrier, central cylindrical reactor drum, glowing coolant pipes, handrails &amp; amber beacons (<code>RUST_TANKER_*_SVG</code>).</td>
+    </tr>
+  </tbody>
+</table>
 
 ### 4 Rotating Boss Encounters (`1,500m` Intervals)
 
 Every `1,500m` (outside active Orb Rush), a boss deploys overhead (`createSentryBossRig` in `worldBuilder.ts`) and fires **`3` telegraphed laser salvos** (`0.8s` warning &rarr; `0.6s` beam &rarr; `0.45s` cooldown), always guaranteeing **at least `1` safe lane**. Surviving pays **`+500` base pts &amp; `+25` Orb Coins**:
 
-| Encounter Order | Boss Name (`BossKind`) | Accent | Telegraph &amp; Weapon Pattern |
-| :---: | :--- | :---: | :--- |
-| **1** | **SENTRY DRONE** (`sentry`) | `#ef4444` | Aerial orbital security rig sweeping locked rail targeting beams |
-| **2** | **VILGAX DREADNOUGHT** (`vilgax`) | `#f97316` | Warlord heavy gunship barrage across multi-lane rail corridors |
-| **3** | **KEVIN 11 AMALGAM** (`kevin11`) | `#a855f7` | Amalgamated mutant energy surges locking dual tracks |
-| **4** | **HEX ARCANE** (`hex`) | `#e879f9` | Mystic mana sigil arrays raining crimson-violet arcane beams |
+<p align="center">
+  <img src="./src/assets/svg/boss-sentry.svg" alt="Sentry Drone SVG" width="52" height="52" title="1. Sentry Drone" />&nbsp;&nbsp;
+  <img src="./src/assets/svg/boss-vilgax.svg" alt="Vilgax Dreadnought SVG" width="52" height="52" title="2. Vilgax Dreadnought" />&nbsp;&nbsp;
+  <img src="./src/assets/svg/boss-kevin11.svg" alt="Kevin 11 Amalgam SVG" width="52" height="52" title="3. Kevin 11 Amalgam" />&nbsp;&nbsp;
+  <img src="./src/assets/svg/boss-hex.svg" alt="Hex Arcane SVG" width="52" height="52" title="4. Hex Arcane" />&nbsp;&nbsp;
+  <img src="./src/assets/gif/surge.gif" alt="Boss Alert Surge GIF" width="44" height="44" title="Boss Telegraph" />&nbsp;
+  <img src="./src/assets/gif/smash.gif" alt="Boss Smash GIF" width="44" height="44" title="Heavy Barrage" />&nbsp;
+  <img src="./src/assets/gif/trophy.gif" alt="Boss Bounty GIF" width="44" height="44" title="+500 pts +25 Orbs" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">SVG + GIF</th>
+      <th align="center">Order</th>
+      <th align="left">Boss Name (<code>BossKind</code>)</th>
+      <th align="center">Accent</th>
+      <th align="left">Telegraph &amp; Weapon Pattern</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/boss-sentry.svg" alt="Sentry Drone SVG" width="44" height="44" />
+        <img src="./src/assets/gif/surge.gif" alt="Sentry Laser GIF" width="24" height="24" />
+      </td>
+      <td align="center"><strong>1</strong></td>
+      <td><strong>SENTRY DRONE</strong> (<code>sentry</code>)</td>
+      <td align="center"><code>#ef4444</code></td>
+      <td>Aerial orbital security rig sweeping locked rail targeting beams</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/boss-vilgax.svg" alt="Vilgax Dreadnought SVG" width="44" height="44" />
+        <img src="./src/assets/gif/smash.gif" alt="Vilgax Barrage GIF" width="24" height="24" />
+      </td>
+      <td align="center"><strong>2</strong></td>
+      <td><strong>VILGAX DREADNOUGHT</strong> (<code>vilgax</code>)</td>
+      <td align="center"><code>#f97316</code></td>
+      <td>Warlord heavy gunship barrage across multi-lane rail corridors</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/boss-kevin11.svg" alt="Kevin 11 Amalgam SVG" width="44" height="44" />
+        <img src="./src/assets/gif/sparkle.gif" alt="Amalgam Surge GIF" width="24" height="24" />
+      </td>
+      <td align="center"><strong>3</strong></td>
+      <td><strong>KEVIN 11 AMALGAM</strong> (<code>kevin11</code>)</td>
+      <td align="center"><code>#a855f7</code></td>
+      <td>Amalgamated mutant energy surges locking dual tracks</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/boss-hex.svg" alt="Hex Arcane SVG" width="44" height="44" />
+        <img src="./src/assets/gif/trophy.gif" alt="Hex Bounty GIF" width="24" height="24" />
+      </td>
+      <td align="center"><strong>4</strong></td>
+      <td><strong>HEX ARCANE</strong> (<code>hex</code>)</td>
+      <td align="center"><code>#e879f9</code></td>
+      <td>Mystic mana sigil arrays raining crimson-violet arcane beams</td>
+    </tr>
+  </tbody>
+</table>
 
 ### 12 Inline Vector SVGs & React SVG Components
 
 - **12 Inline 3D Mesh SVG Textures (`src/game/svgAssets.ts`)**: `OMNITRIX_SVG`, `BEN_FACE_SVG`, `JACKET_10_SVG`, `HAZARD_BARRIER_SVG`, `HOVER_TRAIN_SVG`, `DRONE_CREST_SVG`, `GALVAN_TRAIN_SIDE_SVG`, `GALVAN_TRAIN_FRONT_SVG`, `PLUMBER_TRAIN_SIDE_SVG`, `PLUMBER_TRAIN_FRONT_SVG`, `RUST_TANKER_SIDE_SVG`, and `RUST_TANKER_FRONT_SVG` — rasterized cleanly with `svgToCanvasTexture()`.
-- **Custom React UI SVGs (`src/components/SvgIcons.tsx`)**: Extruded metallic `Ben10TitleLockup` SVG hero logo, `OmnitrixEmblemSvg` crest, `DailyChallengeSvg`, `CosmeticsPaletteSvg`, and `HeroAvatarIcon` used across modals and the lobby header.
+- **Custom React UI SVGs (`src/components/SvgIcons.tsx`)**: Extruded metallic `Ben10TitleLockup` SVG hero logo, `OmnitrixEmblemSvg` crest, `DailyChallengeSvg`, `CosmeticsPaletteSvg`, and `HeroAvatarIcon` (`HeroPortraitSvg` for Stinkfly, Ghostfreak, Upgrade &amp; Wildmutt, also exported as standalone SVGs in `src/assets/svg/hero-*.svg`).
 
 ---
 
@@ -398,31 +689,194 @@ Every `1,500m` (outside active Orb Rush), a boss deploys overhead (`createSentry
 
 Smooth `2.0s` sky, fog, hemisphere/key lighting, building facade, roof, and track accent interpolation (`ZONE_PALETTES` in `src/game/RunnerEngine.ts`) paired with pooled dynamic rain/storm weather effects (`WeatherPool`):
 
-| Zone | Interval | Sky / Fog Hex | Accent Glow (Standard) | Colorblind Track Glow |
-| :--- | :---: | :---: | :--- | :--- |
-| **Zone 1 · Bellwood Central** | `0m` (Cycles) | `#0b1623` | `#65ff2e` Neon Omnitrix | `#38bdf8` High-Contrast Sky |
-| **Zone 2 · Neon Industrial** | `+500m` | `#160d29` | `#38bdf8` Electric Cyan | `#38bdf8` High-Contrast Sky |
-| **Zone 3 · Sunset Overpass** | `+1000m` | `#2a141c` | `#facc15` Solar Amber | `#38bdf8` High-Contrast Sky |
-| **Zone 4 · Night Tunnel** | `+1500m` | `#040714` | `#34d399` Emerald Tunnel | `#38bdf8` High-Contrast Sky |
-| **Zone 5 · Storm Sector** | `+2000m` | `#0a1926` | `#38bdf8` Storm Cyan + Rain | `#38bdf8` High-Contrast Sky |
+<p align="center">
+  <img src="./src/assets/svg/zone-bellwood.svg" alt="Zone 1 Bellwood Central SVG" width="116" title="Zone 1: Bellwood Central" />&nbsp;
+  <img src="./src/assets/svg/zone-neon.svg" alt="Zone 2 Neon Industrial SVG" width="116" title="Zone 2: Neon Industrial" />&nbsp;
+  <img src="./src/assets/svg/zone-sunset.svg" alt="Zone 3 Sunset Overpass SVG" width="116" title="Zone 3: Sunset Overpass" />&nbsp;
+  <img src="./src/assets/svg/zone-night.svg" alt="Zone 4 Night Tunnel SVG" width="116" title="Zone 4: Night Tunnel" />&nbsp;
+  <img src="./src/assets/svg/zone-storm.svg" alt="Zone 5 Storm Sector SVG" width="116" title="Zone 5: Storm Sector" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">Zone SVG &amp; GIF</th>
+      <th align="left">Zone</th>
+      <th align="center">Interval</th>
+      <th align="center">Sky / Fog Hex</th>
+      <th align="left">Accent Glow (Standard)</th>
+      <th align="left">Colorblind Track Glow</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/zone-bellwood.svg" alt="Bellwood Central SVG" width="84" />
+        <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Glow GIF" width="24" height="24" />
+      </td>
+      <td><strong>Zone 1 · Bellwood Central</strong></td>
+      <td align="center"><code>0m</code> (Cycles)</td>
+      <td align="center"><code>#0b1623</code></td>
+      <td><code>#65ff2e</code> Neon Omnitrix</td>
+      <td><code>#38bdf8</code> High-Contrast Sky</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/zone-neon.svg" alt="Neon Industrial SVG" width="84" />
+        <img src="./src/assets/gif/speed.gif" alt="Electric Cyan GIF" width="24" height="24" />
+      </td>
+      <td><strong>Zone 2 · Neon Industrial</strong></td>
+      <td align="center"><code>+500m</code></td>
+      <td align="center"><code>#160d29</code></td>
+      <td><code>#38bdf8</code> Electric Cyan</td>
+      <td><code>#38bdf8</code> High-Contrast Sky</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/zone-sunset.svg" alt="Sunset Overpass SVG" width="84" />
+        <img src="./src/assets/gif/heatblast.gif" alt="Solar Amber GIF" width="24" height="24" />
+      </td>
+      <td><strong>Zone 3 · Sunset Overpass</strong></td>
+      <td align="center"><code>+1000m</code></td>
+      <td align="center"><code>#2a141c</code></td>
+      <td><code>#facc15</code> Solar Amber</td>
+      <td><code>#38bdf8</code> High-Contrast Sky</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/zone-night.svg" alt="Night Tunnel SVG" width="84" />
+        <img src="./src/assets/gif/magnet.gif" alt="Emerald Tunnel GIF" width="24" height="24" />
+      </td>
+      <td><strong>Zone 4 · Night Tunnel</strong></td>
+      <td align="center"><code>+1500m</code></td>
+      <td align="center"><code>#040714</code></td>
+      <td><code>#34d399</code> Emerald Tunnel</td>
+      <td><code>#38bdf8</code> High-Contrast Sky</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/zone-storm.svg" alt="Storm Sector SVG" width="84" />
+        <img src="./src/assets/gif/surge.gif" alt="Storm Rain GIF" width="24" height="24" />
+      </td>
+      <td><strong>Zone 5 · Storm Sector</strong></td>
+      <td align="center"><code>+2000m</code></td>
+      <td align="center"><code>#0a1926</code></td>
+      <td><code>#38bdf8</code> Storm Cyan + Rain</td>
+      <td><code>#38bdf8</code> High-Contrast Sky</td>
+    </tr>
+  </tbody>
+</table>
 
 ### 11 Deterministic Wave Patterns (`P0`–`P10` in `waveGenerator.ts`)
 
 Every wave uses unbiased Fisher–Yates lane shuffling (`shuffleLanesInto`), anti-repeat memory (`lastPatternA` / `lastPatternB`), speed-scaled corridor gaps (`>= 25m`), and runtime anti-clipping clamping so express trains never overtake stationary cars ahead in the same lane:
 
-| Pattern | Distance Tier | Layout &amp; Obstacle Design |
-| :--- | :---: | :--- |
-| `P0` | `0–199m` | Single Low Barrier + jump orb + open-lane 4-orb trail |
-| `P1` | All (`2`-car at `140m+`) | Climbable Ramp flush with Hover-Train nose + multi-car rooftop orbs (`+` side barrier at `200m+`) |
-| `P2` | All (`train` at `100m+`) | Omnitrix Core / Power-Up / Mystery Box lane + Standing Train &amp; Laser Gate (`200m+`) |
-| `P3` | `200m+` (`3`-car at `500m+`) | **Side-by-Side Roof Transfer**: ramp onto Lane A roof, switch sideways onto Lane B multi-car train |
-| `P4` | `200m+` (`drone` at `600m+`) | **Trio**: Laser Gate (slide) + Low Barrier (jump) + Hover Drone (slide/dodge at `600m+`) |
-| `P5` | `200m+` (`ramp` at `300m+`) | Two-lane Standing Train Canyon with `1` guaranteed clear lane &amp; rooftop climb (`300m+`) |
-| `P6` | `600m+` | **Stair Zigzag**: `3` staggered barrier steps shifting the open lane diagonally |
-| `P7` | `200m+` (`MOVING_TRAIN_MIN_DIST`) | **Running Express Train** (`+14.0 m/s` closing speed) + Standing Train / Ramp + clear lane |
-| `P8` | `200m+` (`2` gaps at `600m+`) | **Missing Rail Gap** track pit (`halfZ = 1.55m`) with hover-jump orb &amp; solid escape lane |
-| `P9` | All (`3`-car at `450m+`) | **Station Yard Express**: Ramp &rarr; `2`–`3` car roof run alongside flanking trains &amp; open orb lane |
-| `P10` | `450m+` (`2x` weight `1200m+`) | **Dual Running Express Trains** staggered across 2 lanes with `1` guaranteed safe corridor |
+<p align="center">
+  <img src="./src/assets/svg/wave-patterns-diagram.svg" alt="3-Lane Procedural Fairness Schematic (P0-P10)" width="88%" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">GIF / SVG</th>
+      <th align="center">Pattern</th>
+      <th align="center">Distance Tier</th>
+      <th align="left">Layout &amp; Obstacle Design</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/jump_shoes.gif" alt="P0 Jump Barrier GIF" width="28" height="28" /></td>
+      <td align="center"><code>P0</code></td>
+      <td align="center"><code>0–199m</code></td>
+      <td>Single Low Barrier + jump orb + open-lane 4-orb trail</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/subway-train-side.svg" alt="P1 Rooftop Sprint SVG" width="64" />
+        <img src="./src/assets/gif/orb.gif" alt="Rooftop Orbs GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P1</code></td>
+      <td align="center">All (<code>2</code>-car at <code>140m+</code>)</td>
+      <td>Climbable Ramp flush with Hover-Train nose + multi-car rooftop orbs (<code>+</code> side barrier at <code>200m+</code>)</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/omnitrix.gif" alt="P2 Core &amp; Power-Up GIF" width="26" height="26" />
+        <img src="./src/assets/gif/sparkle.gif" alt="Mystery Box GIF" width="24" height="24" />
+      </td>
+      <td align="center"><code>P2</code></td>
+      <td align="center">All (<code>train</code> at <code>100m+</code>)</td>
+      <td>Omnitrix Core / Power-Up / Mystery Box lane + Standing Train &amp; Laser Gate (<code>200m+</code>)</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/subway-train-side.svg" alt="P3 Roof Transfer SVG" width="64" />
+        <img src="./src/assets/gif/speed.gif" alt="Roof Transfer GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P3</code></td>
+      <td align="center"><code>200m+</code> (<code>3</code>-car at <code>500m+</code>)</td>
+      <td><strong>Side-by-Side Roof Transfer</strong>: ramp onto Lane A roof, switch sideways onto Lane B multi-car train</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/boss-sentry.svg" alt="P4 Hover Drone SVG" width="26" height="26" />
+        <img src="./src/assets/gif/shield.gif" alt="Trio Dodge GIF" width="24" height="24" />
+      </td>
+      <td align="center"><code>P4</code></td>
+      <td align="center"><code>200m+</code> (<code>drone</code> at <code>600m+</code>)</td>
+      <td><strong>Trio</strong>: Laser Gate (slide) + Low Barrier (jump) + Hover Drone (slide/dodge at <code>600m+</code>)</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/svg/subway-train-front.svg" alt="P5 Train Canyon SVG" width="38" /></td>
+      <td align="center"><code>P5</code></td>
+      <td align="center"><code>200m+</code> (<code>ramp</code> at <code>300m+</code>)</td>
+      <td>Two-lane Standing Train Canyon with <code>1</code> guaranteed clear lane &amp; rooftop climb (<code>300m+</code>)</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/xlr8.gif" alt="P6 Stair Zigzag GIF" width="28" height="28" /></td>
+      <td align="center"><code>P6</code></td>
+      <td align="center"><code>600m+</code></td>
+      <td><strong>Stair Zigzag</strong>: <code>3</code> staggered barrier steps shifting the open lane diagonally</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/galvan-train-side.svg" alt="P7 Express Train SVG" width="64" />
+        <img src="./src/assets/gif/speed.gif" alt="Closing Speed GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P7</code></td>
+      <td align="center"><code>200m+</code> (<code>MOVING_TRAIN_MIN_DIST</code>)</td>
+      <td><strong>Running Express Train</strong> (<code>+14.0 m/s</code> closing speed) + Standing Train / Ramp + clear lane</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/headstart.gif" alt="P8 Hover Jump GIF" width="24" height="24" />
+        <img src="./src/assets/gif/jump_shoes.gif" alt="Rail Gap Leap GIF" width="24" height="24" />
+      </td>
+      <td align="center"><code>P8</code></td>
+      <td align="center"><code>200m+</code> (<code>2</code> gaps at <code>600m+</code>)</td>
+      <td><strong>Missing Rail Gap</strong> track pit (<code>halfZ = 1.55m</code>) with hover-jump orb &amp; solid escape lane</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/plumber-train-side.svg" alt="P9 Yard Express SVG" width="64" />
+        <img src="./src/assets/gif/orb.gif" alt="Yard Orbs GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P9</code></td>
+      <td align="center">All (<code>3</code>-car at <code>450m+</code>)</td>
+      <td><strong>Station Yard Express</strong>: Ramp &rarr; <code>2</code>–<code>3</code> car roof run alongside flanking trains &amp; open orb lane</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/svg/rust-tanker-side.svg" alt="P10 Dual Express SVG" width="64" />
+        <img src="./src/assets/gif/surge.gif" alt="Dual Express Hazard GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P10</code></td>
+      <td align="center"><code>450m+</code> (<code>2x</code> weight <code>1200m+</code>)</td>
+      <td><strong>Dual Running Express Trains</strong> staggered across 2 lanes with <code>1</code> guaranteed safe corridor</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -507,15 +961,78 @@ Combines **8 pooled HTML5/WebAudio-decoded MP3 effects** (`src/assets/sfx/`), sy
 
 ## Controls & Interactive 3D Lobby
 
-| Action | Touch / On-Screen | Keyboard / Mouse |
-| :--- | :--- | :--- |
-| **Switch Left / Right** | Swipe Left/Right, Split Arrows, or One-Hand Thumb Pad | `←` / `→` or `A` / `D` |
-| **Jump / Double-Jump / Glide** | Swipe Up or `↑` Touch Arrow (tap again in mid-air with Jump Shoes / Stinkfly) | `↑`, `W`, or `Space` |
-| **Slide / Fast-Fall** | Swipe Down or `↓` Touch Arrow | `↓` or `S` |
-| **Omnitrix Surge (`100%` Charge)** | Tap HUD `SURGE [E]` Button | `E` or `Shift` |
-| **Pause / Resume** | Top-Right Pause Button | `Esc` or `P` |
-| **Station Hero Preview** | Drag Hero to Rotate · Tap Hero for Pose | Click + Drag / Tap Hero |
-| **Perf Overlay (Dev/QA)** | Append `?debug=1` to URL | Shows FPS, Frame Time, Quality, DPR, Draw Calls &amp; Triangles |
+<p align="center">
+  <img src="./src/assets/svg/controls-hud-diagram.svg" alt="Keyboard, Mobile Swipe &amp; 3D Lobby Controls Diagram" width="88%" />
+</p>
+
+<p align="center">
+  <img src="./src/assets/svg/subway-station-sign.svg" alt="Bellwood Central Station Sign SVG" width="220" align="absmiddle" />&nbsp;&nbsp;
+  <img src="./src/assets/gif/speed.gif" alt="Lane Switch GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/jump_shoes.gif" alt="Jump &amp; Double Jump GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/smash.gif" alt="Slide Fast-Fall GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/settings.gif" alt="Pause &amp; Settings GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/ben.gif" alt="3D Hero Pose GIF" width="34" height="34" align="absmiddle" />&nbsp;
+  <img src="./src/assets/gif/sparkle.gif" alt="Debug Overlay GIF" width="34" height="34" align="absmiddle" />
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">GIF / SVG</th>
+      <th align="left">Action</th>
+      <th align="left">Touch / On-Screen</th>
+      <th align="left">Keyboard / Mouse</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/speed.gif" alt="Switch Lane GIF" width="28" height="28" /></td>
+      <td><strong>Switch Left / Right</strong></td>
+      <td>Swipe Left/Right, Split Arrows, or One-Hand Thumb Pad</td>
+      <td><code>←</code> / <code>→</code> or <code>A</code> / <code>D</code></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/jump_shoes.gif" alt="Jump &amp; Glide GIF" width="28" height="28" /></td>
+      <td><strong>Jump / Double-Jump / Glide</strong></td>
+      <td>Swipe Up or <code>↑</code> Touch Arrow (tap again in mid-air with Jump Shoes / Stinkfly)</td>
+      <td><code>↑</code>, <code>W</code>, or <code>Space</code></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/smash.gif" alt="Slide Fast-Fall GIF" width="28" height="28" /></td>
+      <td><strong>Slide / Fast-Fall</strong></td>
+      <td>Swipe Down or <code>↓</code> Touch Arrow</td>
+      <td><code>↓</code> or <code>S</code></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge GIF" width="28" height="28" /></td>
+      <td><strong>Omnitrix Surge (<code>100%</code> Charge)</strong></td>
+      <td>Tap HUD <code>SURGE [E]</code> Button</td>
+      <td><code>E</code> or <code>Shift</code></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/settings.gif" alt="Pause Resume GIF" width="28" height="28" /></td>
+      <td><strong>Pause / Resume</strong></td>
+      <td>Top-Right Pause Button</td>
+      <td><code>Esc</code> or <code>P</code></td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/ben.gif" alt="Hero Preview GIF" width="24" height="24" />
+        <img src="./src/assets/svg/subway-station-sign.svg" alt="Station Lobby Sign SVG" width="48" />
+      </td>
+      <td><strong>Station Hero Preview</strong></td>
+      <td>Drag Hero to Rotate · Tap Hero for Pose</td>
+      <td>Click + Drag / Tap Hero</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/sparkle.gif" alt="Perf Overlay GIF" width="28" height="28" /></td>
+      <td><strong>Perf Overlay (Dev/QA)</strong></td>
+      <td>Append <code>?debug=1</code> to URL</td>
+      <td>Shows FPS, Frame Time, Quality, DPR, Draw Calls &amp; Triangles</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -737,7 +1254,7 @@ npm run clean                                         # Remove dist/ and dev-dis
     │   ├── gif/                     # 24 animated hero, power-up, booster & station badge GIFs
     │   ├── images/                  # Key art & gameplay showcase renders
     │   ├── sfx/                     # 8 pooled MP3 sound effects
-    │   └── svg/                     # Station sign & express train SVG textures
+    │   └── svg/                     # 22 SVGs: station sign, trains, 4 bosses, 5 zones, 4 heroes & schematics
     └── game/
         ├── RunnerEngine.ts          # Main loop, 5 zones, swept collision, 4 bosses, glitch shifts, camera
         ├── waveGenerator.ts         # Fair wave builder (P0-P10), Mulberry32 PRNG, Express Trains & Rail Gaps

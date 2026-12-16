@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 72">
+  <defs>
+    <linearGradient id="z4Sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040714"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="72" rx="10" fill="url(#z4Sky)" stroke="#34d399" stroke-width="2.5"/>
+  <path d="M12 52 A48 40 0 0 1 108 52" fill="none" stroke="#6366f1" stroke-opacity="0.4" stroke-width="3"/>
+  <path d="M26 52 A34 28 0 0 1 94 52" fill="none" stroke="#818cf8" stroke-opacity="0.35" stroke-width="2"/>
+  <polygon points="34,72 52,36 68,36 86,72" fill="#060a16"/>
+  <line x1="42" y1="72" x2="55" y2="36" stroke="#34d399" stroke-width="2.2"/>
+  <line x1="78" y1="72" x2="65" y2="36" stroke="#34d399" stroke-width="2.2"/>
+</svg>
