@@ -97,14 +97,17 @@ describe('3D Character Rigs & Death Animations', () => {
       expect(rig.root.visible).toBe(true);
       expect(rig.omniRing).toBeDefined();
 
-      // Idle (with pose timer), sprint, jump, flip, slide, hoverboard, jetpack flight
-      suite.updateAnimation(0.016, 1.0, 20, true, false, true, 1, 0, false, 0.4, 0, 1, 0, 0, false);
-      suite.updateAnimation(0.016, 1.5, 24, true, false, false, 1, 0.08, false, 0, 0, 1, 0, 0, false);
-      suite.updateAnimation(0.016, 2.0, 24, false, false, false, 1.12, -0.05, false, 0, 0, 1, 8, 0, false);
-      suite.updateAnimation(0.016, 2.5, 24, false, false, false, 1.05, 0.04, false, 0, 0, 1, 4, 0.5, false);
-      suite.updateAnimation(0.016, 3.0, 24, true, true, false, 0.85, 0, false, 0, 0, 1, 0, 0, false);
-      suite.updateAnimation(0.016, 3.5, 26, true, false, false, 1, 0.1, false, 0, 0, 1, 0, 0, true);
-      suite.updateAnimation(0.016, 4.0, 30, false, false, false, 1, -0.1, true, 0, 0, 1, 0, 0, false);
+      // Idle (with pose timer), sprint, jump, fast-fall dive, fast-fall landing absorb, flip, slide, hoverboard, hoverboard fast-fall, jetpack flight
+      suite.updateAnimation(0.016, 1.0, 20, true, false, true, 1, 0, false, 0.4, 0, 1, 0, 0, false, false, 0);
+      suite.updateAnimation(0.016, 1.5, 24, true, false, false, 1, 0.08, false, 0, 0, 1, 0, 0, false, false, 0);
+      suite.updateAnimation(0.016, 2.0, 24, false, false, false, 1.12, -0.05, false, 0, 0, 1, 8, 0, false, false, 0);
+      suite.updateAnimation(0.016, 2.2, 24, false, false, false, 1.18, 0.02, false, 0, 0, 1, -26.5, 0, false, true, 0);
+      suite.updateAnimation(0.016, 2.35, 24, true, false, false, 0.72, 0.02, false, 0, 0, 1, 0, 0, false, false, 0.85);
+      suite.updateAnimation(0.016, 2.5, 24, false, false, false, 1.05, 0.04, false, 0, 0, 1, 4, 0.5, false, false, 0);
+      suite.updateAnimation(0.016, 3.0, 24, true, true, false, 0.85, 0, false, 0, 0, 1, 0, 0, false, false, 0);
+      suite.updateAnimation(0.016, 3.5, 26, true, false, false, 1, 0.1, false, 0, 0, 1, 0, 0, true, false, 0);
+      suite.updateAnimation(0.016, 3.7, 26, false, false, false, 1.15, -0.05, false, 0, 0, 1, -26.5, 0, true, true, 0);
+      suite.updateAnimation(0.016, 4.0, 30, false, false, false, 1, -0.1, true, 0, 0, 1, 0, 0, false, false, 0);
 
       suite.setPowerVisuals(
         {

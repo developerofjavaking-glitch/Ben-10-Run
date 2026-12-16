@@ -2384,4 +2384,99 @@ describe('RunnerEngine collision & substepping fixes', () => {
 
     engine.dispose();
   });
+
+  it('triggers fast-fall dive without entering a ground slide when pressing down immediately after jumping, while grounded down still slides', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      playerY: number;
+      velY: number;
+      isGrounded: boolean;
+      slideTimer: number;
+      fastFallActive: boolean;
+      fastFallLandTimer: number;
+      slidesCount: number;
+      obstacles: unknown[];
+      collectibles: unknown[];
+      hero: {
+        updateAnimation: (...args: unknown[]) => void;
+      };
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const animSpy = vi.spyOn(internal.hero, 'updateAnimation');
+
+    internal.phase = 'playing';
+    internal.obstacles = [];
+    internal.collectibles = [];
+
+    // 1. Jump into mid-air, then swipe/press Down -> enters airborne fast-fall dive without sliding
+    let t = 1.0;
+    engine.queueJump();
+    for (let i = 0; i < 8; i++) {
+      internal.updatePlaying(1 / 60, t);
+      t += 1 / 60;
+    }
+    expect(internal.isGrounded).toBe(false);
+    expect(internal.playerY).toBeGreaterThan(1.5);
+
+    engine.queueSlide();
+    internal.updatePlaying(1 / 60, t);
+    t += 1 / 60;
+    expect(internal.fastFallActive).toBe(true);
+    expect(internal.slideTimer).toBe(0);
+    expect(internal.velY).toBeLessThan(-20);
+    expect(internal.slidesCount).toBe(0);
+    // updateAnimation receives isSliding = false and isFastFalling = true while airborne
+    const airCall = animSpy.mock.calls.at(-1)!;
+    expect(airCall[4]).toBe(false);
+    expect(airCall[15]).toBe(true);
+
+    // Continue stepping until landing and verify NO slide triggers on landing or right after
+    for (let i = 0; i < 15; i++) {
+      internal.updatePlaying(1 / 60, t);
+      t += 1 / 60;
+      expect(internal.slideTimer).toBe(0);
+    }
+    expect(internal.isGrounded).toBe(true);
+    expect(internal.fastFallActive).toBe(false);
+    expect(internal.fastFallLandTimer).toBeGreaterThan(0);
+    expect(internal.slidesCount).toBe(0);
+    const landCall = animSpy.mock.calls.at(-1)!;
+    expect(landCall[4]).toBe(false);
+    expect(landCall[15]).toBe(false);
+    expect(landCall[16]).toBeGreaterThan(0);
+
+    // 2. Pressing Down 1 frame after jumping OR in the exact same frame also never slides and still triggers landing absorb
+    engine.queueJump();
+    internal.updatePlaying(1 / 60, t);
+    t += 1 / 60;
+    engine.queueSlide();
+    internal.updatePlaying(1 / 60, t);
+    t += 1 / 60;
+    expect(internal.isGrounded).toBe(true);
+    expect(internal.slideTimer).toBe(0);
+    expect(internal.fastFallLandTimer).toBeGreaterThan(0.15);
+    expect(internal.slidesCount).toBe(0);
+
+    engine.queueJump();
+    engine.queueSlide();
+    internal.updatePlaying(1 / 60, t);
+    t += 1 / 60;
+    expect(internal.slideTimer).toBe(0);
+    expect(internal.slidesCount).toBe(0);
+
+    // 3. Pressing Down while already grounded still performs a normal slide
+    engine.queueSlide();
+    internal.updatePlaying(1 / 60, t);
+    expect(internal.isGrounded).toBe(true);
+    expect(internal.slideTimer).toBeGreaterThan(0.5);
+    expect(internal.slidesCount).toBe(1);
+
+    engine.dispose();
+  });
 });
+

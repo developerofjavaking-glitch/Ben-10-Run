@@ -470,6 +470,8 @@ export class RunnerEngine {
   private minAirJumpDelay = 0;
   private doubleJumpSpinTimer = 0;
   private slideTimer = 0;
+  private fastFallActive = false;
+  private fastFallLandTimer = 0;
   private squashY = 1;
   private leanX = 0;
   private flightCamRoll = 0;
@@ -1562,6 +1564,8 @@ export class RunnerEngine {
     this.minAirJumpDelay = 0;
     this.doubleJumpSpinTimer = 0;
     this.slideTimer = 0;
+    this.fastFallActive = false;
+    this.fastFallLandTimer = 0;
     this.squashY = 1;
     this.leanX = 0;
     this.flightCamRoll = 0;
@@ -1789,6 +1793,8 @@ export class RunnerEngine {
     this.airJumpsRemaining = 0;
     this.minAirJumpDelay = 0;
     this.doubleJumpSpinTimer = 0;
+    this.fastFallActive = false;
+    this.fastFallLandTimer = 0;
     this.lastHornElapsed = -10;
     this.postJetpackGrace = 0;
     this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -2138,6 +2144,8 @@ export class RunnerEngine {
       const wasFlying = this.jetpackTimer > 0;
       this.jetpackTimer = this.jetpackDuration * techBoost;
       this.slideTimer = 0;
+      this.fastFallActive = false;
+      this.fastFallLandTimer = 0;
       this.dizzyTimer = 0;
       this.velY = 0;
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
@@ -2515,6 +2523,8 @@ export class RunnerEngine {
     this.slowMoTimer = 0;
     this.currentSpeed = Math.max(TUNING.BASE_START_SPEED * 0.85, this.currentSpeed * TUNING.REVIVE_SPEED_MULT);
     this.slideTimer = 0;
+    this.fastFallActive = false;
+    this.fastFallLandTimer = 0;
     this.jumpBuffer = 0;
     this.slideBuffer = 0;
     this.laneQueue = [];
@@ -3366,6 +3376,8 @@ export class RunnerEngine {
         this.jumpBuffer = 0;
         this.slideBuffer = 0;
         this.slideTimer = 0;
+        this.fastFallActive = false;
+        this.fastFallLandTimer = 0;
         this.coyoteTimer = 0;
         this.airJumpsRemaining = 0;
         this.minAirJumpDelay = 0;
@@ -3398,6 +3410,8 @@ export class RunnerEngine {
               this.awardStyle('VAULT COMBO!', 90, '#4ade80', 4);
             }
             this.slideTimer = 0;
+            this.fastFallActive = false;
+            this.fastFallLandTimer = 0;
             this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
             this.minAirJumpDelay = 0.1;
             this.doubleJumpSpinTimer = 0;
@@ -3423,6 +3437,8 @@ export class RunnerEngine {
             this.airJumpsRemaining = 0;
             this.jumpBuffer = 0;
             this.slideTimer = 0;
+            this.fastFallActive = false;
+            this.fastFallLandTimer = 0;
             this.doubleJumpSpinTimer = 0.42;
             this.squashY = 1.28;
             soundManager.play('jump', 1.24);
@@ -3431,25 +3447,34 @@ export class RunnerEngine {
           }
         }
 
-        // Slide / Fast-Fall buffer
+        // Slide / Fast-Fall buffer (airborne Down triggers fast-fall dive & never enters a ground slide on landing)
         if (this.slideBuffer > 0) {
           this.slideBuffer -= stepDt;
           if (this.isGrounded) {
+            this.fastFallActive = false;
+            this.fastFallLandTimer = 0;
             this.slideTimer = 0.7;
             this.slideBuffer = 0;
             this.slidesCount += 1;
             this.lastSlideElapsed = subElapsed;
             soundManager.play('slide');
           } else {
-            this.velY = Math.min(this.velY, -25);
-            this.slideTimer = 0.52;
+            const wasFastFalling = this.fastFallActive;
+            this.velY = Math.min(this.velY, -26.5);
+            this.fastFallActive = true;
+            this.fastFallLandTimer = 0;
+            this.slideTimer = 0;
             this.slideBuffer = 0;
             this.doubleJumpSpinTimer = 0;
-            this.slidesCount += 1;
-            this.lastSlideElapsed = subElapsed;
-            soundManager.play('slide', 1.28);
-            if (this.playerY > 1.8) {
-              this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
+            if (!wasFastFalling) {
+              this.squashY = 1.18;
+              soundManager.play('slide', 1.32);
+              const diveAccent = this.getFormAccentHex(this.activeForm);
+              this.particles.spawn(this.playerX, this.playerY + 0.85, 0, diveAccent, 10, 6.2);
+              this.particles.spawn(this.playerX, this.playerY + 0.55, 0, 0xe2e8f0, 6, 4.8);
+              if (this.playerY > 1.8) {
+                this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
+              }
             }
           }
         }
@@ -3457,13 +3482,20 @@ export class RunnerEngine {
         if (this.slideTimer > 0) {
           this.slideTimer = Math.max(0, this.slideTimer - stepDt);
         }
+        if (this.fastFallLandTimer > 0) {
+          this.fastFallLandTimer = Math.max(0, this.fastFallLandTimer - stepDt);
+        }
         if (this.doubleJumpSpinTimer > 0) {
           this.doubleJumpSpinTimer = Math.max(0, this.doubleJumpSpinTimer - stepDt);
         }
 
-        // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending)
+        // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending unless fast-falling)
         const gravRate =
-          this.activeForm === 'stinkfly' && this.velY < 0 && this.slideTimer <= 0 ? 22 : 38;
+          this.activeForm === 'stinkfly' && this.velY < 0 && !this.fastFallActive
+            ? 22
+            : this.fastFallActive
+              ? 46
+              : 38;
         this.velY -= gravRate * stepDt;
         this.playerY += this.velY * stepDt;
 
@@ -3477,9 +3509,23 @@ export class RunnerEngine {
           (onRampNow && this.velY <= 3.5 && this.playerY < this.groundY + 0.48) ||
           steppingOntoRoof
         ) {
-          if (!this.isGrounded && this.velY < -8) {
-            this.squashY = 0.76;
-            this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
+          if (!this.isGrounded) {
+            if (this.fastFallActive) {
+              this.fastFallActive = false;
+              this.fastFallLandTimer = 0.22;
+              this.slideTimer = 0;
+              this.slideBuffer = 0;
+              this.squashY = 0.68;
+              this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
+              soundManager.playSlamThud(false);
+              soundManager.triggerHaptic(14);
+              const landAccent = this.getFormAccentHex(this.activeForm);
+              this.particles.spawn(this.playerX, this.groundY + 0.12, 0, landAccent, 12, 6.5);
+              this.particles.spawn(this.playerX, this.groundY + 0.08, 0, 0xcbd5e1, 10, 5.2);
+            } else if (this.velY < -8) {
+              this.squashY = 0.76;
+              this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
+            }
           }
           this.playerY = this.groundY;
           this.velY = 0;
@@ -4087,6 +4133,9 @@ export class RunnerEngine {
     const doubleJumpSpin =
       this.doubleJumpSpinTimer > 0 ? 1 - this.doubleJumpSpinTimer / 0.42 : 0;
 
+    const fastFallLand =
+      this.fastFallLandTimer > 0 ? Math.min(1, this.fastFallLandTimer / 0.22) : 0;
+
     this.hero.updateAnimation(
       dt,
       elapsed,
@@ -4102,7 +4151,9 @@ export class RunnerEngine {
       this.dizzyDir,
       this.velY,
       doubleJumpSpin,
-      isHoverboarding
+      isHoverboarding,
+      !this.isGrounded && this.fastFallActive,
+      fastFallLand
     );
 
     if (this.effectiveQuality === 'high') {
@@ -4118,6 +4169,9 @@ export class RunnerEngine {
         if (Math.random() < dt * 18) {
           this.particles.spawn(this.playerX, this.playerY + 1.0, 0.55, accentHex, 1, 5.2, 0.12);
         }
+      } else if (!this.isGrounded && this.fastFallActive && Math.random() < dt * 38) {
+        this.particles.spawn(this.playerX, this.playerY + 0.75, 0.35, accentHex, 2, 5.4, 0.18);
+        this.particles.spawn(this.playerX, this.playerY + 0.65, 0.3, 0xe2e8f0, 1, 4.4, 0.16);
       } else if (isHoverboarding && Math.random() < dt * 28) {
         this.particles.spawn(this.playerX, this.playerY + 0.14, 0.45, 0x22d3ee, 2, 4.2, 0.2);
         this.particles.spawn(this.playerX, this.playerY + 0.14, 0.5, 0x65ff2e, 1, 3.6, 0.18);
@@ -4241,6 +4295,8 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.doubleJumpSpinTimer = 0;
     this.slideTimer = 0;
+    this.fastFallActive = false;
+    this.fastFallLandTimer = 0;
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
     this.invulnTimer = 0;

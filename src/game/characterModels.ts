@@ -81,7 +81,9 @@ export interface HeroSuite {
     dizzyDir?: number,
     velY?: number,
     doubleJumpSpin?: number,
-    isHoverboarding?: boolean
+    isHoverboarding?: boolean,
+    isFastFalling?: boolean,
+    fastFallLand?: number
   ) => void;
   playTransformBurst?: (colorHex: number) => void;
   updateDeathAnimation: (
@@ -4061,7 +4063,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     dizzyDir = 1,
     velY = 0,
     doubleJumpSpin = 0,
-    isHoverboarding = false
+    isHoverboarding = false,
+    isFastFalling = false,
+    fastFallLand = 0
   ) => {
     hoverboardLastLean = leanX;
     hoverboardLastVelY = velY;
@@ -4462,7 +4466,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         blendLambda = 28;
       }
     } else if (!isGrounded) {
-      // Dynamic mid-air pose driven by vertical velocity + 360° Jump Shoes double-jump flip
+      // Dynamic mid-air pose driven by vertical velocity, fast-fall dive, + 360° Jump Shoes double-jump flip
       isFlippingNow = doubleJumpSpin > 0.001 && doubleJumpSpin < 0.999;
       if (isFlippingNow) {
         const flipEase = doubleJumpSpin * doubleJumpSpin * (3 - 2 * doubleJumpSpin);
@@ -4486,6 +4490,69 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         targetHeadY = 0;
         targetHeadZ = 0;
         blendLambda = 30;
+      } else if (isFastFalling) {
+        // High-velocity meteor air-dive slam pose (crisp tucked knee dive for bipeds, fierce pounce for Wildmutt)
+        const isWildAir = activeForm === 'wildmutt';
+        if (isHoverboarding) {
+          targetBodyY = baseHeight + 0.08;
+          targetPitch = isWildAir ? 0.16 : -0.34;
+          targetYaw = Math.PI + (isWildAir ? 0 : 0.48);
+          targetRoll = leanX * 1.15 + bodySwayZ * 0.5;
+          targetLArmX = isWildAir ? -0.45 : -0.24;
+          targetLArmZ = isWildAir ? -0.2 : -0.88 - leanX * 0.2;
+          targetRArmX = isWildAir ? -0.42 : 0.22;
+          targetRArmZ = isWildAir ? 0.2 : 0.88 - leanX * 0.2;
+          targetExLArmX = -0.18;
+          targetExLArmZ = -0.72;
+          targetExRArmX = 0.18;
+          targetExRArmZ = 0.72;
+          targetLLegX = isWildAir ? 0.45 : -0.36;
+          targetLLegZ = -0.06;
+          targetRLegX = isWildAir ? 0.42 : 0.36;
+          targetRLegZ = 0.06;
+          targetHeadX = (isWildAir ? -0.12 : 0.26) + headSpinPitch;
+          targetHeadY = (isWildAir ? 0 : -0.44) + headSpinYaw;
+          targetHeadZ = headSpinRoll;
+          blendLambda = 34;
+        } else if (isWildAir) {
+          targetBodyY = baseHeight - 0.08;
+          targetPitch = 0.36;
+          targetYaw = Math.PI;
+          targetRoll = leanX * 1.1 + bodySwayZ * 0.5;
+          targetLArmX = -0.96;
+          targetLArmZ = -0.22 - dAmt * 0.3;
+          targetRArmX = -0.92;
+          targetRArmZ = 0.22 + dAmt * 0.3;
+          targetLLegX = 0.94;
+          targetLLegZ = -0.06;
+          targetRLegX = 0.86;
+          targetRLegZ = 0.06;
+          targetHeadX = -0.22 + headSpinPitch;
+          targetHeadY = headSpinYaw;
+          targetHeadZ = headSpinRoll;
+          blendLambda = 34;
+        } else {
+          targetBodyY = baseHeight - 0.12;
+          targetPitch = -0.76;
+          targetYaw = Math.PI + 0.12;
+          targetRoll = leanX * 1.18 + bodySwayZ * 0.5;
+          targetLArmX = 0.96;
+          targetLArmZ = -0.44 - dAmt * 0.3;
+          targetRArmX = 0.88;
+          targetRArmZ = 0.44 + dAmt * 0.3;
+          targetExLArmX = 0.78;
+          targetExLArmZ = -0.54;
+          targetExRArmX = 0.74;
+          targetExRArmZ = 0.54;
+          targetLLegX = -1.04;
+          targetLLegZ = -0.06;
+          targetRLegX = 0.46;
+          targetRLegZ = 0.06;
+          targetHeadX = 0.56 + headSpinPitch;
+          targetHeadY = -0.10 + headSpinYaw;
+          targetHeadZ = headSpinRoll;
+          blendLambda = 36;
+        }
       } else {
         const riseFactor = Math.max(-1, Math.min(1, velY / 14));
         const stinkGlide = activeForm === 'stinkfly' && velY < 0;
@@ -4530,34 +4597,36 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       targetScaleZ = invXZ;
     } else if (isHoverboarding) {
       // Elevated Galvan Hoverboard surf stance locked flush onto board deck (y = 0.185)
+      const landEase = fastFallLand > 0 ? Math.sin(Math.min(1, fastFallLand) * Math.PI * 0.5) : 0;
       const carve = Math.sin(elapsed * 5.2) * 0.05;
       const isWildSurf = activeForm === 'wildmutt';
-      targetBodyY = baseHeight + 0.185 + Math.sin(elapsed * 9.5) * 0.025;
-      targetPitch = isWildSurf ? -0.06 : -0.14;
+      targetBodyY = baseHeight + 0.185 + Math.sin(elapsed * 9.5) * 0.025 - landEase * 0.14;
+      targetPitch = (isWildSurf ? -0.06 : -0.14) - landEase * 0.16;
       targetYaw = Math.PI + (isWildSurf ? carve * 0.5 : 0.56 + carve);
       targetRoll = leanX * 1.18 + bodySwayZ * 0.6;
       targetLArmX = isWildSurf ? -0.12 : -0.32;
-      targetLArmZ = isWildSurf ? -0.14 : -0.78 - leanX * 0.25;
+      targetLArmZ = (isWildSurf ? -0.14 : -0.78 - leanX * 0.25) - landEase * 0.22;
       targetRArmX = isWildSurf ? 0.10 : 0.24;
-      targetRArmZ = isWildSurf ? 0.14 : 0.78 - leanX * 0.25;
+      targetRArmZ = (isWildSurf ? 0.14 : 0.78 - leanX * 0.25) + landEase * 0.22;
       targetExLArmX = -0.22;
       targetExLArmZ = -0.65;
       targetExRArmX = 0.2;
       targetExRArmZ = 0.65;
-      targetLLegX = isWildSurf ? 0.08 : -0.24;
+      targetLLegX = (isWildSurf ? 0.08 : -0.24) - landEase * 0.18;
       targetLLegZ = -0.06;
-      targetRLegX = isWildSurf ? -0.08 : 0.24;
+      targetRLegX = (isWildSurf ? -0.08 : 0.24) + landEase * 0.18;
       targetRLegZ = 0.06;
-      targetHeadX = (isWildSurf ? -0.04 : 0.06) + headSpinPitch;
+      targetHeadX = (isWildSurf ? -0.04 : 0.06) + landEase * 0.14 + headSpinPitch;
       targetHeadY = (isWildSurf ? -carve * 0.4 : -0.52) + headSpinYaw;
       targetHeadZ = headSpinRoll;
       const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
       targetScaleX = invXZ;
       targetScaleY = squashY;
       targetScaleZ = invXZ;
-      blendLambda = 26;
+      blendLambda = landEase > 0 ? 32 : 26;
     } else {
-      // High-energy sprint cycle with form-specific personality, torso counter-twist & shoulder roll
+      // High-energy sprint cycle with form-specific personality, torso counter-twist & fast-fall landing absorb
+      const landEase = fastFallLand > 0 ? Math.sin(Math.min(1, fastFallLand) * Math.PI * 0.5) : 0;
       const swing = Math.sin(runPhase);
       const isGhost = activeForm === 'ghostfreak';
       const isWild = activeForm === 'wildmutt';
@@ -4568,63 +4637,65 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         // Authentic quadrupedal bounding gallop: horizontal spine flex, paired fore/hind stride
         const gallop = Math.sin(runPhase);
         const gallopCos = Math.cos(runPhase);
-        targetBodyY = baseHeight + Math.abs(gallopCos) * 0.085;
-        targetPitch = -0.05 + gallopCos * 0.10;
+        targetBodyY = baseHeight + Math.abs(gallopCos) * 0.085 - landEase * 0.14;
+        targetPitch = -0.05 + gallopCos * 0.10 + landEase * 0.18;
         targetYaw = Math.PI + gallop * 0.055;
         targetRoll = leanX + gallop * 0.04 + bodySwayZ;
 
-        targetLArmX = -Math.sin(runPhase) * 0.85;
-        targetLArmZ = -0.08 - dAmt * 0.35;
-        targetRArmX = -Math.sin(runPhase + 0.55) * 0.85;
-        targetRArmZ = 0.08 + dAmt * 0.35;
+        targetLArmX = -Math.sin(runPhase) * 0.85 - landEase * 0.25;
+        targetLArmZ = -0.08 - dAmt * 0.35 - landEase * 0.14;
+        targetRArmX = -Math.sin(runPhase + 0.55) * 0.85 - landEase * 0.25;
+        targetRArmZ = 0.08 + dAmt * 0.35 + landEase * 0.14;
 
-        targetLLegX = Math.sin(runPhase + 0.25) * 0.88;
+        targetLLegX = Math.sin(runPhase + 0.25) * 0.88 + landEase * 0.22;
         targetLLegZ = dAmt * -0.1;
-        targetRLegX = Math.sin(runPhase + 0.8) * 0.88;
+        targetRLegX = Math.sin(runPhase + 0.8) * 0.88 + landEase * 0.22;
         targetRLegZ = dAmt * 0.1;
 
-        targetHeadX = -0.04 + gallopCos * 0.08 + headSpinPitch;
+        targetHeadX = -0.04 + gallopCos * 0.08 - landEase * 0.12 + headSpinPitch;
         targetHeadY = -gallop * 0.05 + headSpinYaw;
         targetHeadZ = headSpinRoll;
       } else {
         const bounce =
           Math.abs(Math.cos(runPhase)) * (isFourArms ? 0.115 : 0.095);
-        const forwardPitch = isXlr8
-          ? -0.40
-          : isFourArms
-            ? -0.14
-            : -0.18;
+        const forwardPitch =
+          (isXlr8 ? -0.40 : isFourArms ? -0.14 : -0.18) - landEase * 0.32;
 
         targetBodyY =
           baseHeight +
           bounce +
-          (isGhost ? 0.15 + Math.sin(elapsed * 5.2) * 0.09 : 0);
+          (isGhost ? 0.15 + Math.sin(elapsed * 5.2) * 0.09 : 0) -
+          landEase * 0.22;
         targetPitch = forwardPitch;
         targetYaw = Math.PI + swing * 0.085;
         targetRoll = leanX + swing * 0.042 + bodySwayZ;
 
         const legAmp = isXlr8 ? 1.12 : isFourArms ? 0.92 : 1.0;
-        targetLLegX = isGhost ? 0.32 + Math.sin(elapsed * 5) * 0.14 : swing * legAmp;
+        targetLLegX = isGhost
+          ? 0.32 + Math.sin(elapsed * 5) * 0.14
+          : swing * legAmp * (1 - landEase * 0.25) - landEase * 0.24;
         targetLLegZ = dAmt * -0.1;
-        targetRLegX = isGhost ? 0.44 - Math.sin(elapsed * 5) * 0.14 : -swing * legAmp;
+        targetRLegX = isGhost
+          ? 0.44 - Math.sin(elapsed * 5) * 0.14
+          : -swing * legAmp * (1 - landEase * 0.25) + landEase * 0.2;
         targetRLegZ = dAmt * 0.1;
 
         const armAmp = isXlr8 ? 1.04 : 0.92;
         targetLArmX = isGhost
           ? -0.95 + Math.sin(elapsed * 6) * 0.24
-          : -swing * armAmp;
-        targetLArmZ = -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48;
+          : -swing * armAmp + landEase * 0.36;
+        targetLArmZ = -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48 - landEase * 0.38;
         targetRArmX = isGhost
           ? -0.75 + Math.cos(elapsed * 6) * 0.24
-          : swing * armAmp;
-        targetRArmZ = 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48;
+          : swing * armAmp + landEase * 0.36;
+        targetRArmZ = 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48 + landEase * 0.38;
 
-        targetExLArmX = isFourArms ? swing * 0.84 + 0.25 : swing * 0.78;
-        targetExLArmZ = -0.34 - dAmt * 0.32;
-        targetExRArmX = isFourArms ? -swing * 0.84 + 0.25 : -swing * 0.78;
-        targetExRArmZ = 0.34 + dAmt * 0.32;
+        targetExLArmX = (isFourArms ? swing * 0.84 + 0.25 : swing * 0.78) + landEase * 0.3;
+        targetExLArmZ = -0.34 - dAmt * 0.32 - landEase * 0.3;
+        targetExRArmX = (isFourArms ? -swing * 0.84 + 0.25 : -swing * 0.78) + landEase * 0.3;
+        targetExRArmZ = 0.34 + dAmt * 0.32 + landEase * 0.3;
 
-        targetHeadX = (isXlr8 ? 0.18 : 0.1) + headSpinPitch;
+        targetHeadX = (isXlr8 ? 0.18 : 0.1) + landEase * 0.22 + headSpinPitch;
         targetHeadY = -swing * 0.04 + headSpinYaw;
         targetHeadZ = headSpinRoll;
       }
@@ -4633,7 +4704,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       targetScaleX = invXZ;
       targetScaleY = squashY;
       targetScaleZ = invXZ;
-      blendLambda = 26;
+      blendLambda = landEase > 0 ? 32 : 26;
     }
 
     // Wrap cleanly when exiting a 360° front flip so bodyPivot.rotation.x never unwinds backwards
@@ -4705,22 +4776,28 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     }
 
     if (!isSliding) {
+      const diveTuck = !isGrounded && isFastFalling;
       if (hero.wingsGroup) {
-        const wingBeat = Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
+        const wingBeat = diveTuck ? -0.45 : Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
         hero.wingsGroup.rotation.x = wingBeat;
-        hero.wingsGroup.rotation.z = Math.cos(elapsed * 21) * 0.08;
-        hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.2, 1);
+        hero.wingsGroup.rotation.z = diveTuck ? 0 : Math.cos(elapsed * 21) * 0.08;
+        hero.wingsGroup.scale.set(1, diveTuck ? 0.86 : 1 + wingBeat * 0.2, 1);
       }
       if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.26 - leanX * 0.25;
-        hero.tailGroup.rotation.x =
-          activeForm === 'xlr8'
+        hero.tailGroup.rotation.y = diveTuck
+          ? -leanX * 0.35
+          : Math.sin(runPhase * 0.7) * 0.26 - leanX * 0.25;
+        hero.tailGroup.rotation.x = diveTuck
+          ? 0.4
+          : activeForm === 'xlr8'
             ? 0.25 + Math.sin(runPhase * 2) * 0.08
             : Math.cos(elapsed * 4.5) * 0.1;
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
-          hero.flameParts[idx].scale.setScalar(0.92 + Math.sin(elapsed * 26 + idx * 1.4) * 0.18);
+          hero.flameParts[idx].scale.setScalar(
+            (diveTuck ? 1.24 : 0.92) + Math.sin(elapsed * 26 + idx * 1.4) * 0.18
+          );
         }
       }
     }
