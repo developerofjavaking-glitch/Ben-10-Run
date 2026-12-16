@@ -54,6 +54,8 @@ export interface HeroSuite {
       multiplier: boolean;
       jumpShoes?: boolean;
       overdrive?: boolean;
+      isGrounded?: boolean;
+      velY?: number;
     },
     elapsed: number
   ) => void;
@@ -69,8 +71,11 @@ export interface HeroSuite {
     isFlying?: boolean,
     idlePoseTimer?: number,
     dizzyIntensity?: number,
-    dizzyDir?: number
+    dizzyDir?: number,
+    velY?: number,
+    doubleJumpSpin?: number
   ) => void;
+  playTransformBurst?: (colorHex: number) => void;
   updateDeathAnimation: (
     deathElapsed: number,
     duration: number,
@@ -1690,45 +1695,120 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
   wrapper.add(jetpackRig);
 
-  // 2) Energy Shield Forcefield Dome
-  const shieldBubbleMat = trackRigMat(
+  // 2) Energy Shield Forcefield Dome (Inner plasma shell + hex wireframe cage + dual orbital gyro rings + 4 defense nodes)
+  const shieldInnerMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0x2dd4bf,
       transparent: true,
-      opacity: 0.24,
-      wireframe: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     })
   );
-  const shieldRig = new THREE.Mesh(
-    trackRigGeo(new THREE.IcosahedronGeometry(1.18, 1)),
-    shieldBubbleMat
+  const shieldBubbleMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x5eead4,
+      transparent: true,
+      opacity: 0.34,
+      wireframe: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
+  const shieldGyroMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x99f6e4,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const shieldRig = new THREE.Group();
   shieldRig.position.set(0, 1.05, 0);
   shieldRig.visible = false;
+
+  const shieldInnerShell = new THREE.Mesh(
+    trackRigGeo(new THREE.IcosahedronGeometry(1.13, 1)),
+    shieldInnerMat
+  );
+  shieldRig.add(shieldInnerShell);
+
+  const shieldOuterCage = new THREE.Mesh(
+    trackRigGeo(new THREE.IcosahedronGeometry(1.22, 1)),
+    shieldBubbleMat
+  );
+  shieldRig.add(shieldOuterCage);
+
+  const shieldGyroGeo = trackRigGeo(new THREE.TorusGeometry(1.26, 0.022, 6, 36));
+  const shieldGyroA = new THREE.Mesh(shieldGyroGeo, shieldGyroMat);
+  shieldGyroA.rotation.x = 0.62;
+  shieldRig.add(shieldGyroA);
+
+  const shieldGyroB = new THREE.Mesh(shieldGyroGeo, shieldGyroMat);
+  shieldGyroB.rotation.set(-0.58, 0.4, 0.8);
+  shieldRig.add(shieldGyroB);
+
+  const shieldNodeGeo = trackRigGeo(new THREE.OctahedronGeometry(0.075, 0));
+  const shieldNodes: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const node = new THREE.Mesh(shieldNodeGeo, shieldGyroMat);
+    const angle = (i / 4) * Math.PI * 2;
+    node.position.set(Math.cos(angle) * 1.26, Math.sin(angle) * 1.26, 0);
+    shieldGyroA.add(node);
+    shieldNodes.push(node);
+  }
   wrapper.add(shieldRig);
 
-  // 3) Magnet Induction Pods (twin hovering horseshoe magnets + inward-pulling magnetic spark darts — no spinning ring)
+  // 3) Magnet Induction Pods (twin copper-coiled horseshoe magnets + arcing field + pulsing flux waves + 8 spiral suction darts)
   const magnetRig = new THREE.Group();
   magnetRig.visible = false;
   const magnetBodyMat = trackRigMat(
     new THREE.MeshStandardMaterial({
       color: 0xef4444,
-      roughness: 0.3,
-      metalness: 0.45,
+      roughness: 0.28,
+      metalness: 0.48,
       emissive: 0x991b1b,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.42,
     })
   );
   const magnetTipMat = trackRigMat(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.88 })
+  );
+  const magnetCoilMat = trackRigMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.24,
+      metalness: 0.86,
+      emissive: 0x78350f,
+      emissiveIntensity: 0.25,
+    })
   );
   const magnetArcMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 })
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const magnetFluxMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
   const magnetArcGeo = trackRigGeo(new THREE.TorusGeometry(0.145, 0.042, 8, 16, Math.PI));
   const magnetTipGeo = trackRigGeo(new THREE.BoxGeometry(0.088, 0.088, 0.11));
-  const magnetGlowGeo = trackRigGeo(new THREE.SphereGeometry(0.052, 8, 8));
+  const magnetCoilGeo = trackRigGeo(new THREE.TorusGeometry(0.056, 0.017, 6, 12));
+  const magnetGlowGeo = trackRigGeo(new THREE.SphereGeometry(0.056, 8, 8));
+  const magnetFieldArcGeo = trackRigGeo(new THREE.TorusGeometry(0.16, 0.014, 6, 16, Math.PI * 0.85));
   const magnetPods: THREE.Group[] = [];
+  const magnetFieldArcs: THREE.Mesh[] = [];
   [-0.74, 0.74].forEach((px, idx) => {
     const pod = new THREE.Group();
     pod.position.set(px, 1.24, -0.04);
@@ -1740,16 +1820,35 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const tip = new THREE.Mesh(magnetTipGeo, magnetTipMat);
       tip.position.set(tx, 0, -0.055);
       pod.add(tip);
+      const coil = new THREE.Mesh(magnetCoilGeo, magnetCoilMat);
+      coil.position.set(tx, 0, -0.005);
+      pod.add(coil);
       const glow = new THREE.Mesh(magnetGlowGeo, magnetArcMat);
-      glow.position.set(tx, 0, -0.12);
+      glow.position.set(tx, 0, -0.125);
       pod.add(glow);
     });
+    const fieldArc = new THREE.Mesh(magnetFieldArcGeo, magnetArcMat);
+    fieldArc.position.set(0, 0, -0.13);
+    fieldArc.rotation.z = 0.24;
+    pod.add(fieldArc);
+    magnetFieldArcs.push(fieldArc);
+
     magnetRig.add(pod);
     magnetPods.push(pod);
   });
+
+  const magnetFluxGeo = trackRigGeo(new THREE.TorusGeometry(0.95, 0.02, 6, 36));
+  const magnetFluxRings: { mesh: THREE.Mesh; phase: number }[] = [];
+  for (let i = 0; i < 2; i++) {
+    const flux = new THREE.Mesh(magnetFluxGeo, magnetFluxMat);
+    flux.rotation.x = Math.PI / 2;
+    magnetRig.add(flux);
+    magnetFluxRings.push({ mesh: flux, phase: i * 0.5 });
+  }
+
   const magnetSparkGeo = trackRigGeo(new THREE.OctahedronGeometry(0.068, 0));
   const magnetSparks: { mesh: THREE.Mesh; angle: number; baseY: number; phase: number }[] = [];
-  const sparkAngles = [-0.45, 0.45, -1.05, 1.05, -2.25, 2.25];
+  const sparkAngles = [-0.4, 0.4, -0.95, 0.95, -1.65, 1.65, -2.35, 2.35];
   for (let i = 0; i < sparkAngles.length; i++) {
     const spark = new THREE.Mesh(magnetSparkGeo, magnetArcMat);
     spark.scale.set(0.75, 0.75, 1.85);
@@ -1757,55 +1856,108 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     magnetSparks.push({
       mesh: spark,
       angle: sparkAngles[i],
-      baseY: 0.75 + (i % 3) * 0.34,
+      baseY: 0.68 + (i % 4) * 0.28,
       phase: i / sparkAngles.length,
     });
   }
   wrapper.add(magnetRig);
 
-  // 4) 2X Multiplier Ascending Golden Chevrons + Shoulder Star Gems (no spinning ring)
+  // 4) 2X Multiplier Triple-Tier Ascending Golden Chevrons + Starburst Halo Gems + Ground Radiance
   const multAuraMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
   const multCoreMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 })
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const multBeamMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
   const multRig = new THREE.Group();
   multRig.visible = false;
-  const multBladeGeo = trackRigGeo(new THREE.BoxGeometry(0.18, 0.055, 0.06));
+  const multBladeGeo = trackRigGeo(new THREE.BoxGeometry(0.20, 0.055, 0.06));
   const multChevrons: { group: THREE.Group; side: -1 | 1; tier: number }[] = [];
   ([-1, 1] as const).forEach((side) => {
-    for (let tier = 0; tier < 2; tier++) {
+    for (let tier = 0; tier < 3; tier++) {
       const chev = new THREE.Group();
-      const leftBlade = new THREE.Mesh(multBladeGeo, multAuraMat);
-      leftBlade.position.set(-0.065, 0, 0);
-      leftBlade.rotation.z = 0.52;
-      const rightBlade = new THREE.Mesh(multBladeGeo, multAuraMat);
-      rightBlade.position.set(0.065, 0, 0);
-      rightBlade.rotation.z = -0.52;
+      const leftBlade = new THREE.Mesh(multBladeGeo, tier === 1 ? multCoreMat : multAuraMat);
+      leftBlade.position.set(-0.072, 0, 0);
+      leftBlade.rotation.z = 0.54;
+      const rightBlade = new THREE.Mesh(multBladeGeo, tier === 1 ? multCoreMat : multAuraMat);
+      rightBlade.position.set(0.072, 0, 0);
+      rightBlade.rotation.z = -0.54;
       chev.add(leftBlade, rightBlade);
-      chev.position.set(side * 0.68, 0.5, 0.04);
+      chev.position.set(side * 0.68, 0.4, 0.04);
       multRig.add(chev);
       multChevrons.push({ group: chev, side, tier });
     }
   });
-  const multStarGeo = trackRigGeo(new THREE.OctahedronGeometry(0.11, 0));
-  const multStars: THREE.Mesh[] = [];
-  [-0.7, 0.7].forEach((sx) => {
+  const multStarGeo = trackRigGeo(new THREE.OctahedronGeometry(0.12, 0));
+  const multStarHaloGeo = trackRigGeo(new THREE.TorusGeometry(0.18, 0.018, 6, 18));
+  const multStars: THREE.Group[] = [];
+  [-0.72, 0.72].forEach((sx) => {
+    const starGroup = new THREE.Group();
+    starGroup.position.set(sx, 1.66, 0.05);
     const star = new THREE.Mesh(multStarGeo, multCoreMat);
-    star.position.set(sx, 1.66, 0.05);
-    multRig.add(star);
-    multStars.push(star);
+    starGroup.add(star);
+    const starHalo = new THREE.Mesh(multStarHaloGeo, multAuraMat);
+    starHalo.rotation.x = Math.PI / 3;
+    starGroup.add(starHalo);
+    multRig.add(starGroup);
+    multStars.push(starGroup);
   });
+  const multPillarGeo = trackRigGeo(new THREE.BoxGeometry(0.028, 1.45, 0.028));
+  const multPillars: THREE.Mesh[] = [];
+  [-0.68, 0.68].forEach((px) => {
+    const pillar = new THREE.Mesh(multPillarGeo, multBeamMat);
+    pillar.position.set(px, 1.0, 0.04);
+    multRig.add(pillar);
+    multPillars.push(pillar);
+  });
+  const multGroundRing = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.56, 0.74, 24)),
+    multBeamMat
+  );
+  multGroundRing.rotation.x = -Math.PI / 2;
+  multGroundRing.position.set(0, 0.06, 0);
+  multRig.add(multGroundRing);
   wrapper.add(multRig);
 
-  // 5) Omnitrix Surge Erupting Vertical Plasma Aura Column + Rising Flame Spires (no spinning ring)
+  // 5) Omnitrix Surge Erupting Dual-Helix Plasma Columns + 8 Spiraling Flame Spires + Ground Shockwave
   const overdriveColumnMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0x84ff4d,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
       side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const overdriveGoldColMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
@@ -1813,60 +1965,93 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     new THREE.MeshBasicMaterial({
       color: 0xfacc15,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
   const overdriveRig = new THREE.Group();
   overdriveRig.visible = false;
   const overdriveColumn = new THREE.Mesh(
-    trackRigGeo(new THREE.CylinderGeometry(0.68, 0.5, 1.9, 18, 1, true)),
+    trackRigGeo(new THREE.CylinderGeometry(0.72, 0.52, 2.0, 18, 1, true)),
     overdriveColumnMat
   );
-  overdriveColumn.position.set(0, 1.0, 0);
+  overdriveColumn.position.set(0, 1.02, 0);
   overdriveRig.add(overdriveColumn);
-  const overdriveSpireGeo = trackRigGeo(new THREE.ConeGeometry(0.115, 0.62, 6));
-  const overdriveSpires: { mesh: THREE.Mesh; x: number; z: number; phase: number }[] = [];
-  const spireCoords: [number, number][] = [
-    [-0.68, 0.14],
-    [0.68, 0.14],
-    [-0.56, -0.34],
-    [0.56, -0.34],
-    [-0.36, 0.48],
-    [0.36, 0.48],
-  ];
-  for (let i = 0; i < spireCoords.length; i++) {
-    const [sx, sz] = spireCoords[i];
+
+  const overdriveInnerColumn = new THREE.Mesh(
+    trackRigGeo(new THREE.CylinderGeometry(0.54, 0.38, 1.85, 16, 1, true)),
+    overdriveGoldColMat
+  );
+  overdriveInnerColumn.position.set(0, 0.96, 0);
+  overdriveRig.add(overdriveInnerColumn);
+
+  const overdriveBandGeo = trackRigGeo(new THREE.TorusGeometry(0.74, 0.026, 6, 28));
+  const overdriveBands: THREE.Mesh[] = [];
+  for (let i = 0; i < 2; i++) {
+    const band = new THREE.Mesh(overdriveBandGeo, i === 0 ? overdriveSpireMat : multCoreMat);
+    band.position.set(0, 1.0, 0);
+    band.rotation.x = i === 0 ? 0.85 : -0.85;
+    overdriveRig.add(band);
+    overdriveBands.push(band);
+  }
+
+  const overdriveGroundRing = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.58, 0.88, 28)),
+    overdriveSpireMat
+  );
+  overdriveGroundRing.rotation.x = -Math.PI / 2;
+  overdriveGroundRing.position.set(0, 0.07, 0);
+  overdriveRig.add(overdriveGroundRing);
+
+  const overdriveSpireGeo = trackRigGeo(new THREE.ConeGeometry(0.115, 0.68, 6));
+  const overdriveSpires: { mesh: THREE.Mesh; angle: number; radius: number; phase: number }[] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const radius = 0.64 + (i % 2) * 0.14;
     const spire = new THREE.Mesh(overdriveSpireGeo, i % 2 === 0 ? overdriveSpireMat : multCoreMat);
-    spire.position.set(sx, 0.6, sz);
     overdriveRig.add(spire);
-    overdriveSpires.push({ mesh: spire, x: sx, z: sz, phase: i / spireCoords.length });
+    overdriveSpires.push({ mesh: spire, angle, radius, phase: i / 8 });
   }
   wrapper.add(overdriveRig);
 
-  // 5b) Worn Cyber Jump Shoes attached to every hero form's feet
+  // 5b) Worn Cyber Jump Shoes with Animated Aero-Wings, Shock Coils & Repulsor Thrust Cones
   const jumpShoeBodyGeo = trackRigGeo(makeRoundedBox(0.30, 0.18, 0.46, 0.04));
   const jumpShoeSoleGeo = trackRigGeo(new THREE.BoxGeometry(0.33, 0.08, 0.49));
   const jumpShoeSpringGeo = trackRigGeo(new THREE.TorusGeometry(0.135, 0.028, 8, 18));
-  const jumpShoeWingGeo = trackRigGeo(new THREE.BoxGeometry(0.055, 0.11, 0.25));
+  const jumpShoeWingGeo = trackRigGeo(new THREE.BoxGeometry(0.055, 0.12, 0.28));
+  const jumpShoeFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.095, 0.36, 8));
   const jumpShoeSoleMat = trackRigMat(
     new THREE.MeshStandardMaterial({
       color: 0xa3ff33,
       emissive: 0x39e600,
-      emissiveIntensity: 1.25,
-      roughness: 0.22,
-      metalness: 0.3,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+      metalness: 0.35,
     })
   );
   const jumpShoeSpringMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const jumpShoeFlameMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xa3ff33,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     })
   );
   const jumpShoeRigs: THREE.Group[] = [];
   const jumpShoeSprings: THREE.Mesh[] = [];
+  const jumpShoeFins: { mesh: THREE.Mesh; side: -1 | 1 }[] = [];
+  const jumpShoeFlames: THREE.Mesh[] = [];
 
   (Object.entries(forms) as [HeroForm, ArticulatedHero][]).forEach(([formKey, model]) => {
     const footY =
@@ -1878,8 +2063,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const bootScale = formKey === 'fourarms' ? 1.15 : formKey === 'diamondhead' ? 1.06 : 1.0;
 
     [
-      { leg: model.leftLeg, side: -1 },
-      { leg: model.rightLeg, side: 1 },
+      { leg: model.leftLeg, side: -1 as const },
+      { leg: model.rightLeg, side: 1 as const },
     ].forEach(({ leg, side }) => {
       const boot = new THREE.Group();
       boot.position.set(0, footY, 0.055);
@@ -1904,11 +2089,63 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       fin.position.set(side * 0.165, 0.05, -0.06);
       fin.rotation.x = 0.24;
       boot.add(fin);
+      jumpShoeFins.push({ mesh: fin, side });
+
+      const flame = new THREE.Mesh(jumpShoeFlameGeo, jumpShoeFlameMat);
+      flame.rotation.x = Math.PI;
+      flame.position.set(0, -0.32, 0);
+      flame.visible = false;
+      boot.add(flame);
+      jumpShoeFlames.push(flame);
 
       leg.add(boot);
       jumpShoeRigs.push(boot);
     });
   });
+
+  // 5c) Omnitrix Alien Transformation Flash & Shockwave Burst Rig (zero-alloc)
+  const transformBurstMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x65ff2e,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const transformRingMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const transformRig = new THREE.Group();
+  transformRig.position.set(0, 1.05, 0);
+  transformRig.visible = false;
+
+  const transformCoreSphere = new THREE.Mesh(
+    trackRigGeo(new THREE.IcosahedronGeometry(0.85, 1)),
+    transformBurstMat
+  );
+  transformRig.add(transformCoreSphere);
+
+  const transformRingH = new THREE.Mesh(
+    trackRigGeo(new THREE.RingGeometry(0.45, 0.82, 28)),
+    transformRingMat
+  );
+  transformRingH.rotation.x = -Math.PI / 2;
+  transformRig.add(transformRingH);
+
+  const transformRingV = new THREE.Mesh(
+    trackRigGeo(new THREE.TorusGeometry(0.75, 0.045, 8, 28)),
+    transformBurstMat
+  );
+  transformRig.add(transformRingV);
+  wrapper.add(transformRig);
 
   // 6) Crash Impact Multi-Stage Shockwaves & Omnitrix Overload VFX
   const deathRingMat = trackRigMat(
@@ -2051,6 +2288,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   let runPhase = 0;
   let jetpackFlightTime = 0;
   let jetpackLastLean = 0;
+  let transformBurstTimer = 0;
+  const TRANSFORM_BURST_DUR = 0.48;
 
   const setForm = (form: HeroForm) => {
     activeForm = form;
@@ -2058,6 +2297,12 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const k = FORM_KEYS[i];
       forms[k].root.visible = k === form;
     }
+  };
+
+  const playTransformBurst = (colorHex: number) => {
+    transformBurstTimer = TRANSFORM_BURST_DUR;
+    transformBurstMat.color.setHex(colorHex);
+    transformRingMat.color.setHex(colorHex);
   };
 
   const setPowerVisuals = (
@@ -2068,6 +2313,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       multiplier: boolean;
       jumpShoes?: boolean;
       overdrive?: boolean;
+      isGrounded?: boolean;
+      velY?: number;
     },
     elapsed: number
   ) => {
@@ -2145,31 +2392,60 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
     shieldRig.visible = opts.shield;
     if (opts.shield) {
-      shieldRig.rotation.y = elapsed * 1.4;
-      shieldRig.rotation.z = elapsed * 0.7;
-      const pulse = 1 + Math.sin(elapsed * 6) * 0.04;
+      const pulse = 1 + Math.sin(elapsed * 6.5) * 0.045;
       shieldRig.scale.setScalar(pulse);
+      shieldInnerShell.rotation.y = -elapsed * 0.9;
+      shieldOuterCage.rotation.y = elapsed * 1.65;
+      shieldOuterCage.rotation.z = elapsed * 0.8;
+      shieldInnerMat.opacity = 0.11 + Math.sin(elapsed * 9) * 0.045;
+      shieldBubbleMat.opacity = 0.28 + Math.cos(elapsed * 14) * 0.08;
+      shieldGyroA.rotation.set(0.62 + Math.sin(elapsed * 2.1) * 0.25, elapsed * 2.4, elapsed * 1.1);
+      shieldGyroB.rotation.set(-0.58 + Math.cos(elapsed * 1.9) * 0.25, -elapsed * 2.1, elapsed * 1.4);
+      for (let i = 0; i < shieldNodes.length; i++) {
+        shieldNodes[i].rotation.y = elapsed * 7 + i;
+        shieldNodes[i].scale.setScalar(0.85 + Math.sin(elapsed * 12 + i * 1.5) * 0.25);
+      }
     }
 
     magnetRig.visible = opts.magnet;
     if (opts.magnet) {
       for (let i = 0; i < magnetPods.length; i++) {
         const side = i === 0 ? -1 : 1;
-        const bob = Math.sin(elapsed * 5.8 + i * Math.PI * 0.65);
-        magnetPods[i].position.set(side * (0.72 + bob * 0.05), 1.24 + bob * 0.11, -0.04);
-        magnetPods[i].rotation.set(Math.sin(elapsed * 4.5 + i) * 0.16, side * -0.22, bob * 0.12);
+        const bob = Math.sin(elapsed * 6.2 + i * Math.PI * 0.65);
+        const orbit = Math.cos(elapsed * 4.4 + i * Math.PI);
+        magnetPods[i].position.set(
+          side * (0.76 + bob * 0.06),
+          1.26 + bob * 0.12,
+          -0.06 + orbit * 0.08
+        );
+        magnetPods[i].rotation.set(
+          Math.sin(elapsed * 5.2 + i) * 0.22,
+          side * -0.26 + orbit * 0.14,
+          bob * 0.16
+        );
+        magnetFieldArcs[i].scale.setScalar(0.85 + Math.sin(elapsed * 28 + i * 2) * 0.25);
+        magnetFieldArcs[i].rotation.z = Math.sin(elapsed * 18 + i) * 0.35;
+      }
+      for (let i = 0; i < magnetFluxRings.length; i++) {
+        const fr = magnetFluxRings[i];
+        const ft = (elapsed * 1.85 + fr.phase) % 1;
+        const ringScale = 1.32 - ft * 0.82;
+        fr.mesh.position.set(0, 1.08 + Math.sin(ft * Math.PI) * 0.12, 0);
+        fr.mesh.scale.setScalar(ringScale);
+        fr.mesh.rotation.z = elapsed * (i === 0 ? 3.2 : -3.2);
       }
       for (let i = 0; i < magnetSparks.length; i++) {
         const sp = magnetSparks[i];
-        const t = (elapsed * 2.15 + sp.phase) % 1;
-        const radius = 1.42 * (1 - t) + 0.32;
-        const sx = Math.sin(sp.angle) * radius;
-        const sz = -Math.cos(sp.angle) * radius * 0.55;
-        const sy = sp.baseY + Math.sin(t * Math.PI) * 0.22;
-        const sScale = Math.sin(t * Math.PI) * 1.15;
+        const t = (elapsed * 2.55 + sp.phase) % 1;
+        const radius = 1.65 * (1 - t) + 0.26;
+        const swirlAngle = sp.angle + t * 1.85 * (i % 2 === 0 ? 1 : -1);
+        const sx = Math.sin(swirlAngle) * radius;
+        const sz = -Math.cos(swirlAngle) * radius * 0.58;
+        const sy = sp.baseY + Math.sin(t * Math.PI) * 0.28;
+        const sScale = Math.sin(t * Math.PI) * 1.25;
         sp.mesh.position.set(sx, sy, sz);
         sp.mesh.rotation.set(0, Math.atan2(-sx, -sz), 0);
-        sp.mesh.scale.set(0.75 * sScale, 0.75 * sScale, 1.9 * sScale);
+        sp.mesh.scale.set(0.75 * sScale, 0.75 * sScale, 2.2 * sScale);
       }
     }
 
@@ -2177,47 +2453,86 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     if (opts.multiplier) {
       for (let i = 0; i < multChevrons.length; i++) {
         const ch = multChevrons[i];
-        const offset = (ch.side < 0 ? 0 : 0.25) + ch.tier * 0.5;
-        const t = (elapsed * 1.85 + offset) % 1;
-        const riseY = 0.28 + t * 1.38;
-        const popScale = Math.sin(t * Math.PI) * 1.12;
-        ch.group.position.set(ch.side * 0.68, riseY, 0.04);
+        const offset = (ch.side < 0 ? 0 : 0.18) + ch.tier * 0.33;
+        const t = (elapsed * 2.15 + offset) % 1;
+        const riseY = 0.22 + t * 1.56;
+        const popScale = Math.sin(t * Math.PI) * 1.2;
+        ch.group.position.set(ch.side * (0.68 + Math.sin(t * Math.PI) * 0.06), riseY, 0.04);
         ch.group.scale.setScalar(Math.max(0.05, popScale));
       }
       for (let i = 0; i < multStars.length; i++) {
         const side = i === 0 ? -1 : 1;
         multStars[i].position.set(
-          side * 0.7,
-          1.66 + Math.sin(elapsed * 5.2 + i * 1.8) * 0.11,
+          side * 0.72,
+          1.72 + Math.sin(elapsed * 5.6 + i * 1.8) * 0.12,
           0.05
         );
-        multStars[i].rotation.y = elapsed * 2.8 * side;
-        multStars[i].scale.setScalar(0.92 + Math.sin(elapsed * 8 + i) * 0.16);
+        multStars[i].rotation.set(Math.sin(elapsed * 3.4) * 0.25, elapsed * 3.6 * side, 0);
+        multStars[i].scale.setScalar(0.95 + Math.sin(elapsed * 9 + i) * 0.18);
       }
+      for (let i = 0; i < multPillars.length; i++) {
+        multPillars[i].scale.set(1 + Math.sin(elapsed * 11 + i) * 0.25, 0.9 + Math.sin(elapsed * 6 + i) * 0.12, 1);
+      }
+      const gScale = 0.92 + Math.sin(elapsed * 7.5) * 0.16;
+      multGroundRing.scale.setScalar(gScale);
     }
 
     const shoesActive = Boolean(opts.jumpShoes);
-    const springPulse = 1 + Math.sin(elapsed * 16) * 0.12;
+    const airborne = opts.isGrounded === false && !opts.jetpack;
+    const jumpVel = opts.velY ?? 0;
+    const springCompression = airborne
+      ? jumpVel > 2
+        ? 1.24
+        : 1.08
+      : 1 + Math.sin(elapsed * 16) * 0.12;
     for (let i = 0; i < jumpShoeRigs.length; i++) {
       jumpShoeRigs[i].visible = shoesActive;
     }
     if (shoesActive) {
       for (let i = 0; i < jumpShoeSprings.length; i++) {
-        jumpShoeSprings[i].scale.set(springPulse, springPulse, 1);
+        jumpShoeSprings[i].scale.set(springCompression, springCompression, 1);
+      }
+      const finFlare = airborne ? 0.48 + Math.sin(elapsed * 22) * 0.12 : 0.08;
+      for (let i = 0; i < jumpShoeFins.length; i++) {
+        const f = jumpShoeFins[i];
+        f.mesh.rotation.z = f.side * -finFlare;
+      }
+      const showRepulsor = airborne && jumpVel > -3;
+      const repulsorScale = 0.85 + Math.sin(elapsed * 46) * 0.24 + (jumpVel > 6 ? 0.35 : 0);
+      for (let i = 0; i < jumpShoeFlames.length; i++) {
+        jumpShoeFlames[i].visible = showRepulsor;
+        if (showRepulsor) {
+          jumpShoeFlames[i].scale.set(1, repulsorScale, 1);
+        }
       }
     }
 
     const over = Boolean(opts.overdrive);
     overdriveRig.visible = over;
     if (over) {
-      const auraBreath = 1 + Math.sin(elapsed * 14) * 0.08;
+      const auraBreath = 1 + Math.sin(elapsed * 14) * 0.09;
       overdriveColumn.scale.set(auraBreath, 1 + Math.cos(elapsed * 10) * 0.06, auraBreath);
+      overdriveColumn.rotation.y = elapsed * 4.5;
+      overdriveInnerColumn.scale.set(1 / auraBreath, 1 + Math.sin(elapsed * 12) * 0.07, 1 / auraBreath);
+      overdriveInnerColumn.rotation.y = -elapsed * 5.8;
+
+      overdriveBands[0].rotation.set(0.85, elapsed * 6.2, elapsed * 2.5);
+      overdriveBands[1].rotation.set(-0.85, -elapsed * 5.8, -elapsed * 2.2);
+
+      const waveT = (elapsed * 2.4) % 1;
+      overdriveGroundRing.scale.setScalar(0.65 + waveT * 1.15);
+
       for (let i = 0; i < overdriveSpires.length; i++) {
         const sp = overdriveSpires[i];
-        const t = (elapsed * 2.8 + sp.phase) % 1;
-        const flare = Math.sin(t * Math.PI) * 1.25;
-        sp.mesh.position.set(sp.x, 0.25 + t * 1.75, sp.z);
-        sp.mesh.scale.set(Math.max(0.08, flare * 0.85), Math.max(0.1, flare * 1.35), Math.max(0.08, flare * 0.85));
+        const t = (elapsed * 3.1 + sp.phase) % 1;
+        const spiralA = sp.angle + t * 1.5;
+        const flare = Math.sin(t * Math.PI) * 1.32;
+        sp.mesh.position.set(
+          Math.cos(spiralA) * sp.radius,
+          0.22 + t * 1.85,
+          Math.sin(spiralA) * sp.radius
+        );
+        sp.mesh.scale.set(Math.max(0.08, flare * 0.85), Math.max(0.1, flare * 1.45), Math.max(0.08, flare * 0.85));
       }
     }
   };
@@ -2234,42 +2549,91 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     isFlying = false,
     idlePoseTimer = 0,
     dizzyIntensity = 0,
-    dizzyDir = 1
+    dizzyDir = 1,
+    velY = 0,
+    doubleJumpSpin = 0
   ) => {
     const hero = forms[activeForm];
     const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed;
     runPhase += dt * strideFreq;
 
+    // Omnitrix Transformation Shockwave Burst update (zero-alloc)
+    if (transformBurstTimer > 0) {
+      transformBurstTimer = Math.max(0, transformBurstTimer - dt);
+      const tp = 1 - transformBurstTimer / TRANSFORM_BURST_DUR;
+      const tEase = 1 - Math.pow(1 - tp, 2.4);
+      transformRig.visible = true;
+      transformCoreSphere.scale.setScalar(0.45 + tEase * 1.55);
+      transformCoreSphere.rotation.set(elapsed * 9, elapsed * 11, 0);
+      transformBurstMat.opacity = (1 - tp) * 0.72;
+      transformRingH.scale.setScalar(0.55 + tEase * 2.8);
+      transformRingV.scale.setScalar(0.55 + tEase * 2.2);
+      transformRingV.rotation.set(tp * 2.6, elapsed * 6, tp * 1.8);
+      transformRingMat.opacity = (1 - tp) * 0.9;
+    } else {
+      transformRig.visible = false;
+    }
+
     // Keep contact shadow hidden while high in the air on jetpack
     hero.contactShadow.visible = !isFlying;
 
     if (isIdle) {
       koStarsRig.visible = false;
-      // Title screen hero pose: gentle breathing + slight Omnitrix dial inspection or interactive tap pose
+      // Title screen hero pose: breathing, weight shift, periodic Omnitrix dial inspection & tap slam pose
       const posing = idlePoseTimer > 0;
       const poseWave = posing ? Math.sin(Math.min(1, idlePoseTimer / 0.85) * Math.PI) : 0;
-      const bob = Math.sin(elapsed * 2.4) * 0.04 + poseWave * 0.1;
+      const watchCycle = Math.max(0, Math.sin(elapsed * 0.68) - 0.62) / 0.38;
+      const hoverFloat =
+        activeForm === 'ghostfreak'
+          ? 0.14 + Math.sin(elapsed * 3.2) * 0.08
+          : activeForm === 'stinkfly'
+            ? 0.08 + Math.sin(elapsed * 4.5) * 0.05
+            : 0;
+      const bob = Math.sin(elapsed * 2.6) * 0.045 + poseWave * 0.12 + hoverFloat;
+      const xlr8Lean = activeForm === 'xlr8' ? -0.14 : 0;
+
       hero.bodyPivot.position.y = baseHeight + bob;
-      hero.bodyPivot.rotation.set(poseWave * -0.08, Math.PI + Math.sin(elapsed * 0.8) * 0.14, 0);
-      hero.leftArm.rotation.set(-0.45 - poseWave * 1.15, 0, -0.2 - poseWave * 0.35);
-      hero.rightArm.rotation.set(0.15 - poseWave * 0.75, 0, 0.15 + poseWave * 0.35);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18 - poseWave * 0.85, 0, -0.32 - poseWave * 0.25);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22 - poseWave * 0.85, 0, 0.32 + poseWave * 0.25);
-      hero.leftLeg.rotation.set(0.08 + poseWave * 0.18, 0, 0);
-      hero.rightLeg.rotation.set(-0.08 - poseWave * 0.18, 0, 0);
-      hero.headGroup.rotation.set(Math.sin(elapsed * 1.4) * 0.05 - poseWave * 0.12, Math.sin(elapsed * 0.9) * 0.12, 0);
+      hero.bodyPivot.rotation.set(
+        xlr8Lean + poseWave * -0.1,
+        Math.PI + Math.sin(elapsed * 0.85) * 0.16,
+        Math.sin(elapsed * 1.3) * 0.035
+      );
+      hero.leftArm.rotation.set(
+        -0.42 - watchCycle * 0.65 - poseWave * 1.22,
+        0,
+        -0.2 - poseWave * 0.35 + watchCycle * 0.18
+      );
+      hero.rightArm.rotation.set(
+        0.15 + Math.sin(elapsed * 2.4) * 0.08 - poseWave * 0.82,
+        0,
+        0.16 + poseWave * 0.36
+      );
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18 - poseWave * 0.88, 0, -0.32 - poseWave * 0.25);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22 - poseWave * 0.88, 0, 0.32 + poseWave * 0.25);
+      hero.leftLeg.rotation.set(0.08 + poseWave * 0.2, 0, 0);
+      hero.rightLeg.rotation.set(-0.08 - poseWave * 0.2, 0, 0);
+      hero.headGroup.rotation.set(
+        Math.sin(elapsed * 1.4) * 0.05 + watchCycle * 0.16 - poseWave * 0.12,
+        Math.sin(elapsed * 0.9) * 0.14 - watchCycle * 0.22,
+        0
+      );
+      if (hero.wingsGroup) {
+        const wingBeat = Math.sin(elapsed * 20) * 0.22;
+        hero.wingsGroup.rotation.x = wingBeat;
+        hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.15, 1);
+      }
       if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = Math.sin(elapsed * 3) * (0.18 + poseWave * 0.3);
+        hero.tailGroup.rotation.y = Math.sin(elapsed * 3.2) * (0.2 + poseWave * 0.32);
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
           hero.flameParts[idx].scale.setScalar(
-            0.92 + poseWave * 0.28 + Math.sin(elapsed * 16 + idx * 1.4) * 0.14
+            0.94 + poseWave * 0.32 + Math.sin(elapsed * 18 + idx * 1.4) * 0.16
           );
         }
       }
-      const poseScale = 1 + poseWave * 0.06;
+      const poseScale = 1 + poseWave * 0.07;
       hero.bodyPivot.scale.set(poseScale, poseScale, poseScale);
       return;
     }
@@ -2344,65 +2708,87 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const bodySwayZ = dAmt > 0 ? Math.sin(elapsed * 11) * 0.24 * dAmt * dizzyDir : 0;
 
     if (isSliding) {
-      // Low aerodynamic roll/slide pose
-      hero.bodyPivot.position.y = 0.44;
-      hero.bodyPivot.rotation.set(1.08, Math.PI, leanX * 0.5 + bodySwayZ * 0.5);
-      hero.leftArm.rotation.set(-0.8, 0, -0.4);
-      hero.rightArm.rotation.set(-0.8, 0, 0.4);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.6, 0, -0.5);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.6, 0, 0.5);
-      hero.leftLeg.rotation.set(-0.35, 0, 0);
-      hero.rightLeg.rotation.set(0.15, 0, 0);
-      hero.headGroup.rotation.set(-0.55 + headSpinPitch, headSpinYaw, headSpinRoll);
+      // Expressive baseball/parkour slide: front leg extended, trailing knee tucked, low aerodynamic lean
+      const skim = Math.sin(elapsed * 32) * 0.02;
+      hero.bodyPivot.position.y = 0.44 + skim;
+      hero.bodyPivot.rotation.set(1.12, Math.PI - 0.14, leanX * 0.65 + bodySwayZ * 0.5);
+      hero.leftArm.rotation.set(-0.65, 0, -0.52);
+      hero.rightArm.rotation.set(0.38, 0, 0.48);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.5, 0, -0.6);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.25, 0, 0.55);
+      hero.leftLeg.rotation.set(-0.58, 0, -0.06);
+      hero.rightLeg.rotation.set(0.68, 0, 0.08);
+      hero.headGroup.rotation.set(-0.58 + headSpinPitch, 0.14 + headSpinYaw, headSpinRoll);
       hero.bodyPivot.scale.set(1.08, 0.84, 1.08);
     } else if (!isGrounded) {
-      // Dynamic mid-air tuck
-      hero.bodyPivot.position.y = baseHeight;
-      hero.bodyPivot.rotation.set(-0.18, Math.PI, leanX + bodySwayZ * 0.65);
-      hero.leftArm.rotation.set(-1.35, 0, -0.35 - dAmt * 0.35);
-      hero.rightArm.rotation.set(0.65, 0, 0.25 + dAmt * 0.35);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.9, 0, -0.45);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55, 0, 0.45);
-      hero.leftLeg.rotation.set(0.65, 0, 0);
-      hero.rightLeg.rotation.set(-0.45, 0, 0);
-      hero.headGroup.rotation.set(0.12 + headSpinPitch, headSpinYaw, headSpinRoll);
+      // Dynamic mid-air pose driven by vertical velocity + 360° Jump Shoes double-jump flip
+      const isFlipping = doubleJumpSpin > 0.001 && doubleJumpSpin < 0.999;
+      if (isFlipping) {
+        const flipEase = doubleJumpSpin * doubleJumpSpin * (3 - 2 * doubleJumpSpin);
+        const flipAngle = -0.22 - flipEase * Math.PI * 2;
+        hero.bodyPivot.position.y = baseHeight + 0.06;
+        hero.bodyPivot.rotation.set(flipAngle, Math.PI, leanX * 0.85);
+        hero.leftArm.rotation.set(-1.1, 0, -0.25);
+        hero.rightArm.rotation.set(-1.1, 0, 0.25);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.9, 0, -0.35);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.9, 0, 0.35);
+        hero.leftLeg.rotation.set(-0.95, 0, -0.05);
+        hero.rightLeg.rotation.set(-0.85, 0, 0.05);
+        hero.headGroup.rotation.set(-0.35, 0, 0);
+      } else {
+        const riseFactor = Math.max(-1, Math.min(1, velY / 14));
+        const airPitch = THREE.MathUtils.lerp(-0.28, -0.04, (riseFactor + 1) * 0.5);
+        hero.bodyPivot.position.y = baseHeight;
+        hero.bodyPivot.rotation.set(airPitch, Math.PI, leanX * 1.15 + bodySwayZ * 0.65);
+        hero.leftArm.rotation.set(-1.75 + (1 - riseFactor) * 0.55, 0, -0.32 - dAmt * 0.35);
+        hero.rightArm.rotation.set(0.45 + (1 - riseFactor) * 0.25, 0, 0.28 + dAmt * 0.35);
+        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.1, 0, -0.48);
+        if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55, 0, 0.48);
+        hero.leftLeg.rotation.set(riseFactor > 0 ? -0.82 : 0.38, 0, -0.04);
+        hero.rightLeg.rotation.set(riseFactor > 0 ? 0.58 : -0.28, 0, 0.04);
+        hero.headGroup.rotation.set(0.14 * riseFactor + headSpinPitch, headSpinYaw, headSpinRoll);
+      }
     } else {
-      // High-energy sprint cycle (with dizzy stumble wobble after side-glancing a train)
+      // High-energy sprint cycle with natural torso counter-twist & shoulder roll
       const swing = Math.sin(runPhase);
-      const bounce = Math.abs(Math.cos(runPhase)) * 0.09;
+      const bounce = Math.abs(Math.cos(runPhase)) * 0.095;
       const forwardPitch =
-        activeForm === 'xlr8' ? -0.34 : activeForm === 'wildmutt' ? -0.4 : -0.16;
+        activeForm === 'xlr8' ? -0.38 : activeForm === 'wildmutt' ? -0.42 : -0.18;
 
       hero.bodyPivot.position.y =
         baseHeight +
         bounce +
-        (activeForm === 'ghostfreak' ? 0.12 + Math.sin(elapsed * 4.5) * 0.08 : 0);
-      hero.bodyPivot.rotation.set(forwardPitch, Math.PI, leanX + bodySwayZ);
-      hero.leftLeg.rotation.set(swing * 0.95, 0, dAmt * -0.1);
-      hero.rightLeg.rotation.set(-swing * 0.95, 0, dAmt * 0.1);
-      hero.leftArm.rotation.set(-swing * 0.85, 0, -0.18 - dAmt * 0.48);
-      hero.rightArm.rotation.set(swing * 0.85, 0, 0.18 + dAmt * 0.48);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(swing * 0.72, 0, -0.34 - dAmt * 0.32);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-swing * 0.72, 0, 0.34 + dAmt * 0.32);
+        (activeForm === 'ghostfreak' ? 0.14 + Math.sin(elapsed * 5.2) * 0.09 : 0);
+      hero.bodyPivot.rotation.set(
+        forwardPitch,
+        Math.PI + swing * 0.085,
+        leanX + swing * 0.042 + bodySwayZ
+      );
+      hero.leftLeg.rotation.set(swing * 1.0, 0, dAmt * -0.1);
+      hero.rightLeg.rotation.set(-swing * 1.0, 0, dAmt * 0.1);
+      hero.leftArm.rotation.set(-swing * 0.92, 0, -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48);
+      hero.rightArm.rotation.set(swing * 0.92, 0, 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(swing * 0.78, 0, -0.34 - dAmt * 0.32);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-swing * 0.78, 0, 0.34 + dAmt * 0.32);
       hero.headGroup.rotation.set(
         0.1 + headSpinPitch,
-        Math.sin(runPhase * 0.5) * 0.05 + headSpinYaw,
+        -swing * 0.04 + headSpinYaw,
         headSpinRoll
       );
     }
 
     if (!isSliding) {
       if (hero.wingsGroup) {
-        const wingBeat = Math.sin(elapsed * (isGrounded ? 26 : 38)) * 0.24;
+        const wingBeat = Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
         hero.wingsGroup.rotation.x = wingBeat;
         hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.2, 1);
       }
       if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.22;
+        hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.26 - leanX * 0.25;
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
-          hero.flameParts[idx].scale.setScalar(0.9 + Math.sin(elapsed * 22 + idx * 1.4) * 0.16);
+          hero.flameParts[idx].scale.setScalar(0.92 + Math.sin(elapsed * 26 + idx * 1.4) * 0.18);
         }
       }
 
@@ -2454,6 +2840,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     omnitrixPulseRing.scale.setScalar(1);
     omnitrixPulseRing.rotation.set(0, 0, 0);
     omnitrixPulseMat.opacity = 0;
+    transformBurstTimer = 0;
+    transformRig.visible = false;
     koStarsRig.visible = false;
     koStarsRig.position.set(0, 1.2, 0);
     koStarsRig.rotation.set(0, 0, 0);
@@ -2495,6 +2883,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
     const p = Math.min(1, Math.max(0, deathElapsed / Math.max(0.1, duration)));
     const alt = variant === 1;
+    transformBurstTimer = 0;
+    transformRig.visible = false;
     koStarMat.opacity = 0.94;
 
     // Tint multi-stage shockwaves & impact VFX based on obstacle cause
@@ -4254,6 +4644,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     setForm,
     setPowerVisuals,
     updateAnimation,
+    playTransformBurst,
     updateDeathAnimation,
     resetDeathPose,
     dispose,

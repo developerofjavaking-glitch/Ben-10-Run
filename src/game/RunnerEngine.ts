@@ -448,6 +448,7 @@ export class RunnerEngine {
   private coyoteTimer = 0;
   private airJumpsRemaining = 0;
   private minAirJumpDelay = 0;
+  private doubleJumpSpinTimer = 0;
   private slideTimer = 0;
   private squashY = 1;
   private leanX = 0;
@@ -1477,6 +1478,7 @@ export class RunnerEngine {
     this.coyoteTimer = 0;
     this.airJumpsRemaining = 0;
     this.minAirJumpDelay = 0;
+    this.doubleJumpSpinTimer = 0;
     this.slideTimer = 0;
     this.squashY = 1;
     this.leanX = 0;
@@ -1672,6 +1674,7 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.airJumpsRemaining = 0;
     this.minAirJumpDelay = 0;
+    this.doubleJumpSpinTimer = 0;
     this.lastHornElapsed = -10;
     this.postJetpackGrace = 0;
     this.nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -1840,7 +1843,9 @@ export class RunnerEngine {
     };
     const info = formNoticeMap[nextForm as Exclude<HeroForm, 'ben'>];
     this.showNotice(customNotice ?? info.text, info.accent, 1.5);
+    this.hero.playTransformBurst?.(burstColor);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, burstColor, 24, 10);
+    this.particles.spawn(this.playerX, this.playerY + 1.15, 0, 0xffffff, 12, 8.5);
     this.emitHud();
   }
 
@@ -1865,6 +1870,7 @@ export class RunnerEngine {
       this.formPermanent = true;
       this.formTimer = 0;
       this.hero.setForm(this.equippedHero);
+      this.hero.playTransformBurst?.(0x65ff2e);
       this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x65ff2e, 16, 8);
       this.emitHud();
       return;
@@ -1874,6 +1880,7 @@ export class RunnerEngine {
     this.formPermanent = false;
     this.formTimer = 0;
     this.hero.setForm('ben');
+    this.hero.playTransformBurst?.(0x65ff2e);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x65ff2e, 18, 9);
     if (wasShieldBreak) {
       this.hitstopTimer = 0.045;
@@ -1907,7 +1914,9 @@ export class RunnerEngine {
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
     soundManager.playSurge();
     soundManager.triggerHaptic([28, 18, 42]);
+    this.hero.playTransformBurst?.(0xfacc15);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x84ff4d, 18, 9);
+    this.particles.spawn(this.playerX, this.playerY + 1.15, 0, 0xfacc15, 16, 10.5);
     this.showNotice('SURGE BOOST!', '#84ff4d', 1.4);
 
     // Modest shockwave clears immediate barriers/drones right next to the hero
@@ -2000,6 +2009,7 @@ export class RunnerEngine {
       this.dizzyTimer = 0;
       this.velY = 0;
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
+      this.hero.playTransformBurst?.(0xf97316);
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0.25, 0xf97316, 18, 10.5);
       this.particles.spawn(this.playerX, this.playerY + 1.05, 0.25, 0xfacc15, 14, 9.5);
       this.particles.spawn(this.playerX, this.playerY + 1.15, 0.2, 0x65ff2e, 10, 8.5);
@@ -2019,17 +2029,24 @@ export class RunnerEngine {
       this.jumpShoesTimer = this.jumpShoesDuration * techBoost;
       this.airJumpsRemaining = 1;
       this.minAirJumpDelay = 0;
+      this.hero.playTransformBurst?.(0xa3ff33);
       this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0xa3ff33, 22, 9.5);
       this.particles.spawn(this.playerX, this.playerY + 0.3, 0, 0x38bdf8, 12, 7.5);
     } else if (kind === 'magnet') {
       this.magnetTimer = this.magnetDuration * techBoost;
-      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9);
+      this.hero.playTransformBurst?.(0x38bdf8);
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 20, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.05, 0, 0xef4444, 10, 8);
     } else if (kind === 'multiplier') {
       this.multiplierTimer = this.multiplierDuration * techBoost;
-      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9);
+      this.hero.playTransformBurst?.(0xfacc15);
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.05, 0, 0xfef08a, 12, 8);
     } else {
       this.shieldTimer = this.shieldDuration * techBoost;
+      this.hero.playTransformBurst?.(0x2dd4bf);
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x2dd4bf, 22, 10);
+      this.particles.spawn(this.playerX, this.playerY + 1.05, 0, 0x99f6e4, 12, 8);
     }
     this.emitHud();
   }
@@ -2353,6 +2370,7 @@ export class RunnerEngine {
     this.ghostPhaseCooldown = 0;
     this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
     this.minAirJumpDelay = 0;
+    this.doubleJumpSpinTimer = 0;
     // Bug #5 fix: clamp lane & snap player squarely onto ground before clearing swept obstacles
     this.lane = Math.max(0, Math.min(2, this.lane));
     this.prevLane = this.lane;
@@ -2537,6 +2555,11 @@ export class RunnerEngine {
       this.dizzyTimer = 0;
     } else if (this.dizzyTimer > 0) {
       this.dizzyTimer = Math.max(0, this.dizzyTimer - dt);
+    }
+
+    if (this.mats.turboPad?.map) {
+      this.mats.turboPad.map.offset.y = (this.mats.turboPad.map.offset.y - dt * 1.45) % 1;
+      this.mats.turboPad.emissiveIntensity = 1.05 + Math.sin(elapsed * 8) * 0.25;
     }
 
     // Smooth difficulty speed ramp (temporarily -15% after revive or mild stumble slowdown while dizzy)
@@ -3049,6 +3072,7 @@ export class RunnerEngine {
         this.coyoteTimer = 0;
         this.airJumpsRemaining = 0;
         this.minAirJumpDelay = 0;
+        this.doubleJumpSpinTimer = 0;
         this.velY = 0;
         const climbDamp = this.upgradeLevels.jetpack >= 4 ? 15 : 8;
         const hoverTargetY = 4.6 + Math.sin(subElapsed * 4.2) * 0.12;
@@ -3079,6 +3103,7 @@ export class RunnerEngine {
             this.slideTimer = 0;
             this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
             this.minAirJumpDelay = 0.1;
+            this.doubleJumpSpinTimer = 0;
             this.squashY = hasJumpShoes ? 1.32 : 1.26;
             soundManager.play('jump');
             if (hasJumpShoes && this.upgradeLevels.jump_shoes >= 4) {
@@ -3101,6 +3126,7 @@ export class RunnerEngine {
             this.airJumpsRemaining = 0;
             this.jumpBuffer = 0;
             this.slideTimer = 0;
+            this.doubleJumpSpinTimer = 0.42;
             this.squashY = 1.28;
             soundManager.play('jump', 1.24);
             this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
@@ -3121,6 +3147,7 @@ export class RunnerEngine {
             this.velY = Math.min(this.velY, -25);
             this.slideTimer = 0.52;
             this.slideBuffer = 0;
+            this.doubleJumpSpinTimer = 0;
             this.slidesCount += 1;
             this.lastSlideElapsed = subElapsed;
             soundManager.play('slide', 1.28);
@@ -3132,6 +3159,9 @@ export class RunnerEngine {
 
         if (this.slideTimer > 0) {
           this.slideTimer = Math.max(0, this.slideTimer - stepDt);
+        }
+        if (this.doubleJumpSpinTimer > 0) {
+          this.doubleJumpSpinTimer = Math.max(0, this.doubleJumpSpinTimer - stepDt);
         }
 
         // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending)
@@ -3159,6 +3189,7 @@ export class RunnerEngine {
           this.isGrounded = true;
           this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
           this.minAirJumpDelay = 0;
+          this.doubleJumpSpinTimer = 0;
           if (!onRampNow && this.groundY < 0.5) {
             this.rampGraceTimer = 0;
             this.rampGraceLane = -1;
@@ -3510,13 +3541,22 @@ export class RunnerEngine {
           } else {
             c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, stepDt);
           }
+          if (this.magnetTimer > 0 && this.effectiveQuality === 'high' && Math.random() < stepDt * 6) {
+            this.particles.spawn(c.x, c.y, c.z, 0x38bdf8, 1, 3.0, 0.2);
+          }
         }
 
         if (c.kind === 'speed_pad' || c.z < -72) {
           c.mesh.position.set(c.x, c.y, c.z);
-        } else {
+        } else if (c.kind === 'orb') {
           c.mesh.position.set(c.x, c.y + Math.sin(subElapsed * 4 + c.id) * 0.1, c.z);
-          c.mesh.rotation.y += stepDt * (c.kind === 'orb' ? 3.4 : 2.6);
+          c.mesh.rotation.y += stepDt * 3.4;
+        } else {
+          c.mesh.position.set(c.x, c.y + Math.sin(subElapsed * 4.4 + c.id) * 0.13, c.z);
+          c.mesh.rotation.y += stepDt * 2.8;
+          c.mesh.rotation.z = Math.sin(subElapsed * 3.8 + c.id) * 0.14;
+          const puScale = 1 + Math.sin(subElapsed * 5.2 + c.id) * 0.06;
+          c.mesh.scale.set(puScale, puScale, puScale);
         }
 
         if (c.z > 16) {
@@ -3642,6 +3682,8 @@ export class RunnerEngine {
         multiplier: this.multiplierTimer > 0,
         jumpShoes: this.jumpShoesTimer > 0,
         overdrive: isSurging,
+        isGrounded: this.isGrounded,
+        velY: this.velY,
       },
       elapsed
     );
@@ -3661,6 +3703,8 @@ export class RunnerEngine {
     this.speedLines.update(dt, lineIntensity, isFlying ? 0x7dd3fc : accentHex);
 
     const dizzyIntensity = this.dizzyTimer > 0 ? Math.min(1, this.dizzyTimer / 0.45) : 0;
+    const doubleJumpSpin =
+      this.doubleJumpSpinTimer > 0 ? 1 - this.doubleJumpSpinTimer / 0.42 : 0;
 
     this.hero.updateAnimation(
       dt,
@@ -3674,7 +3718,9 @@ export class RunnerEngine {
       isFlying,
       0,
       dizzyIntensity,
-      this.dizzyDir
+      this.dizzyDir,
+      this.velY,
+      doubleJumpSpin
     );
 
     if (this.effectiveQuality === 'high') {
@@ -3690,8 +3736,16 @@ export class RunnerEngine {
         if (Math.random() < dt * 18) {
           this.particles.spawn(this.playerX, this.playerY + 1.0, 0.55, accentHex, 1, 5.2, 0.12);
         }
+      } else if (isSliding && Math.random() < dt * 24) {
+        this.particles.spawn(this.playerX, this.playerY + 0.12, 0.35, 0xfacc15, 1, 3.2);
       } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
         this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
+      } else if (this.magnetTimer > 0 && Math.random() < dt * 16) {
+        this.particles.spawn(this.playerX, this.playerY + 1.05, 0.35, 0x38bdf8, 1, 3.6);
+      } else if (this.multiplierTimer > 0 && Math.random() < dt * 16) {
+        this.particles.spawn(this.playerX, this.playerY + 1.05, 0.35, 0xfacc15, 1, 3.6);
+      } else if (this.shieldTimer > 0 && Math.random() < dt * 14) {
+        this.particles.spawn(this.playerX, this.playerY + 0.95, 0.45, 0x2dd4bf, 1, 3.0);
       } else if (this.activeForm !== 'ben' && Math.random() < dt * 26) {
         this.particles.spawn(this.playerX, this.playerY + 0.6, 0.45, accentHex, 2, 3.5);
       } else if (this.equippedTrailColor !== 0x65ff2e && Math.random() < dt * 18) {
@@ -3789,6 +3843,7 @@ export class RunnerEngine {
     this.jumpShoesTimer = 0;
     this.turboTimer = 0;
     this.surgeTimer = 0;
+    this.doubleJumpSpinTimer = 0;
     this.slideTimer = 0;
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
