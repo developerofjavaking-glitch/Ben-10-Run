@@ -1323,6 +1323,7 @@ export class RunnerEngine {
       this.formFlashTimer = this.reducedMotion ? 0 : 0.4;
       this.lobbyPoseTimer = 0.65;
       const color = this.getFormAccentHex(form);
+      this.hero.playTransformBurst?.(color);
       this.particles.spawn(0, 1.1, 0, color, 18, 8);
     }
     this.emitHud();
@@ -2109,7 +2110,9 @@ export class RunnerEngine {
       if (this.phase === 'title' && this.lobbyDragTravel < 8) {
         this.lobbyPoseTimer = 0.85;
         soundManager.play('lane');
-        this.particles.spawn(0, 1.1, 0, 0x65ff2e, 10, 6);
+        const accent = this.getFormAccentHex(this.previewForm);
+        this.hero.playTransformBurst?.(accent);
+        this.particles.spawn(0, 1.1, 0, accent, 10, 6);
       }
       this.lobbyDragging = false;
       this.lobbyDragPointerId = null;
@@ -2913,6 +2916,10 @@ export class RunnerEngine {
           if (o.z > -80) {
             const hover = Math.sin(subElapsed * 3.8 + o.id) * 0.05;
             o.mesh.position.y = hover;
+            if (o.mesh.rotation) {
+              o.mesh.rotation.z = Math.sin(subElapsed * 3.8 + o.id) * 0.14;
+              o.mesh.rotation.x = 0.12 + Math.cos(subElapsed * 3.2 + o.id) * 0.06;
+            }
             o.minY = 1.24 + hover;
             o.maxY = 1.82 + hover;
             if (o.rotorA) o.rotorA.rotation.y += stepDt * 22;
@@ -2938,8 +2945,20 @@ export class RunnerEngine {
           }
         } else if (o.kind === 'laser_gate' && o.beamMesh && o.z > -80) {
           const pulse = 1 + Math.sin(subElapsed * 16 + o.id) * 0.18;
-          o.beamMesh.scale.set(pulse, 1, pulse);
+          o.beamMesh.scale.set(pulse, 1, pulse * 1.15);
+          if (o.beamMesh.rotation) o.beamMesh.rotation.x += stepDt * 6;
+        } else if (o.kind === 'hover_train' && !o.smashed && o.z > -75) {
+          o.mesh.position.y = Math.sin(subElapsed * 3.2 + o.id) * 0.024;
         } else if (o.kind === 'moving_train' && !o.smashed) {
+          if (o.z > -75) {
+            if (o.mesh.rotation) {
+              o.mesh.rotation.z = Math.sin(subElapsed * 16 + o.id) * 0.013;
+            }
+            if (o.headlightBeam?.scale) {
+              const hb = 1 + Math.sin(subElapsed * 24 + o.id) * 0.09;
+              o.headlightBeam.scale.set(hb, 1, hb);
+            }
+          }
           const closingSpeed = Math.max(1, this.currentSpeed + activeSpeedOffset);
           const frontZ = o.z + o.halfZ;
           const timeToImpact = -frontZ / closingSpeed;
@@ -3550,11 +3569,14 @@ export class RunnerEngine {
           c.mesh.position.set(c.x, c.y, c.z);
         } else if (c.kind === 'orb') {
           c.mesh.position.set(c.x, c.y + Math.sin(subElapsed * 4 + c.id) * 0.1, c.z);
-          c.mesh.rotation.y += stepDt * 3.4;
+          c.mesh.rotation.y += stepDt * (this.magnetTimer > 0 ? 9 : 3.4);
         } else {
           c.mesh.position.set(c.x, c.y + Math.sin(subElapsed * 4.4 + c.id) * 0.13, c.z);
           c.mesh.rotation.y += stepDt * 2.8;
           c.mesh.rotation.z = Math.sin(subElapsed * 3.8 + c.id) * 0.14;
+          if (c.kind === 'mystery_box') {
+            c.mesh.rotation.x = Math.sin(subElapsed * 3.1 + c.id) * 0.22;
+          }
           const puScale = 1 + Math.sin(subElapsed * 5.2 + c.id) * 0.06;
           c.mesh.scale.set(puScale, puScale, puScale);
         }
@@ -3778,11 +3800,13 @@ export class RunnerEngine {
     const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamX;
     const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamY;
 
-    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.15 : 7.1);
+    const landDip = Math.max(-0.18, (this.squashY - 1) * 0.22);
+    const targetCamZ = isFlying ? 8.15 : isSurging || isTurbo ? 6.72 : 7.1;
+    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + landDip + sy, targetCamZ);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
     _lookTarget.set(this.playerX * 0.72, 1.55 + this.playerY * 0.85, -8.5);
     this.camera.lookAt(_lookTarget);
-    const targetCamRoll = isFlying && !this.reducedMotion ? -this.leanX * 0.12 : 0;
+    const targetCamRoll = !this.reducedMotion ? -this.leanX * (isFlying ? 0.13 : 0.045) : 0;
     this.flightCamRoll = THREE.MathUtils.damp(this.flightCamRoll, targetCamRoll, 9, dt);
     if (Math.abs(this.flightCamRoll) > 0.0004 && typeof this.camera.rotateZ === 'function') {
       this.camera.rotateZ(this.flightCamRoll);

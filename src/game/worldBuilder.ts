@@ -914,10 +914,16 @@ export class WorldEntityBuilder {
       obs.mesh.rotation.set(0, 0, 0);
       obs.mesh.scale.set(1, 1, 1);
       obs.mesh.visible = true;
-      if (obs.beamMesh) obs.beamMesh.scale.set(1, 1, 1);
+      if (obs.beamMesh) {
+        obs.beamMesh.scale.set(1, 1, 1);
+        obs.beamMesh.rotation.set(0, 0, Math.PI / 2);
+      }
       if (obs.rotorA) obs.rotorA.rotation.set(0, 0, 0);
       if (obs.rotorB) obs.rotorB.rotation.set(0, 0, 0);
-      if (obs.headlightBeam) obs.headlightBeam.visible = true;
+      if (obs.headlightBeam) {
+        obs.headlightBeam.visible = true;
+        obs.headlightBeam.scale.set(1, 1, 1);
+      }
       return obs;
     }
     return this.createObstacle(kind, lane, z, speedOffset, resolvedVariant);
@@ -1782,10 +1788,13 @@ export function createParticleBurstPool(scene: THREE.Scene): ParticleBurstPool {
       pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
       pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
 
-      const t = 1 - life[i] / maxLife[i];
+      const age = life[i] / maxLife[i];
+      const pop = age < 0.14 ? age / 0.14 : 1;
+      const fade = 1 - Math.max(0, (age - 0.14) / 0.86);
+      const s = pop * fade * (grav[i] <= 0.1 ? 0.54 : 1.15);
       dummy.position.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-      dummy.rotation.set(life[i] * 8, life[i] * 6, 0);
-      dummy.scale.setScalar(t * (grav[i] <= 0.1 ? 0.52 : 1.1));
+      dummy.rotation.set(life[i] * 10, life[i] * 7, life[i] * 5);
+      dummy.scale.setScalar(s);
       dummy.updateMatrix();
       instanced.setMatrixAt(i, dummy.matrix);
     }
@@ -1954,6 +1963,9 @@ export function createSentryBossRig(
   }
 
   let lastKind: BossKind | null = null;
+  let wasActive = false;
+  let entranceTimer = 0;
+  let lastElapsed = -1;
 
   const update = (
     active: boolean,
@@ -1963,7 +1975,25 @@ export function createSentryBossRig(
     kind: BossKind = 'sentry'
   ) => {
     root.visible = active;
-    if (!active) return;
+    if (!active) {
+      wasActive = false;
+      entranceTimer = 0;
+      return;
+    }
+
+    const bDt = lastElapsed < 0 ? 1 / 60 : Math.min(0.05, Math.max(0.0001, elapsed - lastElapsed));
+    lastElapsed = elapsed;
+
+    if (!wasActive) {
+      wasActive = true;
+      entranceTimer = 0.55;
+      bossGroup.rotation.set(0, 0, 0);
+    }
+    if (entranceTimer > 0) {
+      entranceTimer = Math.max(0, entranceTimer - bDt);
+    }
+    const entranceP = 1 - entranceTimer / 0.55;
+    const entranceEase = 1 - Math.pow(1 - entranceP, 3);
 
     if (kind !== lastKind) {
       lastKind = kind;
@@ -2010,8 +2040,26 @@ export function createSentryBossRig(
       }
     }
 
-    bossGroup.position.y = 3.5 + Math.sin(elapsed * 3.4) * 0.28;
+    const baseY = 3.5 + Math.sin(elapsed * 3.4) * 0.28;
+    bossGroup.position.y = THREE.MathUtils.lerp(8.2, baseY, entranceEase);
     bossGroup.position.x = Math.sin(elapsed * 1.9) * 0.6;
+    // Bank into strafe and pitch aggressively forward during firing volley
+    bossGroup.rotation.z = -Math.cos(elapsed * 1.9) * 0.16;
+    bossGroup.rotation.x = THREE.MathUtils.damp(
+      bossGroup.rotation.x,
+      firing ? 0.24 : 0.05 + Math.sin(elapsed * 3.4) * 0.04,
+      10,
+      bDt
+    );
+
+    const eyePulse = firing ? 1.18 + Math.sin(elapsed * 38) * 0.12 : 1;
+    eye.scale.setScalar(eyePulse);
+    if (pauldronL.visible) {
+      const heave = 0.22 + Math.sin(elapsed * 4.2) * 0.04;
+      pauldronL.position.y = heave;
+      pauldronR.position.y = heave;
+    }
+
     rotorL.rotation.y = elapsed * 24;
     rotorR.rotation.y = -elapsed * 24;
     if (runeHalo.visible) {
@@ -2021,10 +2069,14 @@ export function createSentryBossRig(
 
     warnMat.opacity = 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.45;
     const beamPulse = 0.9 + Math.sin(elapsed * 28) * 0.14;
+    const stripScaleX = 0.88 + Math.sin(elapsed * 14) * 0.1;
 
     for (let lane = 0; lane < 3; lane++) {
       const targeted = Boolean(warningLanes[lane]);
       warnStrips[lane].visible = targeted && !firing;
+      if (warnStrips[lane].visible) {
+        warnStrips[lane].scale.set(stripScaleX, 1, 1);
+      }
       activeBeams[lane].visible = targeted && firing;
       if (targeted && firing) {
         activeBeams[lane].scale.set(beamPulse, 1, beamPulse);

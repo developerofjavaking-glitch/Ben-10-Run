@@ -2290,8 +2290,34 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   let jetpackLastLean = 0;
   let transformBurstTimer = 0;
   const TRANSFORM_BURST_DUR = 0.48;
+  let wasFlipping = false;
+  let lastVisualElapsed = -1;
+  let shieldDeploy = 0;
+  let magnetDeploy = 0;
+  let multDeploy = 0;
+  let shoesDeploy = 0;
+  let overdriveDeploy = 0;
+
+  const easeOutBack = (t: number): number => {
+    const c1 = 1.55;
+    const c3 = c1 + 1;
+    const u = Math.max(0, Math.min(1, t)) - 1;
+    return 1 + c3 * u * u * u + c1 * u * u;
+  };
 
   const setForm = (form: HeroForm) => {
+    const prevHero = forms[activeForm];
+    const nextHero = forms[form];
+    if (activeForm !== form && prevHero && nextHero) {
+      nextHero.bodyPivot.position.y = prevHero.bodyPivot.position.y;
+      nextHero.bodyPivot.rotation.copy(prevHero.bodyPivot.rotation);
+      nextHero.bodyPivot.scale.copy(prevHero.bodyPivot.scale);
+      nextHero.leftArm.rotation.copy(prevHero.leftArm.rotation);
+      nextHero.rightArm.rotation.copy(prevHero.rightArm.rotation);
+      nextHero.leftLeg.rotation.copy(prevHero.leftLeg.rotation);
+      nextHero.rightLeg.rotation.copy(prevHero.rightLeg.rotation);
+      nextHero.headGroup.rotation.copy(prevHero.headGroup.rotation);
+    }
     activeForm = form;
     for (let i = 0; i < FORM_KEYS.length; i++) {
       const k = FORM_KEYS[i];
@@ -2318,6 +2344,10 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     },
     elapsed: number
   ) => {
+    const visDt =
+      lastVisualElapsed < 0 ? 0.016 : Math.max(0, Math.min(0.05, elapsed - lastVisualElapsed));
+    lastVisualElapsed = elapsed;
+
     jetpackRig.visible = opts.jetpack;
     if (!opts.jetpack) {
       jetpackFlightTime = 0;
@@ -2331,6 +2361,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       jpReactorDial.rotation.y = elapsed * 6.5;
       jpPlasmaMat.color.copy(mats.heroAccentGlow.color);
       jpPlasmaMat.opacity = 0.44 + Math.sin(elapsed * 26) * 0.1;
+      jpShockRingMat.opacity = 0.62 + Math.sin(elapsed * 24) * 0.22;
+      jpTrailMat.opacity = 0.52 + Math.min(0.32, Math.abs(bank) * 1.25);
 
       // Deployable swept aero-wings + banking flex + wingtip contrails
       for (let i = 0; i < jpWings.length; i++) {
@@ -2391,14 +2423,19 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     }
 
     shieldRig.visible = opts.shield;
-    if (opts.shield) {
+    if (!opts.shield) {
+      shieldDeploy = 0;
+    } else {
+      shieldDeploy = Math.min(1, shieldDeploy + visDt * 4.5);
+      const deployPop = easeOutBack(shieldDeploy);
       const pulse = 1 + Math.sin(elapsed * 6.5) * 0.045;
-      shieldRig.scale.setScalar(pulse);
+      shieldRig.scale.setScalar(deployPop * pulse);
       shieldInnerShell.rotation.y = -elapsed * 0.9;
       shieldOuterCage.rotation.y = elapsed * 1.65;
       shieldOuterCage.rotation.z = elapsed * 0.8;
-      shieldInnerMat.opacity = 0.11 + Math.sin(elapsed * 9) * 0.045;
-      shieldBubbleMat.opacity = 0.28 + Math.cos(elapsed * 14) * 0.08;
+      shieldInnerMat.opacity = (0.11 + Math.sin(elapsed * 9) * 0.045) * shieldDeploy;
+      shieldBubbleMat.opacity = (0.28 + Math.cos(elapsed * 14) * 0.08) * shieldDeploy;
+      shieldGyroMat.opacity = (0.72 + Math.sin(elapsed * 11) * 0.16) * shieldDeploy;
       shieldGyroA.rotation.set(0.62 + Math.sin(elapsed * 2.1) * 0.25, elapsed * 2.4, elapsed * 1.1);
       shieldGyroB.rotation.set(-0.58 + Math.cos(elapsed * 1.9) * 0.25, -elapsed * 2.1, elapsed * 1.4);
       for (let i = 0; i < shieldNodes.length; i++) {
@@ -2408,7 +2445,14 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     }
 
     magnetRig.visible = opts.magnet;
-    if (opts.magnet) {
+    if (!opts.magnet) {
+      magnetDeploy = 0;
+    } else {
+      magnetDeploy = Math.min(1, magnetDeploy + visDt * 4.6);
+      const mPop = easeOutBack(magnetDeploy);
+      magnetRig.scale.setScalar(mPop);
+      magnetArcMat.opacity = (0.74 + Math.sin(elapsed * 36) * 0.22) * magnetDeploy;
+      magnetFluxMat.opacity = (0.45 + Math.cos(elapsed * 14) * 0.16) * magnetDeploy;
       for (let i = 0; i < magnetPods.length; i++) {
         const side = i === 0 ? -1 : 1;
         const bob = Math.sin(elapsed * 6.2 + i * Math.PI * 0.65);
@@ -2450,14 +2494,20 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     }
 
     multRig.visible = opts.multiplier;
-    if (opts.multiplier) {
+    if (!opts.multiplier) {
+      multDeploy = 0;
+    } else {
+      multDeploy = Math.min(1, multDeploy + visDt * 4.5);
+      multRig.scale.setScalar(easeOutBack(multDeploy));
+      multAuraMat.opacity = (0.8 + Math.sin(elapsed * 12) * 0.16) * multDeploy;
       for (let i = 0; i < multChevrons.length; i++) {
         const ch = multChevrons[i];
         const offset = (ch.side < 0 ? 0 : 0.18) + ch.tier * 0.33;
         const t = (elapsed * 2.15 + offset) % 1;
         const riseY = 0.22 + t * 1.56;
-        const popScale = Math.sin(t * Math.PI) * 1.2;
+        const popScale = Math.sin(t * Math.PI) * 1.22;
         ch.group.position.set(ch.side * (0.68 + Math.sin(t * Math.PI) * 0.06), riseY, 0.04);
+        ch.group.rotation.y = Math.sin(elapsed * 4 + ch.tier) * 0.18 * ch.side;
         ch.group.scale.setScalar(Math.max(0.05, popScale));
       }
       for (let i = 0; i < multStars.length; i++) {
@@ -2482,23 +2532,34 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const jumpVel = opts.velY ?? 0;
     const springCompression = airborne
       ? jumpVel > 2
-        ? 1.24
+        ? 1.28
         : 1.08
       : 1 + Math.sin(elapsed * 16) * 0.12;
+    if (!shoesActive) {
+      shoesDeploy = 0;
+    } else {
+      shoesDeploy = Math.min(1, shoesDeploy + visDt * 5.2);
+    }
+    const shoePop = easeOutBack(shoesDeploy);
     for (let i = 0; i < jumpShoeRigs.length; i++) {
       jumpShoeRigs[i].visible = shoesActive;
     }
     if (shoesActive) {
       for (let i = 0; i < jumpShoeSprings.length; i++) {
-        jumpShoeSprings[i].scale.set(springCompression, springCompression, 1);
+        jumpShoeSprings[i].scale.set(
+          springCompression * shoePop,
+          springCompression * shoePop,
+          shoePop
+        );
       }
-      const finFlare = airborne ? 0.48 + Math.sin(elapsed * 22) * 0.12 : 0.08;
+      const finFlare = airborne ? 0.52 + Math.sin(elapsed * 22) * 0.14 : 0.1 + Math.sin(elapsed * 8) * 0.04;
       for (let i = 0; i < jumpShoeFins.length; i++) {
         const f = jumpShoeFins[i];
         f.mesh.rotation.z = f.side * -finFlare;
       }
       const showRepulsor = airborne && jumpVel > -3;
-      const repulsorScale = 0.85 + Math.sin(elapsed * 46) * 0.24 + (jumpVel > 6 ? 0.35 : 0);
+      const repulsorScale = 0.85 + Math.sin(elapsed * 46) * 0.24 + (jumpVel > 6 ? 0.38 : 0);
+      jumpShoeFlameMat.opacity = 0.72 + Math.sin(elapsed * 54) * 0.22;
       for (let i = 0; i < jumpShoeFlames.length; i++) {
         jumpShoeFlames[i].visible = showRepulsor;
         if (showRepulsor) {
@@ -2509,7 +2570,11 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
     const over = Boolean(opts.overdrive);
     overdriveRig.visible = over;
-    if (over) {
+    if (!over) {
+      overdriveDeploy = 0;
+    } else {
+      overdriveDeploy = Math.min(1, overdriveDeploy + visDt * 5.0);
+      overdriveRig.scale.setScalar(easeOutBack(overdriveDeploy));
       const auraBreath = 1 + Math.sin(elapsed * 14) * 0.09;
       overdriveColumn.scale.set(auraBreath, 1 + Math.cos(elapsed * 10) * 0.06, auraBreath);
       overdriveColumn.rotation.y = elapsed * 4.5;
@@ -2554,11 +2619,14 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     doubleJumpSpin = 0
   ) => {
     const hero = forms[activeForm];
+    const safeDt = Math.min(0.05, Math.max(0.001, dt));
     const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
-    const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed;
+    const tempoScale = activeForm === 'xlr8' ? 1.16 : activeForm === 'fourarms' ? 0.9 : 1.0;
+    const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed * tempoScale;
     runPhase += dt * strideFreq;
 
     // Omnitrix Transformation Shockwave Burst update (zero-alloc)
+    let dialPulse = 1;
     if (transformBurstTimer > 0) {
       transformBurstTimer = Math.max(0, transformBurstTimer - dt);
       const tp = 1 - transformBurstTimer / TRANSFORM_BURST_DUR;
@@ -2571,6 +2639,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       transformRingV.scale.setScalar(0.55 + tEase * 2.2);
       transformRingV.rotation.set(tp * 2.6, elapsed * 6, tp * 1.8);
       transformRingMat.opacity = (1 - tp) * 0.9;
+      dialPulse = 1 + Math.sin(tp * Math.PI) * 0.24;
     } else {
       transformRig.visible = false;
     }
@@ -2579,6 +2648,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     hero.contactShadow.visible = !isFlying;
 
     if (isIdle) {
+      wasFlipping = false;
       koStarsRig.visible = false;
       // Title screen hero pose: breathing, weight shift, periodic Omnitrix dial inspection & tap slam pose
       const posing = idlePoseTimer > 0;
@@ -2591,40 +2661,96 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
             ? 0.08 + Math.sin(elapsed * 4.5) * 0.05
             : 0;
       const bob = Math.sin(elapsed * 2.6) * 0.045 + poseWave * 0.12 + hoverFloat;
-      const xlr8Lean = activeForm === 'xlr8' ? -0.14 : 0;
+      const xlr8Lean = activeForm === 'xlr8' ? -0.14 : activeForm === 'wildmutt' ? -0.12 : 0;
+      const wildmuttSniff = activeForm === 'wildmutt' ? Math.sin(elapsed * 6.5) * 0.08 : 0;
 
-      hero.bodyPivot.position.y = baseHeight + bob;
+      hero.bodyPivot.position.y = THREE.MathUtils.damp(
+        hero.bodyPivot.position.y,
+        baseHeight + bob,
+        14,
+        safeDt
+      );
       hero.bodyPivot.rotation.set(
-        xlr8Lean + poseWave * -0.1,
+        THREE.MathUtils.damp(hero.bodyPivot.rotation.x, xlr8Lean + poseWave * -0.1, 14, safeDt),
         Math.PI + Math.sin(elapsed * 0.85) * 0.16,
-        Math.sin(elapsed * 1.3) * 0.035
+        THREE.MathUtils.damp(hero.bodyPivot.rotation.z, Math.sin(elapsed * 1.3) * 0.035, 14, safeDt)
       );
       hero.leftArm.rotation.set(
-        -0.42 - watchCycle * 0.65 - poseWave * 1.22,
+        THREE.MathUtils.damp(
+          hero.leftArm.rotation.x,
+          -0.42 - watchCycle * 0.72 - poseWave * 1.28,
+          14,
+          safeDt
+        ),
         0,
-        -0.2 - poseWave * 0.35 + watchCycle * 0.18
+        THREE.MathUtils.damp(
+          hero.leftArm.rotation.z,
+          -0.2 - poseWave * 0.35 + watchCycle * 0.22,
+          14,
+          safeDt
+        )
       );
       hero.rightArm.rotation.set(
-        0.15 + Math.sin(elapsed * 2.4) * 0.08 - poseWave * 0.82,
+        THREE.MathUtils.damp(
+          hero.rightArm.rotation.x,
+          0.15 + Math.sin(elapsed * 2.4) * 0.08 - poseWave * 0.88,
+          14,
+          safeDt
+        ),
         0,
-        0.16 + poseWave * 0.36
+        THREE.MathUtils.damp(hero.rightArm.rotation.z, 0.16 + poseWave * 0.36, 14, safeDt)
       );
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.18 - poseWave * 0.88, 0, -0.32 - poseWave * 0.25);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.22 - poseWave * 0.88, 0, 0.32 + poseWave * 0.25);
-      hero.leftLeg.rotation.set(0.08 + poseWave * 0.2, 0, 0);
-      hero.rightLeg.rotation.set(-0.08 - poseWave * 0.2, 0, 0);
+      if (hero.extraLeftArm) {
+        hero.extraLeftArm.rotation.set(
+          THREE.MathUtils.damp(hero.extraLeftArm.rotation.x, 0.18 - poseWave * 0.94, 14, safeDt),
+          0,
+          THREE.MathUtils.damp(hero.extraLeftArm.rotation.z, -0.32 - poseWave * 0.28, 14, safeDt)
+        );
+      }
+      if (hero.extraRightArm) {
+        hero.extraRightArm.rotation.set(
+          THREE.MathUtils.damp(hero.extraRightArm.rotation.x, -0.22 - poseWave * 0.94, 14, safeDt),
+          0,
+          THREE.MathUtils.damp(hero.extraRightArm.rotation.z, 0.32 + poseWave * 0.28, 14, safeDt)
+        );
+      }
+      hero.leftLeg.rotation.set(
+        THREE.MathUtils.damp(hero.leftLeg.rotation.x, 0.08 + poseWave * 0.2, 14, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.leftLeg.rotation.z, 0, 14, safeDt)
+      );
+      hero.rightLeg.rotation.set(
+        THREE.MathUtils.damp(hero.rightLeg.rotation.x, -0.08 - poseWave * 0.2, 14, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.rightLeg.rotation.z, 0, 14, safeDt)
+      );
       hero.headGroup.rotation.set(
-        Math.sin(elapsed * 1.4) * 0.05 + watchCycle * 0.16 - poseWave * 0.12,
-        Math.sin(elapsed * 0.9) * 0.14 - watchCycle * 0.22,
-        0
+        THREE.MathUtils.damp(
+          hero.headGroup.rotation.x,
+          Math.sin(elapsed * 1.4) * 0.05 + watchCycle * 0.16 - poseWave * 0.12 + wildmuttSniff,
+          14,
+          safeDt
+        ),
+        THREE.MathUtils.damp(
+          hero.headGroup.rotation.y,
+          Math.sin(elapsed * 0.9) * 0.14 - watchCycle * 0.22,
+          14,
+          safeDt
+        ),
+        THREE.MathUtils.damp(hero.headGroup.rotation.z, 0, 14, safeDt)
       );
+      if (hero.omniRing) {
+        hero.omniRing.scale.setScalar(dialPulse + watchCycle * 0.12 + poseWave * 0.14);
+      }
       if (hero.wingsGroup) {
         const wingBeat = Math.sin(elapsed * 20) * 0.22;
         hero.wingsGroup.rotation.x = wingBeat;
+        hero.wingsGroup.rotation.z = Math.cos(elapsed * 10) * 0.06;
         hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.15, 1);
       }
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(elapsed * 3.2) * (0.2 + poseWave * 0.32);
+        hero.tailGroup.rotation.x = Math.cos(elapsed * 2.1) * 0.08;
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
@@ -2634,11 +2760,16 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         }
       }
       const poseScale = 1 + poseWave * 0.07;
-      hero.bodyPivot.scale.set(poseScale, poseScale, poseScale);
+      hero.bodyPivot.scale.set(
+        THREE.MathUtils.damp(hero.bodyPivot.scale.x, poseScale, 16, safeDt),
+        THREE.MathUtils.damp(hero.bodyPivot.scale.y, poseScale, 16, safeDt),
+        THREE.MathUtils.damp(hero.bodyPivot.scale.z, poseScale, 16, safeDt)
+      );
       return;
     }
 
     if (isFlying) {
+      wasFlipping = false;
       koStarsRig.visible = false;
       jetpackFlightTime += dt;
       jetpackLastLean = leanX;
@@ -2651,24 +2782,63 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const flightRoll = leanX * 1.48;
       const bodyY = 0.96 + hoverBob;
 
-      hero.bodyPivot.position.y = bodyY;
-      hero.bodyPivot.rotation.set(flightPitch, Math.PI, flightRoll);
+      hero.bodyPivot.position.y = THREE.MathUtils.damp(hero.bodyPivot.position.y, bodyY, 18, safeDt);
+      hero.bodyPivot.rotation.set(
+        THREE.MathUtils.damp(hero.bodyPivot.rotation.x, flightPitch, 18, safeDt),
+        Math.PI,
+        THREE.MathUtils.damp(hero.bodyPivot.rotation.z, flightRoll, 18, safeDt)
+      );
 
       // Heroic superhero flight pose: lead arm reaching forward, trailing arm angled back for aero control
       const armBuffet = Math.sin(elapsed * 11) * 0.06;
-      hero.leftArm.rotation.set(-2.32 + armBuffet, 0, -0.18 + leanX * 0.28);
-      hero.rightArm.rotation.set(0.46 - armBuffet, 0, 0.36 + leanX * 0.34);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.55 + armBuffet, 0, -0.45 + leanX * 0.3);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55 - armBuffet, 0, 0.45 + leanX * 0.3);
+      hero.leftArm.rotation.set(
+        THREE.MathUtils.damp(hero.leftArm.rotation.x, -2.32 + armBuffet, 18, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.leftArm.rotation.z, -0.18 + leanX * 0.28, 18, safeDt)
+      );
+      hero.rightArm.rotation.set(
+        THREE.MathUtils.damp(hero.rightArm.rotation.x, 0.46 - armBuffet, 18, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.rightArm.rotation.z, 0.36 + leanX * 0.34, 18, safeDt)
+      );
+      if (hero.extraLeftArm) {
+        hero.extraLeftArm.rotation.set(
+          THREE.MathUtils.damp(hero.extraLeftArm.rotation.x, 0.55 + armBuffet, 18, safeDt),
+          0,
+          THREE.MathUtils.damp(hero.extraLeftArm.rotation.z, -0.45 + leanX * 0.3, 18, safeDt)
+        );
+      }
+      if (hero.extraRightArm) {
+        hero.extraRightArm.rotation.set(
+          THREE.MathUtils.damp(hero.extraRightArm.rotation.x, 0.55 - armBuffet, 18, safeDt),
+          0,
+          THREE.MathUtils.damp(hero.extraRightArm.rotation.z, 0.45 + leanX * 0.3, 18, safeDt)
+        );
+      }
 
       // Streamlined staggered legs with high-speed slipstream flutter
       const legFlutter = Math.sin(elapsed * 8.5) * 0.075;
-      hero.leftLeg.rotation.set(0.28 + legFlutter, 0, -0.05);
-      hero.rightLeg.rotation.set(0.54 - legFlutter, 0, 0.05);
+      hero.leftLeg.rotation.set(
+        THREE.MathUtils.damp(hero.leftLeg.rotation.x, 0.28 + legFlutter, 18, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.leftLeg.rotation.z, -0.05, 18, safeDt)
+      );
+      hero.rightLeg.rotation.set(
+        THREE.MathUtils.damp(hero.rightLeg.rotation.x, 0.54 - legFlutter, 18, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.rightLeg.rotation.z, 0.05, 18, safeDt)
+      );
 
       // Head lifted looking ahead down the skyway and banking slightly into turns
-      hero.headGroup.rotation.set(0.56 - (1 - takeoffEase) * 0.2, -leanX * 0.55, -leanX * 0.22);
+      hero.headGroup.rotation.set(
+        THREE.MathUtils.damp(hero.headGroup.rotation.x, 0.56 - (1 - takeoffEase) * 0.2, 18, safeDt),
+        THREE.MathUtils.damp(hero.headGroup.rotation.y, -leanX * 0.55, 18, safeDt),
+        THREE.MathUtils.damp(hero.headGroup.rotation.z, -leanX * 0.22, 18, safeDt)
+      );
 
+      if (hero.omniRing) {
+        hero.omniRing.scale.setScalar(dialPulse);
+      }
       if (hero.wingsGroup) {
         const wingBeat = Math.sin(elapsed * 42) * 0.22;
         hero.wingsGroup.rotation.x = wingBeat;
@@ -2676,13 +2846,18 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       }
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(elapsed * 10) * 0.24 - leanX * 0.4;
+        hero.tailGroup.rotation.x = 0.22;
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
           hero.flameParts[idx].scale.setScalar(1.18 + Math.sin(elapsed * 24 + idx * 1.4) * 0.2);
         }
       }
-      hero.bodyPivot.scale.set(1, 1, 1);
+      hero.bodyPivot.scale.set(
+        THREE.MathUtils.damp(hero.bodyPivot.scale.x, 1, 16, safeDt),
+        THREE.MathUtils.damp(hero.bodyPivot.scale.y, 1, 16, safeDt),
+        THREE.MathUtils.damp(hero.bodyPivot.scale.z, 1, 16, safeDt)
+      );
 
       // Lock jetpack rig flush onto the tilted hero's back & match banking roll
       const torsoHeight = activeForm === 'fourarms' ? 0.45 : 0.38;
@@ -2707,94 +2882,262 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const headSpinPitch = dAmt > 0 ? Math.sin(elapsed * 22) * 0.22 * dAmt : 0;
     const bodySwayZ = dAmt > 0 ? Math.sin(elapsed * 11) * 0.24 * dAmt * dizzyDir : 0;
 
+    let targetBodyY = baseHeight;
+    let targetPitch = 0;
+    let targetYaw = Math.PI;
+    let targetRoll = leanX;
+    let targetLArmX = 0;
+    let targetLArmZ = -0.18;
+    let targetRArmX = 0;
+    let targetRArmZ = 0.18;
+    let targetExLArmX = 0;
+    let targetExLArmZ = -0.34;
+    let targetExRArmX = 0;
+    let targetExRArmZ = 0.34;
+    let targetLLegX = 0;
+    let targetLLegZ = 0;
+    let targetRLegX = 0;
+    let targetRLegZ = 0;
+    let targetHeadX = 0.1;
+    let targetHeadY = 0;
+    let targetHeadZ = 0;
+    let targetScaleX = 1;
+    let targetScaleY = 1;
+    let targetScaleZ = 1;
+    let isFlippingNow = false;
+    let blendLambda = 24;
+
     if (isSliding) {
       // Expressive baseball/parkour slide: front leg extended, trailing knee tucked, low aerodynamic lean
       const skim = Math.sin(elapsed * 32) * 0.02;
-      hero.bodyPivot.position.y = 0.44 + skim;
-      hero.bodyPivot.rotation.set(1.12, Math.PI - 0.14, leanX * 0.65 + bodySwayZ * 0.5);
-      hero.leftArm.rotation.set(-0.65, 0, -0.52);
-      hero.rightArm.rotation.set(0.38, 0, 0.48);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.5, 0, -0.6);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.25, 0, 0.55);
-      hero.leftLeg.rotation.set(-0.58, 0, -0.06);
-      hero.rightLeg.rotation.set(0.68, 0, 0.08);
-      hero.headGroup.rotation.set(-0.58 + headSpinPitch, 0.14 + headSpinYaw, headSpinRoll);
-      hero.bodyPivot.scale.set(1.08, 0.84, 1.08);
+      targetBodyY = 0.44 + skim;
+      targetPitch = 1.12;
+      targetYaw = Math.PI - 0.14;
+      targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
+      targetLArmX = -0.65;
+      targetLArmZ = -0.52;
+      targetRArmX = 0.38;
+      targetRArmZ = 0.48;
+      targetExLArmX = -0.5;
+      targetExLArmZ = -0.6;
+      targetExRArmX = 0.25;
+      targetExRArmZ = 0.55;
+      targetLLegX = -0.58;
+      targetLLegZ = -0.06;
+      targetRLegX = 0.68;
+      targetRLegZ = 0.08;
+      targetHeadX = -0.58 + headSpinPitch;
+      targetHeadY = 0.14 + headSpinYaw;
+      targetHeadZ = headSpinRoll;
+      targetScaleX = 1.08;
+      targetScaleY = 0.84;
+      targetScaleZ = 1.08;
+      blendLambda = 28;
     } else if (!isGrounded) {
       // Dynamic mid-air pose driven by vertical velocity + 360° Jump Shoes double-jump flip
-      const isFlipping = doubleJumpSpin > 0.001 && doubleJumpSpin < 0.999;
-      if (isFlipping) {
+      isFlippingNow = doubleJumpSpin > 0.001 && doubleJumpSpin < 0.999;
+      if (isFlippingNow) {
         const flipEase = doubleJumpSpin * doubleJumpSpin * (3 - 2 * doubleJumpSpin);
-        const flipAngle = -0.22 - flipEase * Math.PI * 2;
-        hero.bodyPivot.position.y = baseHeight + 0.06;
-        hero.bodyPivot.rotation.set(flipAngle, Math.PI, leanX * 0.85);
-        hero.leftArm.rotation.set(-1.1, 0, -0.25);
-        hero.rightArm.rotation.set(-1.1, 0, 0.25);
-        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.9, 0, -0.35);
-        if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.9, 0, 0.35);
-        hero.leftLeg.rotation.set(-0.95, 0, -0.05);
-        hero.rightLeg.rotation.set(-0.85, 0, 0.05);
-        hero.headGroup.rotation.set(-0.35, 0, 0);
+        targetBodyY = baseHeight + 0.06;
+        targetPitch = -0.22 - flipEase * Math.PI * 2;
+        targetYaw = Math.PI;
+        targetRoll = leanX * 0.85;
+        targetLArmX = -1.1;
+        targetLArmZ = -0.25;
+        targetRArmX = -1.1;
+        targetRArmZ = 0.25;
+        targetExLArmX = -0.9;
+        targetExLArmZ = -0.35;
+        targetExRArmX = -0.9;
+        targetExRArmZ = 0.35;
+        targetLLegX = -0.95;
+        targetLLegZ = -0.05;
+        targetRLegX = -0.85;
+        targetRLegZ = 0.05;
+        targetHeadX = -0.35;
+        targetHeadY = 0;
+        targetHeadZ = 0;
+        blendLambda = 30;
       } else {
         const riseFactor = Math.max(-1, Math.min(1, velY / 14));
-        const airPitch = THREE.MathUtils.lerp(-0.28, -0.04, (riseFactor + 1) * 0.5);
-        hero.bodyPivot.position.y = baseHeight;
-        hero.bodyPivot.rotation.set(airPitch, Math.PI, leanX * 1.15 + bodySwayZ * 0.65);
-        hero.leftArm.rotation.set(-1.75 + (1 - riseFactor) * 0.55, 0, -0.32 - dAmt * 0.35);
-        hero.rightArm.rotation.set(0.45 + (1 - riseFactor) * 0.25, 0, 0.28 + dAmt * 0.35);
-        if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-1.1, 0, -0.48);
-        if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55, 0, 0.48);
-        hero.leftLeg.rotation.set(riseFactor > 0 ? -0.82 : 0.38, 0, -0.04);
-        hero.rightLeg.rotation.set(riseFactor > 0 ? 0.58 : -0.28, 0, 0.04);
-        hero.headGroup.rotation.set(0.14 * riseFactor + headSpinPitch, headSpinYaw, headSpinRoll);
+        const stinkGlide = activeForm === 'stinkfly' && velY < 0;
+        const ghostFloat = activeForm === 'ghostfreak';
+        targetBodyY = baseHeight + (ghostFloat ? Math.sin(elapsed * 6) * 0.06 : 0);
+        targetPitch = stinkGlide
+          ? -0.34
+          : THREE.MathUtils.lerp(-0.28, -0.04, (riseFactor + 1) * 0.5);
+        targetYaw = Math.PI;
+        targetRoll = leanX * 1.15 + bodySwayZ * 0.65;
+        targetLArmX = ghostFloat
+          ? -1.25 + Math.sin(elapsed * 7) * 0.22
+          : -1.75 + (1 - riseFactor) * 0.55;
+        targetLArmZ = -0.32 - dAmt * 0.35;
+        targetRArmX = ghostFloat
+          ? -0.85 + Math.cos(elapsed * 7) * 0.22
+          : 0.45 + (1 - riseFactor) * 0.25;
+        targetRArmZ = 0.28 + dAmt * 0.35;
+        targetExLArmX = -1.1;
+        targetExLArmZ = -0.48;
+        targetExRArmX = 0.55;
+        targetExRArmZ = 0.48;
+        targetLLegX = ghostFloat ? 0.32 : riseFactor > 0 ? -0.82 : 0.38;
+        targetLLegZ = -0.04;
+        targetRLegX = ghostFloat ? 0.44 : riseFactor > 0 ? 0.58 : -0.28;
+        targetRLegZ = 0.04;
+        targetHeadX = 0.14 * riseFactor + headSpinPitch;
+        targetHeadY = headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        blendLambda = 22;
       }
+      const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
+      targetScaleX = invXZ;
+      targetScaleY = squashY;
+      targetScaleZ = invXZ;
     } else {
-      // High-energy sprint cycle with natural torso counter-twist & shoulder roll
+      // High-energy sprint cycle with form-specific personality, torso counter-twist & shoulder roll
       const swing = Math.sin(runPhase);
-      const bounce = Math.abs(Math.cos(runPhase)) * 0.095;
-      const forwardPitch =
-        activeForm === 'xlr8' ? -0.38 : activeForm === 'wildmutt' ? -0.42 : -0.18;
+      const bounce =
+        Math.abs(Math.cos(runPhase)) * (activeForm === 'fourarms' ? 0.115 : 0.095);
+      const isGhost = activeForm === 'ghostfreak';
+      const isWild = activeForm === 'wildmutt';
+      const isXlr8 = activeForm === 'xlr8';
+      const isFourArms = activeForm === 'fourarms';
 
-      hero.bodyPivot.position.y =
+      const forwardPitch = isXlr8
+        ? -0.40
+        : isWild
+          ? -0.45 + Math.cos(runPhase * 2) * 0.06
+          : isFourArms
+            ? -0.14
+            : -0.18;
+
+      targetBodyY =
         baseHeight +
         bounce +
-        (activeForm === 'ghostfreak' ? 0.14 + Math.sin(elapsed * 5.2) * 0.09 : 0);
-      hero.bodyPivot.rotation.set(
-        forwardPitch,
-        Math.PI + swing * 0.085,
-        leanX + swing * 0.042 + bodySwayZ
+        (isGhost ? 0.15 + Math.sin(elapsed * 5.2) * 0.09 : 0);
+      targetPitch = forwardPitch;
+      targetYaw = Math.PI + swing * (isWild ? 0.11 : 0.085);
+      targetRoll = leanX + swing * (isWild ? 0.065 : 0.042) + bodySwayZ;
+
+      const legAmp = isXlr8 ? 1.12 : isFourArms ? 0.92 : 1.0;
+      targetLLegX = isGhost ? 0.32 + Math.sin(elapsed * 5) * 0.14 : swing * legAmp;
+      targetLLegZ = dAmt * -0.1;
+      targetRLegX = isGhost ? 0.44 - Math.sin(elapsed * 5) * 0.14 : -swing * legAmp;
+      targetRLegZ = dAmt * 0.1;
+
+      const armAmp = isXlr8 ? 1.04 : 0.92;
+      targetLArmX = isGhost
+        ? -0.95 + Math.sin(elapsed * 6) * 0.24
+        : -swing * armAmp;
+      targetLArmZ = -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48;
+      targetRArmX = isGhost
+        ? -0.75 + Math.cos(elapsed * 6) * 0.24
+        : swing * armAmp;
+      targetRArmZ = 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48;
+
+      targetExLArmX = isFourArms ? swing * 0.84 + 0.25 : swing * 0.78;
+      targetExLArmZ = -0.34 - dAmt * 0.32;
+      targetExRArmX = isFourArms ? -swing * 0.84 + 0.25 : -swing * 0.78;
+      targetExRArmZ = 0.34 + dAmt * 0.32;
+
+      targetHeadX = (isXlr8 ? 0.18 : 0.1) + headSpinPitch;
+      targetHeadY = -swing * 0.04 + headSpinYaw;
+      targetHeadZ = headSpinRoll;
+
+      const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
+      targetScaleX = invXZ;
+      targetScaleY = squashY;
+      targetScaleZ = invXZ;
+      blendLambda = 26;
+    }
+
+    // Wrap cleanly when exiting a 360° front flip so bodyPivot.rotation.x never unwinds backwards
+    if (wasFlipping && !isFlippingNow) {
+      hero.bodyPivot.rotation.x = -0.22;
+    }
+    wasFlipping = isFlippingNow;
+
+    hero.bodyPivot.position.y = THREE.MathUtils.damp(
+      hero.bodyPivot.position.y,
+      targetBodyY,
+      blendLambda,
+      safeDt
+    );
+    hero.bodyPivot.rotation.set(
+      isFlippingNow
+        ? targetPitch
+        : THREE.MathUtils.damp(hero.bodyPivot.rotation.x, targetPitch, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.bodyPivot.rotation.y, targetYaw, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.bodyPivot.rotation.z, targetRoll, blendLambda, safeDt)
+    );
+    hero.leftArm.rotation.set(
+      THREE.MathUtils.damp(hero.leftArm.rotation.x, targetLArmX, blendLambda, safeDt),
+      0,
+      THREE.MathUtils.damp(hero.leftArm.rotation.z, targetLArmZ, blendLambda, safeDt)
+    );
+    hero.rightArm.rotation.set(
+      THREE.MathUtils.damp(hero.rightArm.rotation.x, targetRArmX, blendLambda, safeDt),
+      0,
+      THREE.MathUtils.damp(hero.rightArm.rotation.z, targetRArmZ, blendLambda, safeDt)
+    );
+    if (hero.extraLeftArm) {
+      hero.extraLeftArm.rotation.set(
+        THREE.MathUtils.damp(hero.extraLeftArm.rotation.x, targetExLArmX, blendLambda, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.extraLeftArm.rotation.z, targetExLArmZ, blendLambda, safeDt)
       );
-      hero.leftLeg.rotation.set(swing * 1.0, 0, dAmt * -0.1);
-      hero.rightLeg.rotation.set(-swing * 1.0, 0, dAmt * 0.1);
-      hero.leftArm.rotation.set(-swing * 0.92, 0, -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48);
-      hero.rightArm.rotation.set(swing * 0.92, 0, 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(swing * 0.78, 0, -0.34 - dAmt * 0.32);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-swing * 0.78, 0, 0.34 + dAmt * 0.32);
-      hero.headGroup.rotation.set(
-        0.1 + headSpinPitch,
-        -swing * 0.04 + headSpinYaw,
-        headSpinRoll
+    }
+    if (hero.extraRightArm) {
+      hero.extraRightArm.rotation.set(
+        THREE.MathUtils.damp(hero.extraRightArm.rotation.x, targetExRArmX, blendLambda, safeDt),
+        0,
+        THREE.MathUtils.damp(hero.extraRightArm.rotation.z, targetExRArmZ, blendLambda, safeDt)
       );
+    }
+    hero.leftLeg.rotation.set(
+      THREE.MathUtils.damp(hero.leftLeg.rotation.x, targetLLegX, blendLambda, safeDt),
+      0,
+      THREE.MathUtils.damp(hero.leftLeg.rotation.z, targetLLegZ, blendLambda, safeDt)
+    );
+    hero.rightLeg.rotation.set(
+      THREE.MathUtils.damp(hero.rightLeg.rotation.x, targetRLegX, blendLambda, safeDt),
+      0,
+      THREE.MathUtils.damp(hero.rightLeg.rotation.z, targetRLegZ, blendLambda, safeDt)
+    );
+    hero.headGroup.rotation.set(
+      THREE.MathUtils.damp(hero.headGroup.rotation.x, targetHeadX, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.headGroup.rotation.y, targetHeadY, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.headGroup.rotation.z, targetHeadZ, blendLambda, safeDt)
+    );
+    hero.bodyPivot.scale.set(
+      THREE.MathUtils.damp(hero.bodyPivot.scale.x, targetScaleX, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.bodyPivot.scale.y, targetScaleY, blendLambda, safeDt),
+      THREE.MathUtils.damp(hero.bodyPivot.scale.z, targetScaleZ, blendLambda, safeDt)
+    );
+
+    if (hero.omniRing) {
+      hero.omniRing.scale.setScalar(dialPulse);
     }
 
     if (!isSliding) {
       if (hero.wingsGroup) {
         const wingBeat = Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
         hero.wingsGroup.rotation.x = wingBeat;
+        hero.wingsGroup.rotation.z = Math.cos(elapsed * 21) * 0.08;
         hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.2, 1);
       }
       if (hero.tailGroup) {
         hero.tailGroup.rotation.y = Math.sin(runPhase * 0.7) * 0.26 - leanX * 0.25;
+        hero.tailGroup.rotation.x =
+          activeForm === 'xlr8'
+            ? 0.25 + Math.sin(runPhase * 2) * 0.08
+            : Math.cos(elapsed * 4.5) * 0.1;
       }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
           hero.flameParts[idx].scale.setScalar(0.92 + Math.sin(elapsed * 26 + idx * 1.4) * 0.18);
         }
       }
-
-      // Squash & stretch on jump/landing
-      const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
-      hero.bodyPivot.scale.set(invXZ, squashY, invXZ);
     }
 
     // Orbiting 3D dizzy stars halo above head during side-bump stumble
