@@ -1,4 +1,5 @@
 const memoryStorage = new Map<string, string>();
+const memoryOverrideKeys = new Set<string>();
 const warningListeners = new Set<(message: string) => void>();
 let warningEmitted = false;
 
@@ -32,6 +33,9 @@ export function hasStorageWarning(): boolean {
 }
 
 export function safeGetItem(key: string): string | null {
+  if (memoryOverrideKeys.has(key)) {
+    return memoryStorage.get(key) ?? null;
+  }
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const value = window.localStorage.getItem(key);
@@ -48,11 +52,13 @@ export function safeSetItem(key: string, value: string): boolean {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(key, value);
+      memoryOverrideKeys.delete(key);
       return true;
     }
   } catch {
     notifyStorageFallback();
   }
+  memoryOverrideKeys.add(key);
   return false;
 }
 
@@ -61,15 +67,18 @@ export function safeRemoveItem(key: string): boolean {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(key);
+      memoryOverrideKeys.delete(key);
       return true;
     }
   } catch {
     notifyStorageFallback();
   }
+  memoryOverrideKeys.add(key);
   return false;
 }
 
 export function resetStorageFallbackForTests(): void {
   memoryStorage.clear();
+  memoryOverrideKeys.clear();
   warningEmitted = false;
 }

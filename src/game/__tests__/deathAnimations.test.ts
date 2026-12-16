@@ -185,6 +185,18 @@ describe('3D Character Rigs & Death Animations', () => {
       } else {
         expect(Math.abs(minFootY)).toBeLessThan(0.05);
       }
+
+      // Ensure head and Omnitrix dial have valid, finite 3D bounding boxes
+      const headBox = new THREE.Box3().setFromObject(rig.headGroup);
+      expect(Number.isFinite(headBox.min.z)).toBe(true);
+      expect(Number.isFinite(headBox.max.z)).toBe(true);
+      expect(headBox.max.z - headBox.min.z).toBeGreaterThan(0.25);
+
+      if (rig.omniRing) {
+        const dialBox = new THREE.Box3().setFromObject(rig.omniRing);
+        expect(Number.isFinite(dialBox.min.x)).toBe(true);
+        expect(dialBox.max.y - dialBox.min.y).toBeGreaterThan(0.05);
+      }
     }
 
     suite.dispose();

@@ -33,6 +33,7 @@ import {
   onStorageFallback,
   resetStorageFallbackForTests,
   safeGetItem,
+  safeRemoveItem,
   safeSetItem,
 } from '../storage';
 import {
@@ -310,6 +311,43 @@ describe('resilient storage & wave passability invariants', () => {
     expect(loadSettings().controlMode).toBe('both');
 
     unsubscribe();
+  });
+
+  it('prefers in-memory values over stale localStorage entries when setItem or removeItem fails due to quota', () => {
+    const store = new Map<string, string>([['ben10run_quota_key', 'old']]);
+    let failWrites = true;
+
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (failWrites) throw new Error('QuotaExceededError');
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          if (failWrites) throw new Error('QuotaExceededError');
+          store.delete(key);
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+
+    expect(safeGetItem('ben10run_quota_key')).toBe('old');
+
+    // Failed write must still surface 'new' on subsequent reads instead of stale 'old'
+    expect(safeSetItem('ben10run_quota_key', 'new')).toBe(false);
+    expect(safeGetItem('ben10run_quota_key')).toBe('new');
+    expect(store.get('ben10run_quota_key')).toBe('old');
+
+    // Failed removal must surface null instead of stale 'old'
+    expect(safeRemoveItem('ben10run_quota_key')).toBe(false);
+    expect(safeGetItem('ben10run_quota_key')).toBeNull();
+    expect(store.get('ben10run_quota_key')).toBe('old');
+
+    // Once storage recovers and a write succeeds, localStorage takes over again
+    failWrites = false;
+    expect(safeSetItem('ben10run_quota_key', 'persisted')).toBe(true);
+    expect(store.get('ben10run_quota_key')).toBe('persisted');
+    expect(safeGetItem('ben10run_quota_key')).toBe('persisted');
   });
 
   it('never generates moving_train below MOVING_TRAIN_MIN_DIST and always leaves at least one open lane', () => {

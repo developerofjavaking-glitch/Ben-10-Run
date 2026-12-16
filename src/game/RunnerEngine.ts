@@ -517,6 +517,8 @@ export class RunnerEngine {
   private bestScore = 0;
   private bestScoreAtRunStart = 0;
   private bestDistance = 0;
+  private bestDistanceAtRunStart = 0;
+  private blurredDuringCountdown = false;
   private runRecorded = false;
   private lastPatternA = -1;
   private lastPatternB = -1;
@@ -705,6 +707,8 @@ export class RunnerEngine {
       this.bestScore = 0;
       this.bestDistance = 0;
     }
+    this.bestScoreAtRunStart = this.bestScore;
+    this.bestDistanceAtRunStart = this.bestDistance;
   }
 
   private saveRecords(): void {
@@ -1308,6 +1312,7 @@ export class RunnerEngine {
     }
     if (recordsChanged && this.phase === 'title') {
       this.bestScoreAtRunStart = this.bestScore;
+      this.bestDistanceAtRunStart = this.bestDistance;
       this.saveRecords();
     }
 
@@ -1477,8 +1482,17 @@ export class RunnerEngine {
       this.phase === 'paused' ||
       this.phase === 'revivePrompt'
     ) {
-      this.saveRecords();
-      this.finishAndRecordRun(this.phase === 'playing' || this.phase === 'paused');
+      const aborted = this.phase === 'playing' || this.phase === 'paused';
+      if (aborted) {
+        this.bestScore = this.bestScoreAtRunStart;
+        this.bestDistance = this.bestDistanceAtRunStart;
+        if (this.revivesUsedInRun > 0) {
+          this.saveRecords();
+        }
+      } else {
+        this.saveRecords();
+      }
+      this.finishAndRecordRun(aborted);
     }
 
     const daily = Boolean(options?.dailyChallenge);
@@ -1503,6 +1517,7 @@ export class RunnerEngine {
     this.stationLobby.group.visible = true;
 
     this.phase = 'countdown';
+    this.blurredDuringCountdown = false;
     this.countdownDuration = fromGameOver ? 0.5 : 0.8;
     this.countdownTimer = this.countdownDuration;
     this.countdownHudAccum = 0;
@@ -1528,6 +1543,7 @@ export class RunnerEngine {
 
     this.runRecorded = false;
     this.bestScoreAtRunStart = this.bestScore;
+    this.bestDistanceAtRunStart = this.bestDistance;
     this.lastPatternA = -1;
     this.lastPatternB = -1;
     this.revivesUsedInRun = 0;
@@ -1687,7 +1703,6 @@ export class RunnerEngine {
       this.swipePointerId = null;
       this.swipeConsumed = false;
       soundManager.setMusicContext('none');
-      this.saveRecords();
       this.persistRunCheckpoint();
       this.emitHud();
     } else if (this.phase === 'paused') {
@@ -1699,7 +1714,6 @@ export class RunnerEngine {
   }
 
   public returnToTitle(): void {
-    this.saveRecords();
     if (
       this.phase === 'playing' ||
       this.phase === 'dying' ||
@@ -1708,8 +1722,18 @@ export class RunnerEngine {
     ) {
       // Bug #4 fix: Quitting manually from 'playing' or 'paused' banks collected orbs/XP as an aborted run without inflating totalRuns or best records
       const aborted = this.phase === 'playing' || this.phase === 'paused';
+      if (aborted) {
+        this.bestScore = this.bestScoreAtRunStart;
+        this.bestDistance = this.bestDistanceAtRunStart;
+        if (this.revivesUsedInRun > 0) {
+          this.saveRecords();
+        }
+      } else {
+        this.saveRecords();
+      }
       this.finishAndRecordRun(aborted);
     }
+    this.blurredDuringCountdown = false;
     this.isDailyChallenge = false;
     this.dailyChallengeDate = '';
     this.runRng = Math.random;
@@ -2294,6 +2318,8 @@ export class RunnerEngine {
     this.persistRunCheckpoint();
     if (this.phase === 'playing') {
       this.togglePause();
+    } else if (this.phase === 'countdown') {
+      this.blurredDuringCountdown = true;
     } else if (this.phase === 'revivePrompt' && !this.revivePaused) {
       // Bug #3 fix: Pause 5s revive timer if window loses focus
       this.revivePaused = true;
@@ -2303,6 +2329,7 @@ export class RunnerEngine {
 
   private handleFocus = (): void => {
     this.clock.getDelta();
+    this.blurredDuringCountdown = false;
     if (
       this.phase === 'revivePrompt' &&
       this.revivePaused &&
@@ -2322,12 +2349,15 @@ export class RunnerEngine {
       this.persistRunCheckpoint();
       if (this.phase === 'playing') {
         this.togglePause();
+      } else if (this.phase === 'countdown') {
+        this.blurredDuringCountdown = true;
       } else if (this.phase === 'revivePrompt' && !this.revivePaused) {
         this.revivePaused = true;
         this.emitHud();
       }
     } else {
       this.clock.getDelta();
+      this.blurredDuringCountdown = false;
       soundManager.resumeIfNeeded();
       if (this.phase === 'revivePrompt' && this.revivePaused) {
         this.revivePaused = false;
@@ -4892,8 +4922,19 @@ export class RunnerEngine {
     }
 
     if (this.countdownTimer <= 0) {
-      this.phase = 'playing';
-      soundManager.play('start');
+      const hasWindowFocus =
+        !this.blurredDuringCountdown &&
+        (typeof document === 'undefined' ||
+          (!document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus())));
+      this.blurredDuringCountdown = false;
+      this.phase = hasWindowFocus ? 'playing' : 'paused';
+      if (hasWindowFocus) {
+        soundManager.play('start');
+      } else {
+        this.swipePointerId = null;
+        this.swipeConsumed = false;
+        soundManager.setMusicContext('none');
+      }
       if (this.pendingStartBoosters.length > 0) {
         const usedBoosters = [...this.pendingStartBoosters];
         this.pendingStartBoosters = [];

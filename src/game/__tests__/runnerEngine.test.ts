@@ -333,6 +333,7 @@ import {
   computeSweptZOverlap,
   resolveSidePushDir,
   RunnerEngine,
+  TUNING,
 } from '../RunnerEngine';
 
 const originalWindow = globalThis.window;
@@ -2245,6 +2246,141 @@ describe('RunnerEngine collision & substepping fixes', () => {
     internal.updatePlaying(0.02, 1.0);
     expect(internal.surgeCharge).toBe(100);
     expect(latestHud.hudNotice?.text).toBe('OMNITRIX SURGE READY! [E]');
+
+    engine.dispose();
+  });
+
+  it('pauses instead of entering playing when countdown ends without window focus while still activating boosters', () => {
+    const container = installDomEnv();
+    let focused = true;
+    (globalThis.document as unknown as { hasFocus: () => boolean }).hasFocus = () => focused;
+
+    let latestHud!: HudSnapshot;
+    const consumed: string[][] = [];
+    const engine = new RunnerEngine(container, (snap) => {
+      latestHud = snap;
+    });
+    engine.setRunCallbacks({
+      onBoostersConsumed: (used) => consumed.push(used),
+    });
+    engine.syncLoadout({
+      equippedHero: 'ben',
+      upgrades: {},
+      armedBoosters: { headstart: true, startShield: true },
+    });
+
+    engine.startRun();
+    const internal = engine as unknown as {
+      phase: string;
+      countdownTimer: number;
+      jetpackTimer: number;
+      multiplierTimer: number;
+      shieldTimer: number;
+      updateCountdown: (dt: number, elapsed: number) => void;
+    };
+    expect(internal.phase).toBe('countdown');
+
+    // User clicks another window during countdown
+    focused = false;
+    winListeners.blur?.forEach((fn) => fn());
+
+    internal.updateCountdown(1.0, 1.0);
+    expect(internal.phase).toBe('paused');
+    expect(latestHud.phase).toBe('paused');
+    expect(internal.jetpackTimer).toBeGreaterThan(0);
+    expect(internal.multiplierTimer).toBeGreaterThan(0);
+    expect(internal.shieldTimer).toBeGreaterThan(0);
+    expect(consumed).toEqual([['headstart', 'startShield']]);
+
+    // When focus IS present at countdown end, run starts in playing normally
+    focused = true;
+    engine.syncLoadout({
+      equippedHero: 'ben',
+      upgrades: {},
+      armedBoosters: { headstart: true, startShield: false },
+    });
+    engine.startRun();
+    internal.updateCountdown(1.0, 2.0);
+    expect(internal.phase).toBe('playing');
+    expect(latestHud.phase).toBe('playing');
+    expect(consumed).toEqual([['headstart', 'startShield'], ['headstart']]);
+
+    engine.dispose();
+  });
+
+  it('does not save bestScore/bestDistance on pause or aborted quit and restores prior records unless run genuinely ends', () => {
+    const container = installDomEnv();
+    window.localStorage.setItem(TUNING.HIGH_SCORE_KEY, '1000');
+    window.localStorage.setItem(TUNING.HIGH_DIST_KEY, '200');
+
+    let latestHud!: HudSnapshot;
+    const engine = new RunnerEngine(container, (snap) => {
+      latestHud = snap;
+    });
+
+    const internal = engine as unknown as {
+      phase: string;
+      score: number;
+      distance: number;
+      bestScore: number;
+      bestDistance: number;
+      obstacles: unknown[];
+      collectibles: unknown[];
+      updatePlaying: (dt: number, elapsed: number) => void;
+      triggerCrash: () => void;
+      finalizeGameOver: () => void;
+    };
+
+    // 1. Beat best record mid-run, pause, then quit -> must restore 1000 / 200 and not overwrite localStorage
+    engine.startRun();
+    internal.phase = 'playing';
+    internal.obstacles = [];
+    internal.collectibles = [];
+    internal.score = 2400;
+    internal.distance = 450;
+    internal.updatePlaying(0.02, 1.0);
+    expect(internal.bestScore).toBeGreaterThan(2400);
+    expect(internal.bestDistance).toBeGreaterThan(450);
+
+    engine.togglePause();
+    expect(internal.phase).toBe('paused');
+    expect(window.localStorage.getItem(TUNING.HIGH_SCORE_KEY)).toBe('1000');
+    expect(window.localStorage.getItem(TUNING.HIGH_DIST_KEY)).toBe('200');
+
+    engine.returnToTitle();
+    expect(latestHud.bestScore).toBe(1000);
+    expect(latestHud.bestDistance).toBe(200);
+    expect(window.localStorage.getItem(TUNING.HIGH_SCORE_KEY)).toBe('1000');
+    expect(window.localStorage.getItem(TUNING.HIGH_DIST_KEY)).toBe('200');
+
+    // 2. Crash -> revive -> beat record -> quit -> restores 1000 / 200 in both HUD and localStorage
+    engine.startRun();
+    internal.phase = 'playing';
+    internal.score = 1600;
+    internal.distance = 310;
+    internal.updatePlaying(0.02, 2.0);
+    internal.triggerCrash();
+    internal.phase = 'revivePrompt';
+    expect(engine.reviveRun()).toBe(true);
+    internal.score = 2200;
+    internal.distance = 420;
+    internal.updatePlaying(0.02, 3.0);
+    engine.togglePause();
+    engine.returnToTitle();
+    expect(latestHud.bestScore).toBe(1000);
+    expect(latestHud.bestDistance).toBe(200);
+    expect(window.localStorage.getItem(TUNING.HIGH_SCORE_KEY)).toBe('1000');
+    expect(window.localStorage.getItem(TUNING.HIGH_DIST_KEY)).toBe('200');
+
+    // 3. Genuine game over persists new record
+    engine.startRun();
+    internal.phase = 'playing';
+    internal.score = 3200;
+    internal.distance = 610;
+    internal.updatePlaying(0.02, 4.0);
+    internal.finalizeGameOver();
+    expect(Number(window.localStorage.getItem(TUNING.HIGH_SCORE_KEY))).toBeGreaterThanOrEqual(3200);
+    expect(Number(window.localStorage.getItem(TUNING.HIGH_DIST_KEY))).toBeGreaterThanOrEqual(610);
 
     engine.dispose();
   });
