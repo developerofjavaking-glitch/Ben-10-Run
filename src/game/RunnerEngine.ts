@@ -451,6 +451,7 @@ export class RunnerEngine {
   private slideTimer = 0;
   private squashY = 1;
   private leanX = 0;
+  private flightCamRoll = 0;
   private sideBounceCooldown = 0;
   private dizzyTimer = 0;
   private dizzyDir: -1 | 1 = 1;
@@ -1479,6 +1480,7 @@ export class RunnerEngine {
     this.slideTimer = 0;
     this.squashY = 1;
     this.leanX = 0;
+    this.flightCamRoll = 0;
     this.sideBounceCooldown = 0;
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
@@ -1721,6 +1723,7 @@ export class RunnerEngine {
     this.slideTimer = 0;
     this.jumpBuffer = 0;
     this.slideBuffer = 0;
+    this.flightCamRoll = 0;
     this.sideBounceCooldown = 0;
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
@@ -1996,7 +1999,10 @@ export class RunnerEngine {
       this.slideTimer = 0;
       this.dizzyTimer = 0;
       this.velY = 0;
-      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xf97316, 22, 10);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0.25, 0xf97316, 18, 10.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.05, 0.25, 0xfacc15, 14, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.15, 0.2, 0x65ff2e, 10, 8.5);
       if (!wasFlying) {
         // Seed initial skyway orb stream along seeded lanes
         let skyLane = this.lane;
@@ -2463,6 +2469,8 @@ export class RunnerEngine {
       this.jetpackTimer = Math.max(0, this.jetpackTimer - dt);
       if (wasFlying && this.jetpackTimer === 0) {
         this.postJetpackGrace = 0.85;
+        this.particles.spawn(this.playerX, this.playerY + 1.1, 0.2, 0x7dd3fc, 12, 6.5);
+        this.particles.spawn(this.playerX, this.playerY + 1.0, 0.25, 0xfacc15, 8, 5.5);
       }
     }
     if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
@@ -3043,7 +3051,8 @@ export class RunnerEngine {
         this.minAirJumpDelay = 0;
         this.velY = 0;
         const climbDamp = this.upgradeLevels.jetpack >= 4 ? 15 : 8;
-        this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, climbDamp, stepDt);
+        const hoverTargetY = 4.6 + Math.sin(subElapsed * 4.2) * 0.12;
+        this.playerY = THREE.MathUtils.damp(this.playerY, hoverTargetY, climbDamp, stepDt);
         this.isGrounded = false;
       } else {
         if (this.isGrounded) {
@@ -3638,16 +3647,18 @@ export class RunnerEngine {
     );
 
     const accentHex = isSurging ? 0xfacc15 : this.getFormAccentHex(this.activeForm);
-    this.heroLight.color.setHex(accentHex);
+    this.heroLight.color.setHex(isFlying ? 0xfb923c : accentHex);
     this.heroLight.position.set(this.playerX, this.playerY + 1.5, 0.8);
-    this.heroLight.intensity = isSurging ? 2.0 : 1.7;
+    this.heroLight.intensity = isSurging ? 2.0 : isFlying ? 2.2 : 1.7;
 
     const lineIntensity = isSurging
       ? 0.8
-      : isTurbo || isFlying || this.activeForm === 'xlr8'
-        ? 0.72
-        : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));
-    this.speedLines.update(dt, lineIntensity, accentHex);
+      : isFlying
+        ? 0.88
+        : isTurbo || this.activeForm === 'xlr8'
+          ? 0.72
+          : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));
+    this.speedLines.update(dt, lineIntensity, isFlying ? 0x7dd3fc : accentHex);
 
     const dizzyIntensity = this.dizzyTimer > 0 ? Math.min(1, this.dizzyTimer / 0.45) : 0;
 
@@ -3671,8 +3682,14 @@ export class RunnerEngine {
         this.particles.spawn(this.playerX, this.playerY + 1.65, 0.2, 0xfacc15, 2, 3.2);
       } else if (isSurging && Math.random() < dt * 32) {
         this.particles.spawn(this.playerX, this.playerY + 0.9, 0.45, 0xfacc15, 2, 4.5);
-      } else if (isFlying && Math.random() < dt * 36) {
-        this.particles.spawn(this.playerX, this.playerY + 0.7, 0.4, 0xf97316, 2, 4.5);
+      } else if (isFlying) {
+        if (Math.random() < dt * 34) {
+          this.particles.spawn(this.playerX - 0.2, this.playerY + 0.92, 0.45, 0xf97316, 2, 4.8, 0.25);
+          this.particles.spawn(this.playerX + 0.2, this.playerY + 0.92, 0.45, 0xfacc15, 2, 4.8, 0.25);
+        }
+        if (Math.random() < dt * 18) {
+          this.particles.spawn(this.playerX, this.playerY + 1.0, 0.55, accentHex, 1, 5.2, 0.12);
+        }
       } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
         this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
       } else if (this.activeForm !== 'ben' && Math.random() < dt * 26) {
@@ -3682,16 +3699,19 @@ export class RunnerEngine {
       }
     }
 
-    // Dynamic chase camera + speed FOV widening + decaying shake
+    // Dynamic chase camera + speed FOV widening + flight launch surge & banking
+    const jetElapsed = isFlying ? Math.max(0, this.jetpackDuration - this.jetpackTimer) : 99;
     const targetFov = isSurging
       ? 75
-      : isFlying || isTurbo
-        ? 73
-        : this.activeForm === 'xlr8'
-          ? 72
-          : this.activeForm === 'heatblast'
-            ? 66
-            : 60 + (this.currentSpeed - 19) * 0.42;
+      : isFlying
+        ? (jetElapsed < 0.45 ? 77 : 73)
+        : isTurbo
+          ? 73
+          : this.activeForm === 'xlr8'
+            ? 72
+            : this.activeForm === 'heatblast'
+              ? 66
+              : 60 + (this.currentSpeed - 19) * 0.42;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -3704,10 +3724,15 @@ export class RunnerEngine {
     const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamX;
     const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamY;
 
-    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.2 : 7.1);
+    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + sy, isFlying ? 8.15 : 7.1);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
     _lookTarget.set(this.playerX * 0.72, 1.55 + this.playerY * 0.85, -8.5);
     this.camera.lookAt(_lookTarget);
+    const targetCamRoll = isFlying && !this.reducedMotion ? -this.leanX * 0.12 : 0;
+    this.flightCamRoll = THREE.MathUtils.damp(this.flightCamRoll, targetCamRoll, 9, dt);
+    if (Math.abs(this.flightCamRoll) > 0.0004 && typeof this.camera.rotateZ === 'function') {
+      this.camera.rotateZ(this.flightCamRoll);
+    }
 
     this.hudSyncAccum += dt;
     if (this.hudSyncAccum >= 0.06) {

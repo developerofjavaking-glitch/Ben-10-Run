@@ -1466,34 +1466,228 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     return m;
   };
 
-  // 1) Jetpack backpack + flickering flame cones
+  // 1) Omnitrix Aero-Jetpack: armored reactor core, deployable swept wings, gimbaled twin thrusters,
+  // multi-layer additive plasma plumes, Mach shockwave rings, and wingtip contrails
   const jetpackRig = new THREE.Group();
   jetpackRig.position.set(0, 1.18, 0.26);
   jetpackRig.visible = false;
+
+  const jpArmorMat = trackRigMat(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.82 })
+  );
   const jpSteelMat = trackRigMat(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.88 })
+  );
+  const jpNozzleMat = trackRigMat(
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.36, metalness: 0.9 })
+  );
+  const jpCoreFlameMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
   const jpFlameMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
+    new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
   );
-  const jpPodGeo = trackRigGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.48, 10));
-  const jpFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.11, 0.45, 10));
-  const jpFlames: THREE.Mesh[] = [];
-  [-0.14, 0.14].forEach((px) => {
-    const pod = new THREE.Mesh(jpPodGeo, jpSteelMat);
-    pod.position.set(px, 0, 0);
-    jetpackRig.add(pod);
+  const jpPlasmaMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x65ff2e,
+      transparent: true,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const jpShockRingMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const jpTrailMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
 
-    const cap = new THREE.Mesh(trackRigGeo(new THREE.SphereGeometry(0.11, 8, 8)), mats.heroAccentGlow);
-    cap.position.set(px, 0.24, 0);
-    jetpackRig.add(cap);
+  // Central chassis & Omnitrix reactor core facing the chase camera
+  const jpChassis = new THREE.Mesh(trackRigGeo(makeRoundedBox(0.30, 0.44, 0.16, 0.04)), jpArmorMat);
+  jetpackRig.add(jpChassis);
 
-    const flame = new THREE.Mesh(jpFlameGeo, jpFlameMat);
-    flame.rotation.x = Math.PI;
-    flame.position.set(px, -0.44, 0);
-    jetpackRig.add(flame);
-    jpFlames.push(flame);
+  const jpUpperCowl = new THREE.Mesh(trackRigGeo(makeRoundedBox(0.24, 0.16, 0.18, 0.03)), jpSteelMat);
+  jpUpperCowl.position.set(0, 0.18, 0.01);
+  jetpackRig.add(jpUpperCowl);
+
+  const jpReactorBezel = new THREE.Mesh(
+    trackRigGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16)),
+    jpNozzleMat
+  );
+  jpReactorBezel.rotation.x = Math.PI / 2;
+  jpReactorBezel.position.set(0, 0.02, 0.09);
+  jetpackRig.add(jpReactorBezel);
+
+  const jpReactorDial = new THREE.Mesh(
+    trackRigGeo(new THREE.CylinderGeometry(0.082, 0.082, 0.06, 16)),
+    mats.omnitrixDial
+  );
+  jpReactorDial.rotation.x = Math.PI / 2;
+  jpReactorDial.position.set(0, 0.02, 0.10);
+  jetpackRig.add(jpReactorDial);
+
+  // Deployable left/right swept delta wings + wingtip plasma strips + contrails
+  const jpWingShape = new THREE.Shape();
+  jpWingShape.moveTo(0, 0.14);
+  jpWingShape.lineTo(0.58, -0.14);
+  jpWingShape.lineTo(0.54, -0.27);
+  jpWingShape.lineTo(0.08, -0.11);
+  jpWingShape.closePath();
+  const jpWingGeo = trackRigGeo(
+    new THREE.ExtrudeGeometry(jpWingShape, {
+      depth: 0.035,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 2,
+    })
+  );
+  const jpWingEdgeGeo = trackRigGeo(new THREE.BoxGeometry(0.045, 0.24, 0.045));
+  const jpContrailGeo = trackRigGeo(new THREE.ConeGeometry(0.038, 1.35, 8));
+  const jpWings: { pivot: THREE.Group; side: -1 | 1; contrail: THREE.Mesh }[] = [];
+
+  ([-1, 1] as const).forEach((side) => {
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(side * 0.14, 0.12, 0.03);
+
+    const wingMesh = new THREE.Mesh(jpWingGeo, jpArmorMat);
+    wingMesh.scale.x = side;
+    wingMesh.rotation.x = 0.28;
+    wingMesh.position.set(0, 0, -0.02);
+    wingPivot.add(wingMesh);
+
+    const wingTipGlow = new THREE.Mesh(jpWingEdgeGeo, mats.heroAccentGlow);
+    wingTipGlow.position.set(side * 0.56, -0.19, 0.06);
+    wingTipGlow.rotation.z = side * 0.16;
+    wingPivot.add(wingTipGlow);
+
+    const contrail = new THREE.Mesh(jpContrailGeo, jpTrailMat);
+    contrail.rotation.x = -Math.PI / 2;
+    contrail.position.set(side * 0.57, -0.20, 0.76);
+    wingPivot.add(contrail);
+
+    jetpackRig.add(wingPivot);
+    jpWings.push({ pivot: wingPivot, side, contrail });
   });
+
+  // Shoulder aero-slipstream wind streaks
+  const jpWindStreakGeo = trackRigGeo(new THREE.BoxGeometry(0.022, 0.022, 1.05));
+  const jpWindStreaks: { mesh: THREE.Mesh; side: -1 | 1; phase: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
+    const streak = new THREE.Mesh(jpWindStreakGeo, jpTrailMat);
+    jetpackRig.add(streak);
+    jpWindStreaks.push({ mesh: streak, side, phase: i * 0.25 });
+  }
+
+  // Twin gimbaled rocket thruster pods + 3-layer additive plumes + Mach shock rings
+  const jpPodGeo = trackRigGeo(new THREE.CylinderGeometry(0.098, 0.112, 0.44, 14));
+  const jpIntakeGeo = trackRigGeo(new THREE.SphereGeometry(0.098, 12, 10));
+  const jpCollarGeo = trackRigGeo(new THREE.TorusGeometry(0.105, 0.022, 8, 16));
+  const jpBellGeo = trackRigGeo(new THREE.CylinderGeometry(0.082, 0.132, 0.15, 14));
+  const jpAfterburnerGeo = trackRigGeo(new THREE.CircleGeometry(0.105, 14));
+  const jpCoreFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.064, 0.54, 10));
+  const jpOuterFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.125, 0.92, 12));
+  const jpPlasmaFlameGeo = trackRigGeo(new THREE.ConeGeometry(0.168, 1.12, 12));
+  const jpShockGeo = trackRigGeo(new THREE.TorusGeometry(0.115, 0.018, 6, 16));
+
+  const jpPods: {
+    group: THREE.Group;
+    side: -1 | 1;
+    coreFlame: THREE.Mesh;
+    outerFlame: THREE.Mesh;
+    plasmaFlame: THREE.Mesh;
+    afterburner: THREE.Mesh;
+    shockRings: { mesh: THREE.Mesh; phase: number }[];
+  }[] = [];
+
+  ([-1, 1] as const).forEach((side, podIdx) => {
+    const podGroup = new THREE.Group();
+    podGroup.position.set(side * 0.185, -0.02, 0.03);
+    podGroup.rotation.set(0.22, 0, side * 0.08);
+
+    const pod = new THREE.Mesh(jpPodGeo, jpSteelMat);
+    podGroup.add(pod);
+
+    const cap = new THREE.Mesh(jpIntakeGeo, mats.heroAccentGlow);
+    cap.position.set(0, 0.22, 0);
+    podGroup.add(cap);
+
+    const collar = new THREE.Mesh(jpCollarGeo, mats.heroAccentGlow);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.14, 0);
+    podGroup.add(collar);
+
+    const bell = new THREE.Mesh(jpBellGeo, jpNozzleMat);
+    bell.position.set(0, -0.26, 0);
+    podGroup.add(bell);
+
+    const afterburner = new THREE.Mesh(jpAfterburnerGeo, jpCoreFlameMat);
+    afterburner.rotation.x = Math.PI / 2;
+    afterburner.position.set(0, -0.33, 0);
+    podGroup.add(afterburner);
+
+    const coreFlame = new THREE.Mesh(jpCoreFlameGeo, jpCoreFlameMat);
+    coreFlame.rotation.x = Math.PI;
+    coreFlame.position.set(0, -0.58, 0);
+    podGroup.add(coreFlame);
+
+    const outerFlame = new THREE.Mesh(jpOuterFlameGeo, jpFlameMat);
+    outerFlame.rotation.x = Math.PI;
+    outerFlame.position.set(0, -0.76, 0);
+    podGroup.add(outerFlame);
+
+    const plasmaFlame = new THREE.Mesh(jpPlasmaFlameGeo, jpPlasmaMat);
+    plasmaFlame.rotation.x = Math.PI;
+    plasmaFlame.position.set(0, -0.84, 0);
+    podGroup.add(plasmaFlame);
+
+    const shockRings: { mesh: THREE.Mesh; phase: number }[] = [];
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(jpShockGeo, jpShockRingMat);
+      ring.rotation.x = Math.PI / 2;
+      podGroup.add(ring);
+      shockRings.push({ mesh: ring, phase: (r / 3 + podIdx * 0.16) % 1 });
+    }
+
+    jetpackRig.add(podGroup);
+    jpPods.push({
+      group: podGroup,
+      side,
+      coreFlame,
+      outerFlame,
+      plasmaFlame,
+      afterburner,
+      shockRings,
+    });
+  });
+
   wrapper.add(jetpackRig);
 
   // 2) Energy Shield Forcefield Dome
@@ -1855,6 +2049,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   ];
   let activeForm: HeroForm = 'ben';
   let runPhase = 0;
+  let jetpackFlightTime = 0;
+  let jetpackLastLean = 0;
 
   const setForm = (form: HeroForm) => {
     activeForm = form;
@@ -1876,10 +2072,74 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     elapsed: number
   ) => {
     jetpackRig.visible = opts.jetpack;
-    if (opts.jetpack) {
-      const flicker = 0.85 + Math.sin(elapsed * 42) * 0.25;
-      for (let i = 0; i < jpFlames.length; i++) {
-        jpFlames[i].scale.set(1, flicker, 1);
+    if (!opts.jetpack) {
+      jetpackFlightTime = 0;
+    } else {
+      const takeoffT = Math.min(1, jetpackFlightTime / 0.42);
+      const wingDeploy = 1 - Math.pow(1 - takeoffT, 3);
+      const ignitionSurge = 1 + (1 - takeoffT) * 0.72;
+      const bank = jetpackLastLean;
+
+      // Spin reactor dial on back & sync outer plasma sheath tint with active hero accent
+      jpReactorDial.rotation.y = elapsed * 6.5;
+      jpPlasmaMat.color.copy(mats.heroAccentGlow.color);
+      jpPlasmaMat.opacity = 0.44 + Math.sin(elapsed * 26) * 0.1;
+
+      // Deployable swept aero-wings + banking flex + wingtip contrails
+      for (let i = 0; i < jpWings.length; i++) {
+        const w = jpWings[i];
+        const foldAngle = (1 - wingDeploy) * 1.15;
+        const bankFlex = bank * 0.35;
+        w.pivot.rotation.y = w.side * -foldAngle;
+        w.pivot.rotation.z = w.side * (0.06 - foldAngle * 0.45) + bankFlex;
+        const trailLen = (0.75 + wingDeploy * 0.55 + Math.abs(bank) * 0.9) * (0.88 + Math.sin(elapsed * 24 + i) * 0.14);
+        w.contrail.scale.set(1, trailLen, 1);
+        w.contrail.position.z = 0.76 * trailLen;
+      }
+
+      // Shoulder aero-slipstream ribbons rushing past
+      for (let i = 0; i < jpWindStreaks.length; i++) {
+        const st = jpWindStreaks[i];
+        const t = (elapsed * 3.8 + st.phase) % 1;
+        st.mesh.position.set(
+          st.side * (0.44 + (i > 1 ? 0.22 : 0.04)),
+          0.16 - t * 0.25 + (i > 1 ? -0.14 : 0.08),
+          -0.45 + t * 2.1
+        );
+        const sLen = Math.sin(t * Math.PI);
+        st.mesh.scale.set(0.8, 0.8, Math.max(0.05, sLen * 1.25));
+      }
+
+      // Twin gimbaled rocket pods, 3-layer flames & traveling Mach shock rings
+      for (let i = 0; i < jpPods.length; i++) {
+        const pod = jpPods[i];
+        const gimbalZ = pod.side * 0.08 - bank * 0.38;
+        const gimbalX = 0.24 + (1 - takeoffT) * 0.16 + Math.sin(elapsed * 16 + i) * 0.03;
+        pod.group.rotation.set(gimbalX, 0, gimbalZ);
+
+        const flickerA = 0.88 + Math.sin(elapsed * 52 + i * 2.1) * 0.22 + Math.cos(elapsed * 79) * 0.08;
+        const flickerB = 0.90 + Math.cos(elapsed * 46 + i * 1.7) * 0.24;
+        const flameLen = flickerA * ignitionSurge;
+        const flameRad = 0.92 + Math.sin(elapsed * 64 + i) * 0.12 + (1 - takeoffT) * 0.25;
+
+        pod.coreFlame.scale.set(flameRad, flameLen * 1.08, flameRad);
+        pod.coreFlame.position.y = -0.34 - 0.24 * flameLen;
+
+        pod.outerFlame.scale.set(flameRad * 1.04, flickerB * ignitionSurge * 1.12, flameRad * 1.04);
+        pod.outerFlame.position.y = -0.36 - 0.42 * flickerB * ignitionSurge;
+
+        pod.plasmaFlame.scale.set(flameRad * 1.08, flameLen * 1.18, flameRad * 1.08);
+        pod.plasmaFlame.position.y = -0.38 - 0.48 * flameLen;
+
+        pod.afterburner.scale.setScalar(0.92 + Math.sin(elapsed * 55 + i) * 0.18);
+
+        for (let r = 0; r < pod.shockRings.length; r++) {
+          const sr = pod.shockRings[r];
+          const rt = (elapsed * 5.2 + sr.phase) % 1;
+          sr.mesh.position.set(0, -0.36 - rt * 1.15 * ignitionSurge, 0);
+          const ringScale = 0.62 + rt * 0.95;
+          sr.mesh.scale.set(ringScale, ringScale, 1);
+        }
       }
     }
 
@@ -2016,23 +2276,66 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
     if (isFlying) {
       koStarsRig.visible = false;
-      // Jetpack high-altitude hover/flight pose
-      const hoverBob = Math.sin(elapsed * 8) * 0.06;
-      hero.bodyPivot.position.y = 0.94 + hoverBob;
-      hero.bodyPivot.rotation.set(-0.42, Math.PI, leanX * 1.2);
-      hero.leftArm.rotation.set(-0.9, 0, -0.35);
-      hero.rightArm.rotation.set(-0.9, 0, 0.35);
-      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(-0.7, 0, -0.45);
-      if (hero.extraRightArm) hero.extraRightArm.rotation.set(-0.7, 0, 0.45);
-      hero.leftLeg.rotation.set(0.32, 0, 0);
-      hero.rightLeg.rotation.set(0.18, 0, 0);
-      hero.headGroup.rotation.set(0.35, 0, 0);
+      jetpackFlightTime += dt;
+      jetpackLastLean = leanX;
+
+      const takeoffT = Math.min(1, jetpackFlightTime / 0.42);
+      const takeoffEase = 1 - Math.pow(1 - takeoffT, 3);
+      // Sleek superhero aerial flight pitch + dynamic hover weave + turn banking
+      const hoverBob = Math.sin(elapsed * 5.4) * 0.065 + Math.cos(elapsed * 9.2) * 0.022;
+      const flightPitch = THREE.MathUtils.lerp(-0.24, -0.62, takeoffEase) + Math.sin(elapsed * 4.5) * 0.035;
+      const flightRoll = leanX * 1.48;
+      const bodyY = 0.96 + hoverBob;
+
+      hero.bodyPivot.position.y = bodyY;
+      hero.bodyPivot.rotation.set(flightPitch, Math.PI, flightRoll);
+
+      // Heroic superhero flight pose: lead arm reaching forward, trailing arm angled back for aero control
+      const armBuffet = Math.sin(elapsed * 11) * 0.06;
+      hero.leftArm.rotation.set(-2.32 + armBuffet, 0, -0.18 + leanX * 0.28);
+      hero.rightArm.rotation.set(0.46 - armBuffet, 0, 0.36 + leanX * 0.34);
+      if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0.55 + armBuffet, 0, -0.45 + leanX * 0.3);
+      if (hero.extraRightArm) hero.extraRightArm.rotation.set(0.55 - armBuffet, 0, 0.45 + leanX * 0.3);
+
+      // Streamlined staggered legs with high-speed slipstream flutter
+      const legFlutter = Math.sin(elapsed * 8.5) * 0.075;
+      hero.leftLeg.rotation.set(0.28 + legFlutter, 0, -0.05);
+      hero.rightLeg.rotation.set(0.54 - legFlutter, 0, 0.05);
+
+      // Head lifted looking ahead down the skyway and banking slightly into turns
+      hero.headGroup.rotation.set(0.56 - (1 - takeoffEase) * 0.2, -leanX * 0.55, -leanX * 0.22);
+
+      if (hero.wingsGroup) {
+        const wingBeat = Math.sin(elapsed * 42) * 0.22;
+        hero.wingsGroup.rotation.x = wingBeat;
+        hero.wingsGroup.scale.set(1, 1 + wingBeat * 0.16, 1);
+      }
       if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = Math.sin(elapsed * 6) * 0.15;
+        hero.tailGroup.rotation.y = Math.sin(elapsed * 10) * 0.24 - leanX * 0.4;
+      }
+      if (hero.flameParts) {
+        for (let idx = 0; idx < hero.flameParts.length; idx++) {
+          hero.flameParts[idx].scale.setScalar(1.18 + Math.sin(elapsed * 24 + idx * 1.4) * 0.2);
+        }
       }
       hero.bodyPivot.scale.set(1, 1, 1);
+
+      // Lock jetpack rig flush onto the tilted hero's back & match banking roll
+      const torsoHeight = activeForm === 'fourarms' ? 0.45 : 0.38;
+      const backDist = activeForm === 'fourarms' ? 0.31 : activeForm === 'wildmutt' ? 0.30 : 0.24;
+      const sinP = Math.sin(flightPitch);
+      const cosP = Math.cos(flightPitch);
+      jetpackRig.position.set(
+        -Math.sin(flightRoll) * 0.16,
+        bodyY + cosP * torsoHeight - sinP * backDist,
+        sinP * torsoHeight + cosP * backDist
+      );
+      jetpackRig.rotation.set(flightPitch, 0, -flightRoll);
+      jetpackRig.scale.setScalar(activeForm === 'fourarms' ? 1.14 : 1.0);
       return;
     }
+    jetpackFlightTime = 0;
+    jetpackLastLean = 0;
 
     const dAmt = dizzyIntensity > 0.001 ? Math.min(1, dizzyIntensity) : 0;
     const headSpinYaw = dAmt > 0 ? Math.sin(elapsed * 16) * 0.72 * dAmt * dizzyDir : 0;
