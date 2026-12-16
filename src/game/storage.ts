@@ -39,7 +39,12 @@ export function safeGetItem(key: string): string | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const value = window.localStorage.getItem(key);
-      if (value !== null) return value;
+      if (value === null) {
+        memoryStorage.delete(key);
+      } else {
+        memoryStorage.set(key, value);
+      }
+      return value;
     }
   } catch {
     notifyStorageFallback();
@@ -75,6 +80,23 @@ export function safeRemoveItem(key: string): boolean {
   }
   memoryOverrideKeys.add(key);
   return false;
+}
+
+export function syncExternalStorageEvent(
+  key: string | null,
+  newValue?: string | null
+): void {
+  if (key === null) {
+    memoryStorage.clear();
+    memoryOverrideKeys.clear();
+    return;
+  }
+  memoryOverrideKeys.delete(key);
+  if (newValue == null) {
+    memoryStorage.delete(key);
+  } else {
+    memoryStorage.set(key, newValue);
+  }
 }
 
 export function resetStorageFallbackForTests(): void {

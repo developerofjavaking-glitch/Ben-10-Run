@@ -35,6 +35,7 @@ import {
   safeGetItem,
   safeRemoveItem,
   safeSetItem,
+  syncExternalStorageEvent,
 } from '../storage';
 import {
   buildWaveSpecs,
@@ -350,6 +351,34 @@ describe('resilient storage & wave passability invariants', () => {
     expect(safeGetItem('ben10run_quota_key')).toBe('persisted');
   });
 
+  it('does not return stale memory cache when localStorage keys are deleted or cleared externally', () => {
+    const store = new Map<string, string>();
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+
+    expect(safeSetItem('ben10run_ext_key', 'cached')).toBe(true);
+    expect(safeGetItem('ben10run_ext_key')).toBe('cached');
+
+    // Simulate another tab / DevTools deleting the key directly from localStorage
+    store.delete('ben10run_ext_key');
+    expect(safeGetItem('ben10run_ext_key')).toBeNull();
+
+    // Simulate external localStorage.clear() storage event (e.key === null)
+    expect(safeSetItem('ben10run_ext_key', 'cached_again')).toBe(true);
+    store.clear();
+    syncExternalStorageEvent(null);
+    expect(safeGetItem('ben10run_ext_key')).toBeNull();
+  });
+
   it('never generates moving_train below MOVING_TRAIN_MIN_DIST and always leaves at least one open lane', () => {
     const scratch: [number, number, number] = [0, 1, 2];
     for (const dist of [0, 150, 350, 500, 1200]) {
@@ -652,8 +681,48 @@ describe('mid-run recovery, aborted pause-quit exploit prevention, welcome pack 
     );
     expect(afterLateFinish.coins).toBe(140);
   });
+
+  it('prevents two-tab double claims on claimDailyStreak and claimWelcomeBonus before storage events arrive', () => {
+    const store = new Map<string, string>();
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+
+    const now = new Date(2026, 11, 16, 12, 0, 0);
+    const tabAState = loadProgression(now);
+    const tabBStaleState = { ...tabAState };
+
+    const afterTabAStreak = claimDailyStreak(tabAState, now);
+    expect(afterTabAStreak).not.toBeNull();
+    expect(afterTabAStreak!.coins).toBe(120 + DAILY_STREAK_REWARDS[0]);
+
+    // Tab B has not yet received the storage event and attempts to claim with stale state
+    const afterTabBStreak = claimDailyStreak(tabBStaleState, now);
+    expect(afterTabBStreak).toBeNull();
+    expect(loadProgression(now).coins).toBe(120 + DAILY_STREAK_REWARDS[0]);
+
+    // Repeat for welcome bonus: Tab A claims first, Tab B with stale state must be rejected
+    const tabBStaleAfter = { ...tabBStaleState };
+    const afterTabAWelcome = claimWelcomeBonus(afterTabAStreak!, now);
+    expect(afterTabAWelcome).not.toBeNull();
+    expect(afterTabAWelcome!.welcomeDay).toBe(1);
+    expect(afterTabAWelcome!.coins).toBe(
+      120 + DAILY_STREAK_REWARDS[0] + WELCOME_BONUS_REWARDS[0].coins
+    );
+
+    const afterTabBWelcome = claimWelcomeBonus(tabBStaleAfter, now);
+    expect(afterTabBWelcome).toBeNull();
+    expect(loadProgression(now).welcomeDay).toBe(1);
+    expect(loadProgression(now).coins).toBe(
+      120 + DAILY_STREAK_REWARDS[0] + WELCOME_BONUS_REWARDS[0].coins
+    );
+  });
 });
-
-
-
-

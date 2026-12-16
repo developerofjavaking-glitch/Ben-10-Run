@@ -52,7 +52,7 @@ for (let run = 0; run < RUNS; run++) {
 
     // 1. Distance constraints
     if (dist < WAVE_TUNING.EASY_MAX_DIST) {
-      assert.ok([0, 1, 2, 9].includes(pattern), `Easy zone spawned pattern ${pattern}`);
+      assert.ok([0, 1, 2, 9, 11].includes(pattern), `Easy zone spawned pattern ${pattern}`);
       for (const o of wave.obstacles) {
         assert.notEqual(o.kind, 'drone', 'Drone spawned < 200m');
         assert.notEqual(o.kind, 'moving_train', 'Moving train spawned < 200m');

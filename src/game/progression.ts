@@ -1227,16 +1227,31 @@ export function getDailyStreakStatus(
   };
 }
 
+function resolveLatestProgression(
+  current: ProgressionState,
+  now: Date = new Date()
+): ProgressionState {
+  const raw = safeGetItem(STORAGE_KEY);
+  if (!raw) return current;
+  try {
+    JSON.parse(raw);
+    return loadProgression(now);
+  } catch {
+    return current;
+  }
+}
+
 export function claimDailyStreak(
   current: ProgressionState,
   now: Date = new Date()
 ): ProgressionState | null {
-  const status = getDailyStreakStatus(current, now);
+  const base = resolveLatestProgression(current, now);
+  const status = getDailyStreakStatus(base, now);
   if (!status.canClaim) return null;
   const today = getTodayDateKey(now);
   const next: ProgressionState = {
-    ...current,
-    coins: current.coins + status.reward,
+    ...base,
+    coins: base.coins + status.reward,
     streakDay: status.nextDay,
     lastStreakClaimDate: today,
   };
@@ -1289,17 +1304,18 @@ export function claimWelcomeBonus(
   current: ProgressionState,
   now: Date = new Date()
 ): ProgressionState | null {
-  const status = getWelcomeBonusStatus(current, now);
+  const base = resolveLatestProgression(current, now);
+  const status = getWelcomeBonusStatus(base, now);
   if (status.completed || !status.canClaimToday || !status.reward) return null;
   const today = getTodayDateKey(now);
-  const nextBoosters = { ...current.boosters };
+  const nextBoosters = { ...base.boosters };
   if (status.reward.booster && status.reward.boosterCount) {
     nextBoosters[status.reward.booster] =
       (nextBoosters[status.reward.booster] ?? 0) + status.reward.boosterCount;
   }
   const next: ProgressionState = {
-    ...current,
-    coins: current.coins + status.reward.coins,
+    ...base,
+    coins: base.coins + status.reward.coins,
     boosters: nextBoosters,
     welcomeDay: status.nextDay,
     welcomeLastClaimDate: today,

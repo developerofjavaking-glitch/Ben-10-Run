@@ -83,7 +83,7 @@ import type {
   RunnerEngine,
 } from './game/RunnerEngine';
 import { GameSettings, loadSettings, saveSettings } from './game/settings';
-import { onStorageFallback } from './game/storage';
+import { onStorageFallback, syncExternalStorageEvent } from './game/storage';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -455,7 +455,9 @@ export default function App() {
     soundManager.setHapticsEnabled(settingsRef.current.hapticsEnabled);
 
     const handleStorageSync = (e: StorageEvent) => {
-      if (e.key === PROGRESSION_STORAGE_KEY) {
+      if (e.storageArea && e.storageArea !== window.localStorage) return;
+      if (e.key === PROGRESSION_STORAGE_KEY || e.key === null) {
+        syncExternalStorageEvent(e.key, e.newValue);
         const latest = loadProgression();
         progressionRef.current = latest;
         setProgression(latest);
@@ -753,7 +755,12 @@ export default function App() {
   const handleClaimDailyStreak = useCallback(() => {
     soundManager.unlock();
     const next = claimDailyStreak(progressionRef.current);
-    if (!next) return;
+    if (!next) {
+      const latest = loadProgression();
+      progressionRef.current = latest;
+      setProgression(latest);
+      return;
+    }
     progressionRef.current = next;
     setProgression(next);
     soundManager.play('transform');
@@ -897,7 +904,12 @@ export default function App() {
   const handleClaimWelcomeBonus = useCallback(() => {
     soundManager.unlock();
     const next = claimWelcomeBonus(progressionRef.current);
-    if (!next) return;
+    if (!next) {
+      const latest = loadProgression();
+      progressionRef.current = latest;
+      setProgression(latest);
+      return;
+    }
     progressionRef.current = next;
     setProgression(next);
     soundManager.play('transform');
