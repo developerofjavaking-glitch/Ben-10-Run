@@ -5,12 +5,22 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function normalizeBasePath(raw?: string): string {
+  if (!raw) return '/';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
 function resolveSiteOrigin(): string {
   const candidates = [
     process.env.VITE_SITE_URL,
     process.env.SITE_URL,
     process.env.URL,
     process.env.DEPLOY_PRIME_URL,
+    process.env.CF_PAGES_URL,
+    process.env.RENDER_EXTERNAL_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : undefined,
@@ -33,11 +43,15 @@ function resolveSiteOrigin(): string {
 }
 
 export default defineConfig(() => {
+  const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
   const siteOrigin = resolveSiteOrigin();
-  const ogImageUrl = siteOrigin ? `${siteOrigin}/og-image.jpg` : '/og-image.jpg';
-  const canonicalUrl = siteOrigin ? `${siteOrigin}/` : '';
+  const ogImageUrl = siteOrigin
+    ? `${siteOrigin}${basePath}og-image.jpg`
+    : `${basePath}og-image.jpg`;
+  const canonicalUrl = siteOrigin ? `${siteOrigin}${basePath}` : '';
 
   return {
+    base: basePath,
     plugins: [
       {
         name: 'social-share-meta',
@@ -59,7 +73,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'og-image.jpg', 'robots.txt'],
         manifest: {
-          id: '/',
+          id: basePath,
           name: 'Ben 10 Run',
           short_name: 'Ben 10 Run',
           description:
@@ -68,23 +82,23 @@ export default defineConfig(() => {
           background_color: '#070d12',
           display: 'standalone',
           orientation: 'portrait-primary',
-          start_url: '/',
-          scope: '/',
+          start_url: basePath,
+          scope: basePath,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${basePath}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${basePath}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${basePath}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -101,7 +115,7 @@ export default defineConfig(() => {
             'icon.svg',
             'favicon.ico',
           ],
-          globIgnores: ['src/**', '**/og-image.jpg', '**/*.gif', '**/*.webp'],
+          globIgnores: ['src/**', '**/og-image.jpg', '**/*.gif', '**/*.webp', '200.html', '404.html'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -182,6 +196,12 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+          // Generate SPA fallback HTML files for Surge.sh (200.html) and GitHub Pages (404.html)
+          const indexHtml = path.resolve(distDir, 'index.html');
+          if (fs.existsSync(indexHtml)) {
+            fs.copyFileSync(indexHtml, path.resolve(distDir, '200.html'));
+            fs.copyFileSync(indexHtml, path.resolve(distDir, '404.html'));
           }
         },
       },

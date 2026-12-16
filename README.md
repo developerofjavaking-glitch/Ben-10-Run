@@ -6,7 +6,7 @@
 
 **High-speed 3D Subway-Surfers-style endless runner built with React 19, TypeScript, Three.js, Motion, and Tailwind CSS v4.**
 
-Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), ride multi-car rooftops across **4 custom-rigged 3D express train classes**, upgrade **Lv. 1–5 Mastery Gear**, collect **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, battle **4 Rotating Bosses** across **5 Cycling Atmosphere Zones**, compete on **Daily Seeded Tracks**, and install/play offline as a full **PWA** on **Vercel** or **Netlify Drop**.
+Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), ride multi-car rooftops across **4 custom-rigged 3D express train classes**, upgrade **Lv. 1–5 Mastery Gear**, collect **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, battle **4 Rotating Bosses** across **5 Cycling Atmosphere Zones**, compete on **Daily Seeded Tracks**, and deploy anywhere as an offline **PWA** (**Vercel**, **Netlify / Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, or **GitHub Pages**).
 
 <p>
   <a href="./LICENSE"><img src="./src/assets/gif/badge.gif" alt="Badge" width="22" height="22" align="absmiddle" /></a>
@@ -17,7 +17,12 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Vitest-35%20Passing-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 35 Passing" />
   <a href="./vercel.json"><img src="https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel Ready" /></a>
-  <a href="./netlify.toml"><img src="https://img.shields.io/badge/Netlify%20Drop-Ready-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Drop Ready" /></a>
+  <a href="./netlify.toml"><img src="https://img.shields.io/badge/Netlify-Ready-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Ready" /></a>
+  <a href="./public/_headers"><img src="https://img.shields.io/badge/Cloudflare%20Pages-Ready-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages Ready" /></a>
+  <a href="./firebase.json"><img src="https://img.shields.io/badge/Firebase%20Hosting-Ready-FFCA28?style=for-the-badge&logo=firebase&logoColor=081018" alt="Firebase Hosting Ready" /></a>
+  <a href="./render.yaml"><img src="https://img.shields.io/badge/Render-Ready-46E3B7?style=for-the-badge&logo=render&logoColor=081018" alt="Render Ready" /></a>
+  <a href="./.github/workflows/deploy-pages.yml"><img src="https://img.shields.io/badge/GitHub%20Pages-Ready-222222?style=for-the-badge&logo=githubpages&logoColor=white" alt="GitHub Pages Ready" /></a>
+  <a href="#option-6--deploy-on-surgesh"><img src="https://img.shields.io/badge/Surge.sh-Ready-00A88F?style=for-the-badge" alt="Surge.sh Ready" /></a>
   <a href="./vite.config.ts"><img src="https://img.shields.io/badge/PWA-Offline%20Ready-38bdf8?style=for-the-badge" alt="PWA Offline" /></a>
   <a href="https://t.me/King_Boom_69"><img src="https://img.shields.io/badge/Developer-%40King__Boom__69-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Developer Telegram" /></a>
 </p>
@@ -59,7 +64,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 12. [Controls & Interactive 3D Lobby](#controls--interactive-3d-lobby)
 13. [Comprehensive Tuning & Settings Reference](#comprehensive-tuning--settings-reference)
 14. [Testing, 14,000-Wave Fairness Simulator & QA Checklist](#testing-14000-wave-fairness-simulator--qa-checklist)
-15. [Environment Variables & Deploy (Vercel / Netlify Drop)](#environment-variables--deploy-vercel--netlify-drop)
+15. [Environment Variables & Deploy (7 Hosting Platforms)](#environment-variables--deploy-7-hosting-platforms)
 16. [Local Development & Complete Project Structure](#local-development--complete-project-structure)
 17. [Troubleshooting & Browser Support](#troubleshooting--browser-support)
 18. [Developer & License (2027)](#developer--license-2027)
@@ -557,40 +562,122 @@ All core gameplay constants live in `TUNING` (`src/game/RunnerEngine.ts`), `WAVE
 
 ---
 
-## Environment Variables & Deploy (Vercel / Netlify Drop)
+## Environment Variables & Deploy (7 Hosting Platforms)
 
-This app is **100% static client-side** (no backend server or API keys required) and pre-configured for zero-config hosting on both **Vercel** and **Netlify**.
+This app is **100% static client-side** (no backend server or API keys required) and comes pre-configured with zero-config builds, SPA rewrites, and PWA cache headers for **Vercel**, **Netlify / Netlify Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, and **GitHub Pages**.
 
-### Optional Environment Variable (`.env.example`)
+| Platform | Config File / Fallback Included | Build Command | Publish Dir | Notes |
+| :--- | :--- | :--- | :---: | :--- |
+| **Vercel** | [`vercel.json`](./vercel.json) | `npm run build` | `dist` | Auto Vite preset, SPA rewrites &amp; PWA headers |
+| **Netlify / Drop** | [`netlify.toml`](./netlify.toml), `public/_headers`, `public/_redirects` | `npm run build` | `dist` | Drag-and-drop `dist/` or connect Git |
+| **Cloudflare Pages** | `public/_headers`, `public/_redirects` | `npm run build` | `dist` | Auto-resolves `CF_PAGES_URL` for OG meta |
+| **Firebase Hosting** | [`firebase.json`](./firebase.json) | `npm run build` | `dist` | Global CDN, SPA rewrite &amp; `sw.js` headers |
+| **Render** | [`render.yaml`](./render.yaml) | `npm ci && npm run build` | `dist` | Static Site Blueprint + `RENDER_EXTERNAL_URL` |
+| **Surge.sh** | Auto-generated `dist/200.html` (`vite.config.ts`) | `npm run build` | `dist` | Instant 1-command CLI static deploy |
+| **GitHub Pages** | [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) + `dist/404.html` | `npm run build` | `dist` | Supports root custom domains &amp; `/repo/` subpaths |
 
-Copy `.env.example` if you want to pin an explicit canonical site origin for build-time OpenGraph / Twitter Card tags:
+### Optional Environment Variables (`.env.example`)
+
+Copy `.env.example` if you want to pin an explicit canonical origin or subpath:
 
 ```env
 VITE_SITE_URL=https://your-production-domain.com
+VITE_BASE_PATH=/
 ```
 
-When omitted, `vite.config.ts` automatically resolves production origins (`SITE_URL`, `URL`, `DEPLOY_PRIME_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, `APP_URL`), and falls back at runtime in `index.html` to `window.location.origin + window.location.pathname`.
+- **`VITE_SITE_URL`**: Pins OpenGraph &amp; canonical URLs at build time. When omitted, `vite.config.ts` automatically resolves platform URLs (`SITE_URL`, `URL`, `DEPLOY_PRIME_URL`, `CF_PAGES_URL`, `RENDER_EXTERNAL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, `APP_URL`), and falls back at runtime in `index.html` to `window.location.origin + window.location.pathname`.
+- **`VITE_BASE_PATH`**: Defaults to `/`. Set to `/your-repo-name/` when deploying to a **GitHub Pages project subpath** (handled automatically by the included GitHub Actions workflow).
 
-### Option 1 — Deploy on Netlify Drop (Drag &amp; Drop `dist/`)
+---
 
-1. Install dependencies and build the production bundle:
+### Option 1 — Deploy on Netlify / Netlify Drop
+
+1. **Via Netlify Drop (Drag &amp; Drop `dist/`)**:
    ```bash
    npm ci
    npm run build
    ```
-2. Open **[Netlify Drop](https://app.netlify.com/drop)** in your browser.
-3. Drag and drop the generated **`dist/`** folder onto the page.
-   - `public/_redirects` and `public/_headers` are automatically copied into `dist/_redirects` and `dist/_headers` during `npm run build`, providing SPA routing, PWA service worker headers (`no-cache` on `sw.js`, `manifest.webmanifest`, `index.html`), and 1-year immutable asset caching.
-
-*(If connecting a Git repository to Netlify instead of Drop, [`netlify.toml`](./netlify.toml) handles `npm run build`, `dist` publish directory, redirects, and headers automatically.)*
+   Open **[Netlify Drop](https://app.netlify.com/drop)** and drag the generated **`dist/`** folder onto the page (`public/_redirects` and `public/_headers` are copied into `dist/` automatically).
+2. **Via Git Integration**: Connect the repository in Netlify — [`netlify.toml`](./netlify.toml) configures Node `22`, `npm run build`, `dist` publish directory, SPA rewrites, and PWA `no-cache` / immutable asset headers.
 
 ### Option 2 — Deploy on Vercel
 
-1. **Via Vercel Dashboard (Git)**: Import this repository on [vercel.com/new](https://vercel.com/new) — [`vercel.json`](./vercel.json) automatically configures the Vite preset, `npm run build`, `dist` output, SPA rewrites, and PWA headers.
+1. **Via Vercel Dashboard (Git)**: Import this repository on [vercel.com/new](https://vercel.com/new) — [`vercel.json`](./vercel.json) automatically sets the Vite preset, `npm run build`, `dist` output, SPA rewrites, and PWA headers.
 2. **Via Vercel CLI**:
    ```bash
    npx vercel --prod
    ```
+
+### Option 3 — Deploy on Cloudflare Pages
+
+Cloudflare Pages natively reads `dist/_headers` and `dist/_redirects` (copied from `public/` during `npm run build`):
+
+1. **Via Cloudflare Dashboard (Git)**: Create a Pages project with:
+   - **Framework preset**: `Vite`
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+   - *(Optional)* Environment variable: `NODE_VERSION = 22`
+2. **Via Wrangler CLI**:
+   ```bash
+   npm run build
+   npx wrangler pages deploy dist --project-name=ben-10-run
+   ```
+
+### Option 4 — Deploy on Firebase Hosting
+
+[`firebase.json`](./firebase.json) is pre-configured with `"public": "dist"`, SPA rewrites, and PWA headers:
+
+1. Install dependencies &amp; build:
+   ```bash
+   npm ci
+   npm run build
+   ```
+2. Log in and select/set your Firebase project (one-time setup):
+   ```bash
+   npx firebase-tools login
+   npx firebase-tools use --add
+   ```
+3. Deploy to Firebase Hosting:
+   ```bash
+   npx firebase-tools deploy --only hosting
+   ```
+
+### Option 5 — Deploy on Render (Static Site)
+
+1. **Via Render Blueprint ([`render.yaml`](./render.yaml))**: Push to GitHub/GitLab, open **Render Dashboard &rarr; New &rarr; Blueprint**, and select this repo — [`render.yaml`](./render.yaml) configures `npm ci && npm run build`, `dist` publish directory, `/* -> /index.html` rewrite, and PWA cache headers.
+2. **Via Manual Static Site**:
+   - **Build Command**: `npm ci && npm run build`
+   - **Publish Directory**: `dist`
+   - **Redirect/Rewrite Rule**: Source `/*` &rarr; Destination `/index.html` (**Action**: `Rewrite`)
+
+### Option 6 — Deploy on Surge.sh
+
+`vite.config.ts` automatically generates **`dist/200.html`** (copy of `index.html`) during `npm run build` so client-side routing works seamlessly on Surge.sh:
+
+```bash
+npm ci
+npm run build
+npx surge dist
+```
+*(Follow the prompt to pick or enter your `*.surge.sh` domain, or pass it directly: `npx surge dist ben10run.surge.sh`.)*
+
+### Option 7 — Deploy on GitHub Pages
+
+1. **Automated via GitHub Actions (Recommended)**:
+   - Push to `main` and go to **Settings &rarr; Pages &rarr; Source: GitHub Actions**.
+   - [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) automatically sets `VITE_BASE_PATH` and `VITE_SITE_URL`, builds `dist/`, and publishes to GitHub Pages.
+2. **Manual via `gh-pages` CLI**:
+   - For a **project subpath** (`https://<user>.github.io/<repo>/`):
+     ```bash
+     VITE_BASE_PATH=/Ben-10-Run/ npm run build
+     npx gh-pages -d dist
+     ```
+   - For a **custom domain** (`/` root):
+     ```bash
+     npm run build
+     npx gh-pages -d dist
+     ```
+   - `vite.config.ts` also generates **`dist/404.html`** automatically as a GitHub Pages SPA fallback.
 
 ---
 
@@ -611,16 +698,21 @@ npm run clean                                         # Remove dist/ and dev-dis
 
 ```text
 .
-├── .env.example                     # Optional VITE_SITE_URL for canonical/OG metadata
+├── .env.example                     # Optional VITE_SITE_URL & VITE_BASE_PATH
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml         # Automated GitHub Pages build & deploy workflow
 ├── LICENSE                          # MIT License (2027)
 ├── index.html                       # Entry HTML, PWA/iOS meta, OpenGraph & Schema.org tags
 ├── metadata.json                    # App manifest metadata
+├── firebase.json                    # Firebase Hosting SPA rewrite & PWA cache config
 ├── netlify.toml                     # Netlify Git/CLI build, redirect & cache config
+├── render.yaml                      # Render Static Site Blueprint, rewrite & cache config
 ├── vercel.json                      # Vercel Vite build, SPA rewrite & cache config
 ├── .vercelignore                    # Excludes build caches & local files on Vercel CLI
 ├── package.json                     # Scripts & dependencies (React 19, Three.js, Vite 8, Vitest 5)
 ├── tsconfig.json                    # TypeScript compiler config
-├── vite.config.ts                   # Vite + Tailwind v4 + VitePWA + vendor chunk splitting
+├── vite.config.ts                   # Vite + Tailwind v4 + VitePWA + 200.html/404.html fallbacks
 ├── scripts/
 │   └── sim-waves.mjs                # 2,000-seed deterministic wave passability verifier (14,000 waves)
 ├── public/
