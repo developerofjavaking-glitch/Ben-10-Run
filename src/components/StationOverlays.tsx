@@ -2085,14 +2085,16 @@ export const BestRunsModal = memo(function BestRunsModal({
             date: e.date,
             coins: null as number | null,
           }))
-        : progression.bestRuns.map((r) => ({
-            id: r.id,
-            score: r.score,
-            distance: r.distance,
-            hero: r.hero,
-            date: r.date,
-            coins: r.coins,
-          }));
+        : progression.bestRuns
+            .filter((r) => r.mode !== 'daily')
+            .map((r) => ({
+              id: r.id,
+              score: r.score,
+              distance: r.distance,
+              hero: r.hero,
+              date: r.date,
+              coins: r.coins,
+            }));
 
   return (
     <AnimatePresence>

@@ -275,6 +275,12 @@ export default function App() {
     down: false,
     up: false,
   });
+  const lastPointerArrowAtRef = useRef<Record<ArrowKeyId, number>>({
+    left: 0,
+    right: 0,
+    down: 0,
+    up: 0,
+  });
   const arrowResetTimersRef = useRef<Record<ArrowKeyId, number | null>>({
     left: null,
     right: null,
@@ -333,6 +339,7 @@ export default function App() {
       setPressedArrows({ left: false, right: false, down: false, up: false });
       (Object.keys(pointerHandledArrowRef.current) as ArrowKeyId[]).forEach((k) => {
         pointerHandledArrowRef.current[k] = false;
+        lastPointerArrowAtRef.current[k] = 0;
         const tid = arrowResetTimersRef.current[k];
         if (tid !== null) {
           window.clearTimeout(tid);
@@ -984,6 +991,7 @@ export default function App() {
 
   const triggerArrowAction = useCallback(
     (key: ArrowKeyId, action: () => void, fromPointerDown: boolean) => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (fromPointerDown) {
         const existingTimer = arrowResetTimersRef.current[key];
         if (existingTimer !== null) {
@@ -991,12 +999,16 @@ export default function App() {
           arrowResetTimersRef.current[key] = null;
         }
         pointerHandledArrowRef.current[key] = true;
+        lastPointerArrowAtRef.current[key] = now;
         soundManager.unlock();
         setPressedArrows((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
         action();
       } else {
-        if (pointerHandledArrowRef.current[key]) {
+        const recentPointer =
+          pointerHandledArrowRef.current[key] || now - lastPointerArrowAtRef.current[key] < 450;
+        if (recentPointer) {
           pointerHandledArrowRef.current[key] = false;
+          lastPointerArrowAtRef.current[key] = 0;
           const existingTimer = arrowResetTimersRef.current[key];
           if (existingTimer !== null) {
             window.clearTimeout(existingTimer);
@@ -1013,11 +1025,17 @@ export default function App() {
 
   const releaseArrowVisual = useCallback((key: ArrowKeyId) => {
     setPressedArrows((prev) => (!prev[key] ? prev : { ...prev, [key]: false }));
-    if (pointerHandledArrowRef.current[key] && arrowResetTimersRef.current[key] === null) {
+    if (pointerHandledArrowRef.current[key]) {
+      lastPointerArrowAtRef.current[key] =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const existingTimer = arrowResetTimersRef.current[key];
+      if (existingTimer !== null) {
+        window.clearTimeout(existingTimer);
+      }
       arrowResetTimersRef.current[key] = window.setTimeout(() => {
         pointerHandledArrowRef.current[key] = false;
         arrowResetTimersRef.current[key] = null;
-      }, 80);
+      }, 450);
     }
   }, []);
 
@@ -1407,7 +1425,7 @@ export default function App() {
               <div className="relative w-16 h-16 flex items-center justify-center">
                 <div className="absolute inset-0 rounded-full border-4 border-[#39e600]/25 border-t-[#39e600] animate-spin shadow-[0_0_24px_rgba(57,230,0,0.3)]" />
                 <img
-                  src="/icon.svg"
+                  src={`${import.meta.env.BASE_URL}icon.svg`}
                   alt=""
                   aria-hidden="true"
                   className="w-9 h-9 object-contain"

@@ -1597,6 +1597,285 @@ describe('RunnerEngine collision & substepping fixes', () => {
 
     engine.dispose();
   });
+
+  it('Shield Lv3 shockwave clears nearby obstacles without re-visiting or skipping earlier obstacles', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      activeForm: string;
+      shieldTimer: number;
+      invulnTimer: number;
+      nearMissesCount: number;
+      upgradeLevels: Record<string, number>;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 12;
+    internal.activeForm = 'ben';
+    internal.shieldTimer = 10;
+    internal.invulnTimer = 0;
+    internal.nearMissesCount = 0;
+    internal.upgradeLevels.shield = 3;
+
+    const mkObs = (kind: string, lane: number, x: number, z: number, halfW = 0.94) => ({
+      kind,
+      lane,
+      x,
+      z,
+      prevZ: z - 0.2,
+      halfW,
+      halfZ: 0.26,
+      minY: 0,
+      maxY: 1.18,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    });
+
+    // Order in array:
+    // 0: nearby obstacle cleared by shockwave (< hit index)
+    // 1: another nearby obstacle cleared by shockwave (< hit index)
+    // 2: distant obstacle outside [-12, 4] that must remain untouched
+    // 3: barrier hit by hero (triggers Shield Lv3 shockwave)
+    // 4: adjacent near-miss drone at lane 0 (checked BEFORE index 3 in reverse loop)
+    internal.obstacles = [
+      mkObs('low_barrier', 0, -2.7, -5.0),
+      mkObs('low_barrier', 2, 2.7, -6.0),
+      mkObs('low_barrier', 0, -2.7, -25.0),
+      mkObs('low_barrier', 1, 0, -0.1),
+      { ...mkObs('drone', 0, -1.35, -0.1, 0.9), minY: 1.24, maxY: 1.82 },
+    ];
+
+    internal.updatePlaying(1 / 60, 1.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.shieldTimer).toBe(0);
+    // Distant barrier (z=-25) remains; nearby obstacles (indices 0, 1, 3, 4 in [-12, 4]) cleared once cleanly
+    expect(internal.obstacles.length).toBe(1);
+    expect(internal.obstacles[0].z).toBeLessThan(-20);
+    // Near-miss drone was removed during shockwave or counted at most once
+    expect(internal.nearMissesCount).toBeLessThanOrEqual(1);
+
+    engine.dispose();
+  });
+
+  it('clears boss warning lanes and hides bossRig visuals if hero crashes on an obstacle during boss fight', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      bossActive: boolean;
+      bossPhase: string;
+      bossKind: string;
+      bossWarningLanes: [boolean, boolean, boolean];
+      bossRig: {
+        update: (
+          active: boolean,
+          elapsed: number,
+          warningLanes: [boolean, boolean, boolean],
+          firing: boolean,
+          bossKind: string
+        ) => void;
+      };
+      triggerCrash: (cause?: string) => void;
+      reviveRun: () => boolean;
+    };
+
+    const updateSpy = vi.spyOn(internal.bossRig, 'update');
+
+    internal.phase = 'playing';
+    internal.bossActive = true;
+    internal.bossPhase = 'fire';
+    internal.bossWarningLanes = [true, false, true];
+    internal.bossRig.update(true, 1.0, internal.bossWarningLanes, true, 'sentry');
+    updateSpy.mockClear();
+
+    internal.triggerCrash('low_barrier');
+    expect(internal.phase).toBe('dying');
+    expect(internal.bossWarningLanes).toEqual([false, false, false]);
+    expect(updateSpy).toHaveBeenCalledWith(
+      false,
+      expect.any(Number),
+      [false, false, false],
+      false,
+      'sentry'
+    );
+    // bossActive stays true so reviving resumes boss in cooldown cleanly
+    expect(internal.bossActive).toBe(true);
+    internal.phase = 'revivePrompt';
+    expect(internal.reviveRun()).toBe(true);
+    expect(internal.bossPhase).toBe('cooldown');
+
+    engine.dispose();
+  });
+
+  it('does not drag passed orbs behind the player at high speed when magnet is inactive', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      distance: number;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      activeForm: string;
+      magnetTimer: number;
+      surgeTimer: number;
+      orbs: number;
+      obstacles: unknown[];
+      collectibles: Array<{
+        id: number;
+        kind: string;
+        lane: number;
+        x: number;
+        y: number;
+        z: number;
+        mesh: { position: { set: (...args: number[]) => void }; rotation: { y: number }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.distance = 4400;
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 38.9; // ~140 km/h
+    internal.activeForm = 'ben';
+    internal.magnetTimer = 0;
+    internal.surgeTimer = 0;
+    internal.obstacles = [];
+    internal.orbs = 0;
+
+    internal.collectibles = [
+      {
+        id: 101,
+        kind: 'orb',
+        lane: 1,
+        x: 0,
+        y: 0.9,
+        z: 1.8, // already behind player pickup zone
+        mesh: { position: { set() {} }, rotation: { y: 0 }, visible: true },
+      },
+    ];
+
+    for (let f = 0; f < 30; f++) {
+      internal.updatePlaying(1 / 60, 1.0 + f / 60);
+    }
+
+    // Passed orb must scroll away and despawn cleanly rather than hovering behind the player
+    expect(internal.collectibles.some((c) => c.id === 101)).toBe(false);
+    expect(internal.orbs).toBe(0);
+
+    engine.dispose();
+  });
+
+  it('converges active-magnetized trailing orbs strictly into collection instead of stalling behind the player', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      distance: number;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      activeForm: string;
+      magnetTimer: number;
+      surgeTimer: number;
+      orbs: number;
+      obstacles: unknown[];
+      collectibles: Array<{
+        id: number;
+        kind: string;
+        lane: number;
+        x: number;
+        y: number;
+        z: number;
+        mesh: { position: { set: (...args: number[]) => void }; rotation: { y: number }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.distance = 4400;
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 38.9; // ~140 km/h
+    internal.activeForm = 'ben';
+    internal.magnetTimer = 5;
+    internal.surgeTimer = 0;
+    internal.obstacles = [];
+    internal.orbs = 0;
+
+    internal.collectibles = [
+      {
+        id: 102,
+        kind: 'orb',
+        lane: 2,
+        x: 2.7,
+        y: 0.9,
+        z: 1.4, // trailing orb pulled from adjacent lane while magnet is active
+        mesh: { position: { set() {} }, rotation: { y: 0 }, visible: true },
+      },
+    ];
+
+    for (let f = 0; f < 25; f++) {
+      internal.updatePlaying(1 / 60, 1.0 + f / 60);
+    }
+
+    // Magnetized orb must be collected quickly rather than trapped at an equilibrium Z behind player
+    expect(internal.collectibles.some((c) => c.id === 102)).toBe(false);
+    expect(internal.orbs).toBe(1);
+
+    engine.dispose();
+  });
 });
 
 

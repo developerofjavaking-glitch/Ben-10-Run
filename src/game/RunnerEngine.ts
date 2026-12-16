@@ -3381,6 +3381,9 @@ export class RunnerEngine {
                 const adj = this.obstacles[k];
                 if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
                   this.removeObstacleAt(k);
+                  if (k < i) {
+                    i -= 1;
+                  }
                 }
               }
             }
@@ -3472,6 +3475,8 @@ export class RunnerEngine {
       }
 
       // Update collectibles & magnet pull with swept X/Z check + Upgrade Tree magnet milestones
+      const magnetMaxTrailZ =
+        this.magnetTimer > 0 || isSurging || magnetRange > 2.0 ? 1.8 : 0.65;
       for (let i = this.collectibles.length - 1; i >= 0; i--) {
         const c = this.collectibles[i];
         const prevZ = c.z;
@@ -3479,13 +3484,19 @@ export class RunnerEngine {
 
         if (
           c.kind === 'orb' &&
+          prevZ < magnetMaxTrailZ &&
           c.z > -magnetZRange &&
-          c.z < 3.0 &&
           Math.abs(this.playerX - c.x) < magnetRange
         ) {
           c.x = THREE.MathUtils.damp(c.x, this.playerX, magnetDamp, stepDt);
           c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, magnetDamp, stepDt);
-          c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, stepDt);
+          if (c.z > 0) {
+            // Pull trailing magnetized orbs back to z=0 faster than track scroll so they never hover behind the player
+            const dampedZ = THREE.MathUtils.damp(Math.max(0, prevZ), 0, magnetDamp, stepDt);
+            c.z = Math.max(0, dampedZ - 6 * stepDt);
+          } else {
+            c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, stepDt);
+          }
         }
 
         if (c.kind === 'speed_pad' || c.z < -72) {
@@ -3756,6 +3767,16 @@ export class RunnerEngine {
     this.styleCallout = null;
     this.recentPickup = null;
     this.hudNotice = null;
+    this.bossWarningLanes[0] = false;
+    this.bossWarningLanes[1] = false;
+    this.bossWarningLanes[2] = false;
+    this.bossRig?.update(
+      false,
+      this.clock?.elapsedTime ?? 0,
+      this.bossWarningLanes,
+      false,
+      this.bossKind
+    );
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
       { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },

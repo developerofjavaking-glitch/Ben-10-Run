@@ -55,7 +55,7 @@ class SoundManager {
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private musicContext: MusicContext = 'none';
-  private musicTimer: number | null = null;
+  private musicTimer: ReturnType<typeof globalThis.setInterval> | null = null;
   private musicStep = 0;
   private currentMusicIntervalMs = 235;
   private musicSpeedRatio = 0;
@@ -131,7 +131,21 @@ class SoundManager {
       this.sfxGain.connect(this.audioCtx.destination);
     }
     if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
+      void this.audioCtx
+        .resume()
+        .then(() => {
+          if (
+            this.audioCtx?.state === 'running' &&
+            this.unlocked &&
+            this.musicTimer === null &&
+            !this.muted &&
+            this.musicVolume > 0.005 &&
+            this.musicContext !== 'none'
+          ) {
+            this.restartMusicLoop();
+          }
+        })
+        .catch(() => {});
     }
     return this.audioCtx;
   }
@@ -244,7 +258,7 @@ class SoundManager {
 
   private restartMusicLoop(): void {
     if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
+      globalThis.clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
     this.syncMusicGain();
@@ -253,7 +267,7 @@ class SoundManager {
     }
     this.ensureAudioNodes();
     this.currentMusicIntervalMs = this.computeTargetMusicIntervalMs();
-    this.musicTimer = window.setInterval(this.scheduleMusicTick, this.currentMusicIntervalMs);
+    this.musicTimer = globalThis.setInterval(this.scheduleMusicTick, this.currentMusicIntervalMs);
   }
 
   public setMusicContext(context: MusicContext): void {
@@ -330,7 +344,9 @@ class SoundManager {
     if (!this.initialized) this.init();
     if (typeof Audio === 'undefined') return;
 
-    this.ensureAudioNodes();
+    const ctx = this.ensureAudioNodes();
+    const resumePromise =
+      ctx && ctx.state === 'suspended' ? ctx.resume().catch(() => {}) : null;
     this.preloadSfxBuffers();
 
     if (!this.unlocked) {
@@ -341,6 +357,24 @@ class SoundManager {
     }
 
     if (this.muted || this.htmlAudioPrimed || this.htmlAudioPriming) return;
+
+    const handlePrimerFailure = () => {
+      if (this.musicCtxRunning()) return;
+      if (resumePromise) {
+        void resumePromise.then(() => {
+          if (this.musicCtxRunning()) {
+            this.unlocked = true;
+            this.restartMusicLoop();
+          } else {
+            this.unlocked = false;
+            this.restartMusicLoop();
+          }
+        });
+      } else {
+        this.unlocked = false;
+        this.restartMusicLoop();
+      }
+    };
 
     // Prime HTMLAudio once so pooled fallback elements are unlocked without per-tap allocations
     this.htmlAudioPriming = true;
@@ -353,13 +387,11 @@ class SoundManager {
           this.htmlAudioPrimed = true;
           this.htmlAudioPriming = false;
           primer.pause();
-          primer.src = '';
+          primer.removeAttribute('src');
+          primer.load();
         }).catch(() => {
           this.htmlAudioPriming = false;
-          if (!this.audioCtx || this.audioCtx.state !== 'running') {
-            this.unlocked = false;
-            this.restartMusicLoop();
-          }
+          handlePrimerFailure();
         });
       } else {
         this.htmlAudioPrimed = true;
@@ -367,10 +399,7 @@ class SoundManager {
       }
     } catch {
       this.htmlAudioPriming = false;
-      if (!this.musicCtxRunning()) {
-        this.unlocked = false;
-        this.restartMusicLoop();
-      }
+      handlePrimerFailure();
     }
   }
 
