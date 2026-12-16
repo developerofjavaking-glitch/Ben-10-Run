@@ -2002,6 +2002,7 @@ export class RunnerEngine {
       soundManager.play('transform');
       soundManager.triggerHaptic([24, 18, 36]);
       this.showNotice('OMNITRIX SURGE READY! [E]', '#84ff4d', 1.6);
+      this.emitHud();
     }
   }
 
@@ -2731,7 +2732,9 @@ export class RunnerEngine {
     const boardBoost = isHoverboarding
       ? this.upgradeLevels.hoverboard >= 5
         ? 1.22
-        : 1.15
+        : this.upgradeLevels.hoverboard >= 4
+          ? 1.15
+          : 1.0
       : 1.0;
     const timeSlowMult = isTimeSlowed ? 0.66 : 1.0;
     const surgeBoost = isSurging ? 1.14 : 1.0;
@@ -2904,6 +2907,14 @@ export class RunnerEngine {
           if (this.shieldTimer > 0) {
             this.shieldTimer = 0;
             this.invulnTimer = this.upgradeLevels.shield >= 4 ? 1.35 : 0.9;
+            if (this.upgradeLevels.shield >= 3) {
+              for (let k = this.obstacles.length - 1; k >= 0; k--) {
+                const adj = this.obstacles[k];
+                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                  this.removeObstacleAt(k);
+                }
+              }
+            }
             if (this.upgradeLevels.shield >= 5) {
               this.score += 150 * scoreMult;
             }
@@ -2915,6 +2926,14 @@ export class RunnerEngine {
           } else if (this.hoverboardTimer > 0) {
             this.hoverboardTimer = 0;
             this.invulnTimer = 1.05;
+            if (this.upgradeLevels.hoverboard >= 3) {
+              for (let k = this.obstacles.length - 1; k >= 0; k--) {
+                const adj = this.obstacles[k];
+                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                  this.removeObstacleAt(k);
+                }
+              }
+            }
             if (this.upgradeLevels.hoverboard >= 5) {
               this.score += 120 * scoreMult;
             }
@@ -3961,8 +3980,8 @@ export class RunnerEngine {
               this.activatePowerUp(pu, false);
               this.showNotice('MYSTERY BOX! GEAR DROP', '#c084fc', 1.6);
             } else if (boxRoll < 0.82) {
-              this.addSurgeCharge(50);
               this.triggerTransform(FORM_DURATION, 'MYSTERY CORE! ALIEN SHIFT');
+              this.addSurgeCharge(50);
             } else {
               this.coinsEarned += 25;
               this.score += 500 * scoreMult;

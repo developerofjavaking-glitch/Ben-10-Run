@@ -96,6 +96,120 @@ export interface HeroSuite {
   dispose: () => void;
 }
 
+interface HeroRigMetrics {
+  baseHeight: number;
+  jumpShoeY: number;
+  jumpShoeScale: number;
+  jetpackHeight: number;
+  jetpackBack: number;
+  jetpackScale: number;
+  blasterX: number;
+  blasterY: number;
+  blasterZ: number;
+}
+
+const HERO_METRICS: Record<HeroForm, HeroRigMetrics> = {
+  ben: {
+    baseHeight: 0.90,
+    jumpShoeY: -0.74,
+    jumpShoeScale: 0.98,
+    jetpackHeight: 0.38,
+    jetpackBack: 0.24,
+    jetpackScale: 1.0,
+    blasterX: 0.48,
+    blasterY: 1.46,
+    blasterZ: -0.08,
+  },
+  xlr8: {
+    baseHeight: 0.96,
+    jumpShoeY: -0.80,
+    jumpShoeScale: 0.94,
+    jetpackHeight: 0.40,
+    jetpackBack: 0.24,
+    jetpackScale: 0.96,
+    blasterX: 0.44,
+    blasterY: 1.48,
+    blasterZ: -0.08,
+  },
+  diamondhead: {
+    baseHeight: 0.98,
+    jumpShoeY: -0.81,
+    jumpShoeScale: 1.08,
+    jetpackHeight: 0.42,
+    jetpackBack: 0.29,
+    jetpackScale: 1.08,
+    blasterX: 0.58,
+    blasterY: 1.54,
+    blasterZ: -0.08,
+  },
+  heatblast: {
+    baseHeight: 0.94,
+    jumpShoeY: -0.78,
+    jumpShoeScale: 1.04,
+    jetpackHeight: 0.40,
+    jetpackBack: 0.25,
+    jetpackScale: 1.02,
+    blasterX: 0.50,
+    blasterY: 1.48,
+    blasterZ: -0.08,
+  },
+  fourarms: {
+    baseHeight: 1.06,
+    jumpShoeY: -0.89,
+    jumpShoeScale: 1.18,
+    jetpackHeight: 0.46,
+    jetpackBack: 0.32,
+    jetpackScale: 1.15,
+    blasterX: 0.66,
+    blasterY: 1.62,
+    blasterZ: -0.08,
+  },
+  stinkfly: {
+    baseHeight: 0.94,
+    jumpShoeY: -0.78,
+    jumpShoeScale: 0.96,
+    jetpackHeight: 0.38,
+    jetpackBack: 0.26,
+    jetpackScale: 0.98,
+    blasterX: 0.46,
+    blasterY: 1.46,
+    blasterZ: -0.08,
+  },
+  ghostfreak: {
+    baseHeight: 0.94,
+    jumpShoeY: -0.76,
+    jumpShoeScale: 0.94,
+    jetpackHeight: 0.38,
+    jetpackBack: 0.25,
+    jetpackScale: 0.98,
+    blasterX: 0.46,
+    blasterY: 1.46,
+    blasterZ: -0.08,
+  },
+  upgrade: {
+    baseHeight: 0.94,
+    jumpShoeY: -0.78,
+    jumpShoeScale: 1.0,
+    jetpackHeight: 0.39,
+    jetpackBack: 0.24,
+    jetpackScale: 1.0,
+    blasterX: 0.48,
+    blasterY: 1.48,
+    blasterZ: -0.08,
+  },
+  wildmutt: {
+    baseHeight: 0.72,
+    jumpShoeY: -0.58,
+    jumpShoeScale: 0.90,
+    jetpackHeight: 0.24,
+    jetpackBack: 0.24,
+    jetpackScale: 1.0,
+    blasterX: 0.44,
+    blasterY: 1.14,
+    blasterZ: 0.14,
+  },
+};
+
 function makeRoundedBox(w: number, h: number, d: number, r = 0.06): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   const hw = w / 2 - r;
@@ -121,6 +235,27 @@ function makeRoundedBox(w: number, h: number, d: number, r = 0.06): THREE.Extrud
   return geo;
 }
 
+function createSafeCanvasTexture(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  textures: THREE.Texture[]
+): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  draw(ctx, width, height);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  textures.push(tex);
+  return tex;
+}
+
 function buildBenModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
@@ -136,184 +271,275 @@ function buildBenModel(
   };
 
   const skinMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf3c6a5, roughness: 0.65, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({ color: 0xf3c6a5, roughness: 0.62, metalness: 0.02 })
   );
   const hairMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.85, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({ color: 0x563119, roughness: 0.82, metalness: 0.05 })
+  );
+  const hairHighlight = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x714324, roughness: 0.78, metalness: 0.05 })
   );
   const sleeveMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.68, metalness: 0.06 })
+    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.64, metalness: 0.08 })
+  );
+  const jacketTrimMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.42, metalness: 0.35 })
   );
   const cargoMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x4d5e3a, roughness: 0.82, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ color: 0x4b5c37, roughness: 0.82, metalness: 0.05 })
+  );
+  const cargoDarkMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x374528, roughness: 0.85, metalness: 0.05 })
   );
   const shoeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.2 })
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.34, metalness: 0.24 })
   );
   const soleMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.1 })
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.08 })
   );
   const bezelMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.22, metalness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.86 })
+  );
+  const steelMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.85 })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.88;
+  bodyPivot.position.y = HERO_METRICS.ben.baseHeight;
   root.add(bodyPivot);
 
-  // 1. Torso (#10 jacket with rounded silhouette + front jacket panel)
-  const torsoGeo = trackGeo(makeRoundedBox(0.62, 0.72, 0.34, 0.07));
-  const torsoMesh = new THREE.Mesh(torsoGeo, sleeveMat);
-  torsoMesh.castShadow = true;
-  torsoMesh.position.y = 0.34;
-  bodyPivot.add(torsoMesh);
+  // Sculpted athletic jacket torso + back shoulder yoke + ribbed waist hem
+  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.60, 0.70, 0.34, 0.075)), sleeveMat);
+  torso.position.y = 0.35;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
 
-  const chestPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.68, 0.04)), mats.benJacket);
-  chestPanel.position.set(0, 0.34, 0.195);
+  const upperYoke = new THREE.Mesh(trackGeo(makeRoundedBox(0.63, 0.20, 0.35, 0.05)), jacketTrimMat);
+  upperYoke.position.set(0, 0.59, -0.01);
+  bodyPivot.add(upperYoke);
+
+  const waistRib = new THREE.Mesh(trackGeo(makeRoundedBox(0.59, 0.10, 0.35, 0.04)), jacketTrimMat);
+  waistRib.position.set(0, 0.04, 0);
+  bodyPivot.add(waistRib);
+
+  // Rear jacket racing stripe (signature look facing camera)
+  const backStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.62, 0.04)), soleMat);
+  backStripe.position.set(0, 0.34, -0.19);
+  bodyPivot.add(backStripe);
+
+  const backBadge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.54, 0.045)), mats.heroAccentGlow);
+  backBadge.position.set(0, 0.34, -0.195);
+  bodyPivot.add(backBadge);
+
+  // Front #10 emblem chest panel + lapels
+  const chestPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.54, 0.64, 0.045)), mats.benJacket);
+  chestPanel.position.set(0, 0.35, 0.192);
   bodyPivot.add(chestPanel);
 
-  // 2. Neck + Jacket collar & zipper trim
-  const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 12)), skinMat);
-  neck.position.set(0, 0.75, 0);
+  [-0.17, 0.17].forEach((lx) => {
+    const lapel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.58, 0.05)), jacketTrimMat);
+    lapel.position.set(lx, 0.35, 0.195);
+    lapel.rotation.z = lx < 0 ? -0.06 : 0.06;
+    bodyPivot.add(lapel);
+  });
+
+  // Neck + High Jacket Collar + Belt Buckle
+  const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.105, 0.125, 0.16, 12)), skinMat);
+  neck.position.set(0, 0.74, 0);
   bodyPivot.add(neck);
 
-  const collar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.13, 16)), bezelMat);
-  collar.position.set(0, 0.71, 0);
-  collar.castShadow = true;
+  const collar = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.24, 0.27, 0.14, 16, 1, true)),
+    jacketTrimMat
+  );
+  collar.position.set(0, 0.72, -0.02);
   bodyPivot.add(collar);
 
-  // 3. Head + SVG Cartoon Face + Sculpted Hair Cap & Tufts
+  const beltBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 0.09, 0.06)), mats.heroAccentGlow);
+  beltBuckle.position.set(0, 0.04, 0.205);
+  bodyPivot.add(beltBuckle);
+
+  // Sculpted Hero Head + Layered Spiky Hair + Ears
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.80, 0);
   bodyPivot.add(headGroup);
 
-  const headGeo = trackGeo(new THREE.BoxGeometry(0.50, 0.50, 0.48));
-  const headMesh = new THREE.Mesh(headGeo, [
-    skinMat,
-    skinMat,
-    hairMat,
-    skinMat,
-    mats.benFace,
-    hairMat,
-  ]);
-  headMesh.position.y = 0.26;
+  const headMesh = new THREE.Mesh(trackGeo(makeRoundedBox(0.46, 0.48, 0.44, 0.08)), skinMat);
+  headMesh.position.y = 0.25;
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Side hair locks & ear silhouettes
-  const earGeo = trackGeo(new THREE.SphereGeometry(0.065, 8, 8));
-  [-0.26, 0.26].forEach((ex) => {
+  const facePlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.42, 0.44)), mats.benFace);
+  facePlane.position.set(0, 0.25, 0.25);
+  headGroup.add(facePlane);
+
+  const earGeo = trackGeo(new THREE.SphereGeometry(0.06, 8, 8));
+  [-0.25, 0.25].forEach((ex) => {
     const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(ex, 0.24, 0);
+    ear.scale.set(0.65, 1.0, 0.8);
+    ear.position.set(ex, 0.23, -0.01);
     headGroup.add(ear);
   });
 
-  const hairCrown = new THREE.Mesh(trackGeo(makeRoundedBox(0.53, 0.14, 0.50, 0.04)), hairMat);
-  hairCrown.position.set(0, 0.49, -0.02);
-  hairCrown.castShadow = true;
-  headGroup.add(hairCrown);
+  // Layered Chestnut Hair Cap + Sideburns + Dynamic Spiky Tufts
+  const hairCap = new THREE.Mesh(trackGeo(makeRoundedBox(0.50, 0.18, 0.48, 0.05)), hairMat);
+  hairCap.position.set(0, 0.45, -0.02);
+  hairCap.castShadow = true;
+  headGroup.add(hairCap);
 
-  // Hair spiky tufts (5 parts)
-  const spikeGeo = trackGeo(new THREE.ConeGeometry(0.13, 0.28, 6));
-  const spikeOffsets: [number, number, number, number, number][] = [
-    [0, 0.60, -0.02, -0.25, 0],
-    [-0.17, 0.55, 0.06, 0.15, 0.48],
-    [0.18, 0.55, 0.05, 0.1, -0.5],
-    [-0.1, 0.57, -0.18, -0.55, 0.2],
-    [0.12, 0.56, -0.18, -0.55, -0.2],
-  ];
-  spikeOffsets.forEach(([x, y, z, rx, rz]) => {
-    const spike = new THREE.Mesh(spikeGeo, hairMat);
-    spike.position.set(x, y, z);
-    spike.rotation.set(rx, 0, rz);
+  const hairBack = new THREE.Mesh(trackGeo(makeRoundedBox(0.48, 0.34, 0.16, 0.05)), hairMat);
+  hairBack.position.set(0, 0.29, -0.21);
+  headGroup.add(hairBack);
+
+  [-0.23, 0.23].forEach((sx) => {
+    const sideburn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.20, 0.16)), hairMat);
+    sideburn.position.set(sx, 0.32, 0.05);
+    headGroup.add(sideburn);
+  });
+
+  const spikeGeo = trackGeo(new THREE.ConeGeometry(0.115, 0.28, 6));
+  [
+    [0, 0.60, 0.02, 0.18, 0, false],
+    [-0.17, 0.56, 0.06, 0.14, 0.46, true],
+    [0.17, 0.56, 0.06, 0.14, -0.46, true],
+    [-0.12, 0.56, -0.14, -0.52, 0.26, false],
+    [0.12, 0.56, -0.14, -0.52, -0.26, false],
+    [0, 0.46, -0.24, -0.92, 0, true],
+    [-0.11, 0.46, 0.18, 0.85, 0.24, false],
+    [0.11, 0.46, 0.18, 0.85, -0.24, false],
+  ].forEach(([x, y, z, rx, rz, hi]) => {
+    const spike = new THREE.Mesh(spikeGeo, hi ? hairHighlight : hairMat);
+    spike.position.set(x as number, y as number, z as number);
+    spike.rotation.set(rx as number, 0, rz as number);
     spike.castShadow = true;
     headGroup.add(spike);
   });
 
-  // 4. Left Arm + Detailed Omnitrix Gauntlet!
+  // Arms: Layered Bomber Sleeves + Detailed Omnitrix Gauntlet (Left Wrist)
+  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.135, 12, 10));
+  const upperArmGeo = trackGeo(new THREE.CapsuleGeometry(0.10, 0.22, 6, 10));
+  const forearmGeo = trackGeo(new THREE.CapsuleGeometry(0.09, 0.20, 6, 10));
+  const cuffGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.115, 0.07, 14));
+  const handGeo = trackGeo(new THREE.SphereGeometry(0.10, 10, 10));
+
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.42, 0.62, 0);
+  leftArm.position.set(-0.40, 0.60, 0);
   bodyPivot.add(leftArm);
 
-  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.13, 10, 10));
-  const lShoulder = new THREE.Mesh(shoulderGeo, sleeveMat);
-  leftArm.add(lShoulder);
+  leftArm.add(new THREE.Mesh(shoulderGeo, sleeveMat));
+  const lUpper = new THREE.Mesh(upperArmGeo, sleeveMat);
+  lUpper.position.y = -0.15;
+  lUpper.castShadow = true;
+  leftArm.add(lUpper);
 
-  const armUpperGeo = trackGeo(new THREE.CapsuleGeometry(0.105, 0.36, 6, 10));
-  const lArmMesh = new THREE.Mesh(armUpperGeo, sleeveMat);
-  lArmMesh.position.y = -0.22;
-  lArmMesh.castShadow = true;
-  leftArm.add(lArmMesh);
+  const lForearm = new THREE.Mesh(forearmGeo, sleeveMat);
+  lForearm.position.y = -0.34;
+  leftArm.add(lForearm);
 
-  const handGeo = trackGeo(new THREE.SphereGeometry(0.11, 10, 10));
   const lHand = new THREE.Mesh(handGeo, skinMat);
-  lHand.position.y = -0.49;
+  lHand.position.y = -0.51;
   leftArm.add(lHand);
 
-  // Omnitrix Wrist Device (metallic cuff + glowing collar ring + SVG dial face)
-  const watchCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.15, 16)), bezelMat);
-  watchCuff.position.y = -0.36;
-  watchCuff.castShadow = true;
-  leftArm.add(watchCuff);
+  // Iconic Omnitrix Gauntlet (visible from both side and chase camera)
+  const watchChassis = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.125, 0.13, 0.17, 16)),
+    bezelMat
+  );
+  watchChassis.position.y = -0.37;
+  leftArm.add(watchChassis);
 
-  const watchGlowRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.138, 0.018, 8, 20)), mats.heroAccentGlow);
-  watchGlowRing.rotation.x = Math.PI / 2;
-  watchGlowRing.position.y = -0.36;
-  leftArm.add(watchGlowRing);
+  const watchRim = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.13, 0.018, 8, 20)),
+    mats.heroAccentGlow
+  );
+  watchRim.rotation.x = Math.PI / 2;
+  watchRim.position.y = -0.37;
+  leftArm.add(watchRim);
 
-  const dialFace = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.105, 0.105, 0.045, 18)), mats.omnitrixDial);
-  dialFace.position.set(-0.115, -0.36, 0.02);
+  const dialFace = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.10, 0.10, 0.05, 18)),
+    mats.omnitrixDial
+  );
+  dialFace.position.set(-0.11, -0.37, -0.02);
   dialFace.rotation.z = Math.PI / 2;
   leftArm.add(dialFace);
 
-  // 5. Right Arm
+  const dialButton = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.04, 0.06)), steelMat);
+  dialButton.position.set(-0.12, -0.45, 0);
+  leftArm.add(dialButton);
+
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.42, 0.62, 0);
+  rightArm.position.set(0.40, 0.60, 0);
   bodyPivot.add(rightArm);
 
-  const rShoulder = new THREE.Mesh(shoulderGeo, sleeveMat);
-  rightArm.add(rShoulder);
-
-  const rArmMesh = new THREE.Mesh(armUpperGeo, sleeveMat);
-  rArmMesh.position.y = -0.22;
-  rArmMesh.castShadow = true;
-  rightArm.add(rArmMesh);
-
+  rightArm.add(new THREE.Mesh(shoulderGeo, sleeveMat));
+  const rUpper = new THREE.Mesh(upperArmGeo, sleeveMat);
+  rUpper.position.y = -0.15;
+  rUpper.castShadow = true;
+  rightArm.add(rUpper);
+  const rForearm = new THREE.Mesh(forearmGeo, sleeveMat);
+  rForearm.position.y = -0.34;
+  rightArm.add(rForearm);
+  const rCuff = new THREE.Mesh(cuffGeo, jacketTrimMat);
+  rCuff.position.y = -0.42;
+  rightArm.add(rCuff);
   const rHand = new THREE.Mesh(handGeo, skinMat);
-  rHand.position.y = -0.49;
+  rHand.position.y = -0.51;
   rightArm.add(rHand);
 
-  // 6. Left & Right Legs + Cargo Pockets + Sneakers with glowing heel strip
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.13, 0.48, 6, 10));
-  const pocketGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.18, 0.18));
-  const shoeGeo = trackGeo(makeRoundedBox(0.26, 0.15, 0.40, 0.04));
-  const soleGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.05, 0.42));
-  const heelTrimGeo = trackGeo(new THREE.BoxGeometry(0.27, 0.04, 0.08));
+  // Grounded Legs + Cargo Pockets + Multi-Tone High-Top Sneakers (sole bottom at y = -0.86 in leg space => 0.90 - 0.04 - 0.86 = 0.000)
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.13, 0.28, 6, 10));
+  const shinGeo = trackGeo(new THREE.CapsuleGeometry(0.115, 0.28, 6, 10));
+  const pocketGeo = trackGeo(makeRoundedBox(0.08, 0.20, 0.18, 0.025));
+  const shoeBodyGeo = trackGeo(makeRoundedBox(0.24, 0.14, 0.36, 0.04));
+  const shoeToeGeo = trackGeo(new THREE.SphereGeometry(0.115, 10, 8));
+  const soleGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.05, 0.41));
+  const heelGlowGeo = trackGeo(new THREE.BoxGeometry(0.25, 0.04, 0.08));
 
   const buildLeg = (x: number): THREE.Group => {
     const leg = new THREE.Group();
-    leg.position.set(x, -0.02, 0);
-    const legMesh = new THREE.Mesh(legGeo, cargoMat);
-    legMesh.position.y = -0.36;
-    legMesh.castShadow = true;
-    leg.add(legMesh);
+    leg.position.set(x, -0.04, 0);
 
-    const pocket = new THREE.Mesh(pocketGeo, cargoMat);
-    pocket.position.set(x < 0 ? -0.12 : 0.12, -0.32, 0.02);
+    const thigh = new THREE.Mesh(thighGeo, cargoMat);
+    thigh.position.y = -0.18;
+    thigh.castShadow = true;
+    leg.add(thigh);
+
+    const kneePatch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.12, 0.23)), cargoDarkMat);
+    kneePatch.position.set(0, -0.36, 0.02);
+    leg.add(kneePatch);
+
+    const shin = new THREE.Mesh(shinGeo, cargoMat);
+    shin.position.y = -0.54;
+    shin.castShadow = true;
+    leg.add(shin);
+
+    const pocket = new THREE.Mesh(pocketGeo, cargoDarkMat);
+    pocket.position.set(x < 0 ? -0.125 : 0.125, -0.24, 0.01);
     leg.add(pocket);
 
-    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
-    shoe.position.set(0, -0.74, 0.07);
+    const shoe = new THREE.Mesh(shoeBodyGeo, shoeMat);
+    shoe.position.set(0, -0.75, 0.05);
     shoe.castShadow = true;
     leg.add(shoe);
 
+    const toeCap = new THREE.Mesh(shoeToeGeo, soleMat);
+    toeCap.scale.set(1.02, 0.56, 1.08);
+    toeCap.position.set(0, -0.78, 0.21);
+    leg.add(toeCap);
+
+    const tongue = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.12, 0.08)), sleeveMat);
+    tongue.position.set(0, -0.68, 0.14);
+    tongue.rotation.x = -0.32;
+    leg.add(tongue);
+
     const sole = new THREE.Mesh(soleGeo, soleMat);
-    sole.position.set(0, -0.82, 0.07);
+    sole.position.set(0, -0.835, 0.07);
     leg.add(sole);
 
-    const heelTrim = new THREE.Mesh(heelTrimGeo, mats.heroAccentGlow);
-    heelTrim.position.set(0, -0.76, -0.12);
+    const heelTrim = new THREE.Mesh(heelGlowGeo, mats.heroAccentGlow);
+    heelTrim.position.set(0, -0.76, -0.13);
     leg.add(heelTrim);
 
     bodyPivot.add(leg);
@@ -323,17 +549,6 @@ function buildBenModel(
   const leftLeg = buildLeg(-0.17);
   const rightLeg = buildLeg(0.17);
 
-  // Waist belt + metallic buckle
-  const belt = new THREE.Mesh(torsoGeo, bezelMat);
-  belt.scale.set(1.03, 0.15, 1.08);
-  belt.position.y = 0.02;
-  bodyPivot.add(belt);
-
-  const beltBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.11, 0.06)), mats.heroAccentGlow);
-  beltBuckle.position.set(0, 0.02, 0.21);
-  bodyPivot.add(beltBuckle);
-
-  // Ground contact shadow
   const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.4, 1.4)), mats.contactShadow);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.02;
@@ -356,7 +571,8 @@ function buildBenModel(
 function buildXlr8Model(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -367,105 +583,195 @@ function buildXlr8Model(
     return m;
   };
 
+  const suitTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(w * 0.34, 0, w * 0.32, h);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(w * 0.45, 0, w * 0.10, h);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(w * 0.32, 0, 4, h);
+      ctx.fillRect(w * 0.68 - 4, 0, 4, h);
+    },
+    localTextures
+  );
+
   const armorBlack = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.25, metalness: 0.72 })
+    new THREE.MeshStandardMaterial({ color: 0x090e1a, roughness: 0.24, metalness: 0.76 })
+  );
+  const suitSpeedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: suitTex ? 0xffffff : 0x0ea5e9,
+      ...(suitTex ? { map: suitTex } : {}),
+      roughness: 0.32,
+      metalness: 0.55,
+    })
   );
   const cyberBlue = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.45 })
+    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.48 })
   );
   const visorCyan = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.05,
+      roughness: 0.12,
+      metalness: 0.85,
+    })
+  );
+  const visorCoreMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 1.5,
       roughness: 0.1,
-      metalness: 0.9,
     })
   );
   const wheelMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.2, metalness: 0.9 })
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.22, metalness: 0.9 })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  bodyPivot.position.y = HERO_METRICS.xlr8.baseHeight;
   root.add(bodyPivot);
 
-  // Aerodynamic forward-leaning torso
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.54, 0.72, 0.34, 0.08)), armorBlack);
+  // Sleek Tapered Kineceleran Speedster Torso + Dorsal Spine Ridge
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.19, 0.70, 12)), armorBlack);
+  torso.scale.set(1.06, 1, 0.74);
   torso.position.y = 0.36;
-  torso.rotation.x = 0.18;
+  torso.rotation.x = 0.16;
   torso.castShadow = true;
   bodyPivot.add(torso);
 
-  // Chest stripe + Omnitrix Core badge
-  const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.62, 0.37)), cyberBlue);
-  stripe.position.set(0, 0.36, 0);
-  stripe.rotation.x = 0.18;
-  bodyPivot.add(stripe);
+  const chestCore = new THREE.Mesh(trackGeo(makeRoundedBox(0.32, 0.62, 0.33, 0.05)), suitSpeedMat);
+  chestCore.position.set(0, 0.36, 0.01);
+  chestCore.rotation.x = 0.16;
+  bodyPivot.add(chestCore);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 18)), mats.omnitrixDial);
-  chestDial.rotation.x = Math.PI / 2 + 0.18;
-  chestDial.position.set(0, 0.44, 0.19);
+  // Dorsal aero dorsal spine ridge (high visual polish from chase cam)
+  const dorsalRidge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.58, 0.12)), visorCyan);
+  dorsalRidge.position.set(0, 0.38, -0.18);
+  dorsalRidge.rotation.x = 0.16;
+  bodyPivot.add(dorsalRidge);
+
+  const collarRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.15, 0.035, 8, 18)), cyberBlue);
+  collarRing.rotation.x = Math.PI / 2 + 0.16;
+  collarRing.position.set(0, 0.70, 0.05);
+  bodyPivot.add(collarRing);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.05, 18)),
+    mats.omnitrixDial
+  );
+  chestDial.rotation.x = Math.PI / 2 + 0.16;
+  chestDial.position.set(0, 0.45, 0.19);
   bodyPivot.add(chestDial);
 
-  // Spiked Aerodynamic Helmet + Visor
+  // Aerodynamic Helmet + Dorsal Crest + Wraparound Glowing Visor Mask
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.78, 0.08);
   bodyPivot.add(headGroup);
 
-  const helmet = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 0.85, 8)), armorBlack);
-  helmet.rotation.x = -Math.PI / 2 - 0.18;
-  helmet.position.set(0, 0.22, -0.15);
-  helmet.castShadow = true;
-  headGroup.add(helmet);
+  const cranium = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.23, 14, 12)), armorBlack);
+  cranium.scale.set(0.88, 1.02, 1.15);
+  cranium.position.set(0, 0.22, 0.02);
+  cranium.castShadow = true;
+  headGroup.add(cranium);
 
-  const visor = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 14, 12)), visorCyan);
-  visor.scale.set(1.0, 0.78, 1.15);
-  visor.position.set(0, 0.22, 0.1);
+  const aeroTailCone = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.21, 0.78, 8)), armorBlack);
+  aeroTailCone.rotation.x = -Math.PI / 2 - 0.14;
+  aeroTailCone.position.set(0, 0.28, -0.24);
+  aeroTailCone.castShadow = true;
+  headGroup.add(aeroTailCone);
+
+  const helmetCrest = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.12, 0.62)), visorCyan);
+  helmetCrest.position.set(0, 0.39, -0.16);
+  helmetCrest.rotation.x = -0.14;
+  headGroup.add(helmetCrest);
+
+  const visor = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.20, 14, 12)), visorCyan);
+  visor.scale.set(0.92, 0.72, 1.18);
+  visor.position.set(0, 0.22, 0.12);
   headGroup.add(visor);
 
-  // Arms with articulated cyber cuffs & claw tips
-  const armGeo = trackGeo(new THREE.CapsuleGeometry(0.085, 0.42, 6, 10));
-  const clawGeo = trackGeo(new THREE.ConeGeometry(0.07, 0.22, 5));
-  const buildXlr8Arm = (x: number) => {
+  const opticSlit = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.26, 0.05, 0.06)), visorCoreMat);
+  opticSlit.position.set(0, 0.23, 0.32);
+  headGroup.add(opticSlit);
+
+  // Speedster Arms with Forearm Aero-Fins & 3 Claws
+  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.11, 10, 10));
+  const armGeo = trackGeo(new THREE.CapsuleGeometry(0.075, 0.38, 6, 10));
+  const wristFinGeo = trackGeo(new THREE.BoxGeometry(0.035, 0.20, 0.12));
+  const clawGeo = trackGeo(new THREE.ConeGeometry(0.032, 0.16, 5));
+
+  const buildXlr8Arm = (x: number, dir: number) => {
     const arm = new THREE.Group();
-    arm.position.set(x, 0.6, 0.04);
+    arm.position.set(x, 0.60, 0.04);
+
+    arm.add(new THREE.Mesh(shoulderGeo, armorBlack));
     const mesh = new THREE.Mesh(armGeo, cyberBlue);
     mesh.position.y = -0.22;
     mesh.castShadow = true;
     arm.add(mesh);
-    const claw = new THREE.Mesh(clawGeo, visorCyan);
-    claw.rotation.x = Math.PI;
-    claw.position.set(0, -0.52, 0.04);
-    arm.add(claw);
+
+    const armFin = new THREE.Mesh(wristFinGeo, visorCyan);
+    armFin.position.set(dir * 0.06, -0.34, -0.05);
+    armFin.rotation.x = 0.25;
+    arm.add(armFin);
+
+    [-0.04, 0, 0.04].forEach((cx) => {
+      const claw = new THREE.Mesh(clawGeo, visorCoreMat);
+      claw.rotation.x = Math.PI;
+      claw.position.set(cx, -0.49, 0.03);
+      arm.add(claw);
+    });
+
     bodyPivot.add(arm);
     return arm;
   };
-  const leftArm = buildXlr8Arm(-0.35);
-  const rightArm = buildXlr8Arm(0.35);
+  const leftArm = buildXlr8Arm(-0.33, -1);
+  const rightArm = buildXlr8Arm(0.33, 1);
 
-  // Legs + Kinetic Wheel Spheres with cyan speed rings
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.11, 0.52, 6, 10));
-  const wheelGeo = trackGeo(new THREE.SphereGeometry(0.16, 14, 14));
-  const wheelRingGeo = trackGeo(new THREE.TorusGeometry(0.17, 0.022, 8, 18));
+  // Digitigrade Speedster Legs + Ankle Forks + Rolling Kinetic Wheel Orbs (bottom = -0.92 => 0.96 - 0.04 - 0.92 = 0.000)
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.115, 0.30, 6, 10));
+  const shinGeo = trackGeo(new THREE.CapsuleGeometry(0.09, 0.32, 6, 10));
+  const axleForkGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.10));
+  const wheelGeo = trackGeo(new THREE.SphereGeometry(0.15, 14, 14));
+  const wheelRingGeo = trackGeo(new THREE.TorusGeometry(0.155, 0.024, 8, 20));
 
   const makeXlr8Leg = (x: number) => {
     const leg = new THREE.Group();
-    leg.position.set(x, 0, 0);
-    const l = new THREE.Mesh(legGeo, armorBlack);
-    l.position.y = -0.36;
-    l.castShadow = true;
-    leg.add(l);
+    leg.position.set(x, -0.04, 0);
+
+    const thigh = new THREE.Mesh(thighGeo, armorBlack);
+    thigh.position.set(0, -0.18, 0.02);
+    thigh.rotation.x = -0.1;
+    thigh.castShadow = true;
+    leg.add(thigh);
+
+    const shin = new THREE.Mesh(shinGeo, cyberBlue);
+    shin.position.set(0, -0.52, -0.02);
+    shin.rotation.x = 0.12;
+    shin.castShadow = true;
+    leg.add(shin);
+
+    const fork = new THREE.Mesh(axleForkGeo, armorBlack);
+    fork.position.set(0, -0.72, 0.03);
+    leg.add(fork);
 
     const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.position.set(0, -0.76, 0.04);
+    w.position.set(0, -0.77, 0.04);
     w.castShadow = true;
     leg.add(w);
 
     const ring = new THREE.Mesh(wheelRingGeo, visorCyan);
     ring.rotation.y = Math.PI / 2;
-    ring.position.set(0, -0.76, 0.04);
+    ring.position.set(0, -0.77, 0.04);
     leg.add(ring);
 
     bodyPivot.add(leg);
@@ -474,19 +780,29 @@ function buildXlr8Model(
   const leftLeg = makeXlr8Leg(-0.16);
   const rightLeg = makeXlr8Leg(0.16);
 
-  // Segmented Raptor Tail (TubeGeometry)
+  // Articulated Striped Raptor Tail with 5 Glowing Cyan Bands
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.14, -0.15);
-  const tailCurve = new THREE.CatmullRomCurve3([
+  tailGroup.position.set(0, 0.14, -0.14);
+  const tailPts = [
     new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, -0.05, -0.45),
-    new THREE.Vector3(0, 0.12, -0.95),
-    new THREE.Vector3(0, 0.25, -1.35),
-  ]);
-  const tailGeo = trackGeo(new THREE.TubeGeometry(tailCurve, 14, 0.11, 8, false));
+    new THREE.Vector3(0, -0.06, -0.42),
+    new THREE.Vector3(0, 0.08, -0.92),
+    new THREE.Vector3(0, 0.24, -1.42),
+  ];
+  const tailCurve = new THREE.CatmullRomCurve3(tailPts);
+  const tailGeo = trackGeo(new THREE.TubeGeometry(tailCurve, 18, 0.095, 10, false));
   const tailMesh = new THREE.Mesh(tailGeo, armorBlack);
   tailMesh.castShadow = true;
   tailGroup.add(tailMesh);
+
+  const bandGeo = trackGeo(new THREE.TorusGeometry(0.10, 0.02, 6, 14));
+  [0.22, 0.42, 0.62, 0.80, 0.94].forEach((u, idx) => {
+    const pt = tailCurve.getPoint(u);
+    const band = new THREE.Mesh(bandGeo, visorCyan);
+    band.position.copy(pt);
+    band.scale.setScalar(1.05 - idx * 0.14);
+    tailGroup.add(band);
+  });
   bodyPivot.add(tailGroup);
 
   const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
@@ -527,105 +843,180 @@ function buildDiamondheadModel(
     new THREE.MeshPhysicalMaterial({
       color: 0x2dd4bf,
       emissive: 0x0f766e,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.42,
       roughness: 0.14,
-      metalness: 0.25,
+      metalness: 0.22,
       clearcoat: 1.0,
       clearcoatRoughness: 0.08,
       flatShading: true,
     })
   );
+  const crystalEdgeMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x67e8f9,
+      emissive: 0x14b8a6,
+      emissiveIntensity: 0.65,
+      roughness: 0.1,
+      clearcoat: 1.0,
+      flatShading: true,
+    })
+  );
+  const crystalEyeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd9f99d,
+      emissive: 0x84cc16,
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
+    })
+  );
   const suitBlack = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 })
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.35 })
   );
   const suitWhite = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.2 })
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.18 })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  bodyPivot.position.y = HERO_METRICS.diamondhead.baseHeight;
   root.add(bodyPivot);
 
-  // Broad muscular Petrosapien torso
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.84, 0.84, 0.44, 0.06)), suitBlack);
-  torso.position.y = 0.4;
+  // Sculpted Broad Heroic Petrosapien Torso + Asymmetric Galvan-Style Tunic + Belt
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.30, 0.84, 8)), suitBlack);
+  torso.scale.set(1.06, 1, 0.64);
+  torso.position.y = 0.42;
   torso.castShadow = true;
   bodyPivot.add(torso);
 
-  const chestPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.72, 0.47)), suitWhite);
-  chestPlate.position.set(0.12, 0.4, 0);
-  bodyPivot.add(chestPlate);
+  const whiteSplit = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.74, 0.50)), suitWhite);
+  whiteSplit.position.set(0.14, 0.42, 0);
+  bodyPivot.add(whiteSplit);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18)), mats.omnitrixDial);
+  const belt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.14, 0.46)), suitBlack);
+  belt.position.set(0, 0.04, 0);
+  bodyPivot.add(belt);
+
+  const beltAccent = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.10, 0.48)), crystalEdgeMat);
+  beltAccent.position.set(0, 0.04, 0);
+  bodyPivot.add(beltAccent);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(0, 0.5, 0.25);
+  chestDial.position.set(0, 0.52, 0.27);
   bodyPivot.add(chestDial);
 
-  // Back Crystal Shards (4 jagged prisms)
-  const shardGeo = trackGeo(new THREE.ConeGeometry(0.15, 0.65, 5));
+  // 6 Jagged Dorsal Crystal Prisms (signature silhouette from chase camera)
+  const shardGeo = trackGeo(new THREE.ConeGeometry(0.14, 0.64, 5));
   [
-    [-0.24, 0.85, -0.22, -0.45, 0.28],
-    [0.24, 0.85, -0.22, -0.45, -0.28],
-    [-0.14, 0.55, -0.28, -0.85, 0.18],
-    [0.14, 0.55, -0.28, -0.85, -0.18],
-  ].forEach(([x, y, z, rx, rz]) => {
-    const shard = new THREE.Mesh(shardGeo, crystalMat);
-    shard.position.set(x, y, z);
-    shard.rotation.set(rx, 0, rz);
+    [-0.28, 0.88, -0.22, -0.45, 0.32, true],
+    [0.28, 0.88, -0.22, -0.45, -0.32, true],
+    [0, 0.94, -0.24, -0.58, 0, false],
+    [-0.18, 0.58, -0.29, -0.88, 0.22, false],
+    [0.18, 0.58, -0.29, -0.88, -0.22, false],
+    [0, 0.36, -0.26, -1.05, 0, true],
+  ].forEach(([x, y, z, rx, rz, bright]) => {
+    const shard = new THREE.Mesh(shardGeo, bright ? crystalEdgeMat : crystalMat);
+    shard.position.set(x as number, y as number, z as number);
+    shard.rotation.set(rx as number, 0, rz as number);
     shard.castShadow = true;
     bodyPivot.add(shard);
   });
 
-  // Faceted Crystal Head
+  // Faceted Crystal Head + Jaw + Cranial Horn + Glowing Eyes
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.88, 0);
+  headGroup.position.set(0, 0.90, 0);
   bodyPivot.add(headGroup);
 
-  const headCrystal = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.32, 0)), crystalMat);
-  headCrystal.scale.set(0.95, 1.35, 0.95);
-  headCrystal.position.y = 0.28;
-  headCrystal.castShadow = true;
-  headGroup.add(headCrystal);
+  const cranium = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.30, 0)), crystalMat);
+  cranium.scale.set(0.92, 1.25, 0.95);
+  cranium.position.y = 0.28;
+  cranium.castShadow = true;
+  headGroup.add(cranium);
 
-  const headCrest = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.13, 0.36, 5)), crystalMat);
-  headCrest.position.set(0, 0.64, -0.04);
-  headCrest.rotation.x = -0.35;
+  const jaw = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.14, 0.22, 6)), crystalMat);
+  jaw.position.set(0, 0.12, 0.04);
+  headGroup.add(jaw);
+
+  const headCrest = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.13, 0.42, 5)), crystalEdgeMat);
+  headCrest.position.set(0, 0.64, -0.05);
+  headCrest.rotation.x = -0.38;
   headGroup.add(headCrest);
 
-  // Heavy Crystal Forearms + shoulder shards & wrist crystal blades
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.12, 0.56, 6));
-  const shoulderCrystalGeo = trackGeo(new THREE.OctahedronGeometry(0.18, 0));
-  const bladeGeo = trackGeo(new THREE.ConeGeometry(0.10, 0.34, 5));
+  [-0.09, 0.09].forEach((ex) => {
+    const eye = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.045, 0.05)), crystalEyeMat);
+    eye.position.set(ex, 0.29, 0.25);
+    eye.rotation.z = ex < 0 ? -0.18 : 0.18;
+    headGroup.add(eye);
+  });
+
+  // Layered Crystal Pauldrons + Faceted Forearms + Crystal Wrist Blades
+  const pauldronGeo = trackGeo(new THREE.OctahedronGeometry(0.20, 0));
+  const upperArmGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.28, 6));
+  const forearmGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.14, 0.34, 6));
+  const bladeGeo = trackGeo(new THREE.ConeGeometry(0.09, 0.38, 5));
+
   const buildCrystalArm = (x: number, dir: number) => {
     const arm = new THREE.Group();
-    arm.position.set(x, 0.72, 0);
-    const pauldron = new THREE.Mesh(shoulderCrystalGeo, crystalMat);
-    pauldron.position.set(dir * 0.06, 0.06, 0);
+    arm.position.set(x, 0.76, 0);
+
+    const pauldron = new THREE.Mesh(pauldronGeo, crystalEdgeMat);
+    pauldron.scale.set(1.1, 0.9, 1.1);
+    pauldron.position.set(dir * 0.05, 0.05, 0);
     arm.add(pauldron);
-    const limb = new THREE.Mesh(armGeo, crystalMat);
-    limb.position.y = -0.26;
-    limb.castShadow = true;
-    arm.add(limb);
-    const blade = new THREE.Mesh(bladeGeo, crystalMat);
+
+    const pauldronSpike = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.28, 5)), crystalMat);
+    pauldronSpike.position.set(dir * 0.12, 0.18, -0.04);
+    pauldronSpike.rotation.z = dir * -0.55;
+    arm.add(pauldronSpike);
+
+    const upper = new THREE.Mesh(upperArmGeo, suitBlack);
+    upper.position.y = -0.14;
+    arm.add(upper);
+
+    const forearm = new THREE.Mesh(forearmGeo, crystalMat);
+    forearm.position.y = -0.40;
+    forearm.castShadow = true;
+    arm.add(forearm);
+
+    const blade = new THREE.Mesh(bladeGeo, crystalEdgeMat);
     blade.rotation.x = Math.PI;
-    blade.position.set(dir * 0.06, -0.58, 0.06);
+    blade.position.set(dir * 0.07, -0.68, 0.05);
     arm.add(blade);
+
     bodyPivot.add(arm);
     return arm;
   };
   const leftArm = buildCrystalArm(-0.56, -1);
   const rightArm = buildCrystalArm(0.56, 1);
 
-  // Crystal Legs
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.17, 0.14, 0.72, 6));
+  // Armored Crystal Legs + Sabaton Boots (boot bottom at -0.94 => 0.98 - 0.04 - 0.94 = 0.000)
+  const thighGeo = trackGeo(new THREE.CylinderGeometry(0.17, 0.15, 0.38, 6));
+  const shinGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 6));
+  const bootGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.21, 0.18, 6));
+
   const makeCrystalLeg = (x: number) => {
     const leg = new THREE.Group();
-    leg.position.set(x, 0, 0);
-    const l = new THREE.Mesh(legGeo, crystalMat);
-    l.position.y = -0.4;
-    l.castShadow = true;
-    leg.add(l);
+    leg.position.set(x, -0.04, 0);
+
+    const thigh = new THREE.Mesh(thighGeo, suitBlack);
+    thigh.position.y = -0.20;
+    thigh.castShadow = true;
+    leg.add(thigh);
+
+    const shin = new THREE.Mesh(shinGeo, crystalMat);
+    shin.position.y = -0.56;
+    shin.castShadow = true;
+    leg.add(shin);
+
+    const boot = new THREE.Mesh(bootGeo, crystalEdgeMat);
+    boot.scale.set(1.0, 1.0, 1.35);
+    boot.position.set(0, -0.85, 0.05);
+    boot.castShadow = true;
+    leg.add(boot);
+
     bodyPivot.add(leg);
     return leg;
   };
@@ -654,7 +1045,8 @@ function buildDiamondheadModel(
 function buildHeatblastModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -665,109 +1057,220 @@ function buildHeatblastModel(
     return m;
   };
 
+  // Procedural cracked volcanic basalt veined with glowing magma fissures
+  const magmaTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#240b08';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 10;
+      const lines = [
+        [0, 36, 90, 96, 175, 42, 256, 110],
+        [18, 256, 82, 162, 168, 210, 240, 136],
+        [45, 0, 110, 88, 128, 180, 195, 256],
+        [210, 0, 155, 95, 195, 185, 145, 256],
+      ];
+      lines.forEach(([x0, y0, x1, y1, x2, y2, x3, y3]) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.stroke();
+      });
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4;
+      lines.forEach(([x0, y0, x1, y1, x2, y2, x3, y3]) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.stroke();
+      });
+    },
+    localTextures
+  );
+
   const magmaCrust = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.78, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({
+      color: magmaTex ? 0xffffff : 0x3b0d09,
+      ...(magmaTex ? { map: magmaTex, emissiveMap: magmaTex } : {}),
+      emissive: 0xd97706,
+      emissiveIntensity: 0.72,
+      roughness: 0.68,
+      metalness: 0.25,
+    })
+  );
+  const rockPlate = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x2e0c08, roughness: 0.82, metalness: 0.22 })
   );
   const lavaGlow = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xf97316,
       emissive: 0xea580c,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
-      metalness: 0.1,
+      emissiveIntensity: 1.55,
+      roughness: 0.18,
+      metalness: 0.08,
     })
   );
   const solarCore = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xfacc15,
-      emissiveIntensity: 1.85,
-      roughness: 0.15,
+      emissiveIntensity: 1.95,
+      roughness: 0.12,
     })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.92;
+  bodyPivot.position.y = HERO_METRICS.heatblast.baseHeight;
   root.add(bodyPivot);
 
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.68, 0.76, 0.38, 0.07)), magmaCrust);
-  torso.position.y = 0.38;
-  torso.castShadow = true;
-  bodyPivot.add(torso);
+  // Glowing Inner Plasma Torso + Separated Volcanic Armor Plates (shows incandescent seams!)
+  const innerTorso = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.27, 0.18, 0.72, 10)),
+    lavaGlow
+  );
+  innerTorso.scale.set(1.06, 1, 0.72);
+  innerTorso.position.y = 0.37;
+  bodyPivot.add(innerTorso);
 
-  const chestLava = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.54, 0.41)), lavaGlow);
-  chestLava.position.set(0, 0.38, 0);
-  bodyPivot.add(chestLava);
+  const chestArmor = new THREE.Mesh(trackGeo(makeRoundedBox(0.56, 0.42, 0.36, 0.06)), magmaCrust);
+  chestArmor.position.set(0, 0.50, 0);
+  chestArmor.castShadow = true;
+  bodyPivot.add(chestArmor);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 18)), mats.omnitrixDial);
+  const abdomenArmor = new THREE.Mesh(trackGeo(makeRoundedBox(0.40, 0.26, 0.31, 0.05)), magmaCrust);
+  abdomenArmor.position.set(0, 0.16, 0);
+  bodyPivot.add(abdomenArmor);
+
+  // Raised Volcanic Collar + Rear Spine Vent
+  const backVent = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.14, 0)), solarCore);
+  backVent.scale.set(0.9, 1.35, 0.7);
+  backVent.position.set(0, 0.50, -0.20);
+  bodyPivot.add(backVent);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 18)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(0, 0.46, 0.22);
+  chestDial.position.set(0, 0.48, 0.21);
   bodyPivot.add(chestDial);
 
-  // Fiery Head + Flame Crown
+  // Flaming Pyronite Skull + Molten Eyes + Multi-Layer Erupting Flame Crown
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.82, 0);
   bodyPivot.add(headGroup);
 
-  const headRock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.28, 0)), magmaCrust);
-  headRock.position.y = 0.26;
-  headRock.castShadow = true;
-  headGroup.add(headRock);
+  const magmaHead = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.25, 0)), magmaCrust);
+  magmaHead.scale.set(0.94, 1.12, 1.0);
+  magmaHead.position.y = 0.26;
+  magmaHead.castShadow = true;
+  headGroup.add(magmaHead);
 
-  const visorFlame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.14, 0.28)), solarCore);
-  visorFlame.position.set(0, 0.28, 0.12);
-  headGroup.add(visorFlame);
-
-  const flameParts: THREE.Object3D[] = [];
-  const crownGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.46, 7));
-  [
-    [0, 0.62, 0, 0, 0],
-    [-0.14, 0.56, -0.04, -0.25, 0.3],
-    [0.14, 0.56, -0.04, -0.25, -0.3],
-  ].forEach(([fx, fy, fz, rx, rz]) => {
-    const f = new THREE.Mesh(crownGeo, solarCore);
-    f.position.set(fx, fy, fz);
-    f.rotation.set(rx, 0, rz);
-    headGroup.add(f);
-    flameParts.push(f);
+  [-0.085, 0.085].forEach((ex) => {
+    const eye = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.085, 0.055, 0.06)), solarCore);
+    eye.position.set(ex, 0.28, 0.23);
+    eye.rotation.z = ex < 0 ? -0.22 : 0.22;
+    headGroup.add(eye);
   });
 
-  // Magma shoulder pads + arms
-  const shoulderGeo = trackGeo(new THREE.OctahedronGeometry(0.22, 0));
-  const armGeo = trackGeo(new THREE.CapsuleGeometry(0.11, 0.42, 6, 10));
+  const flameParts: THREE.Object3D[] = [];
+  const outerFlameGeo = trackGeo(new THREE.ConeGeometry(0.15, 0.46, 7));
+  const innerFlameGeo = trackGeo(new THREE.ConeGeometry(0.085, 0.34, 6));
+  [
+    [0, 0.64, 0, 0, 0, 1.05],
+    [-0.13, 0.56, -0.05, -0.28, 0.34, 0.86],
+    [0.13, 0.56, -0.05, -0.28, -0.34, 0.86],
+    [0, 0.55, -0.14, -0.45, 0, 0.90],
+    [-0.08, 0.52, 0.09, 0.22, 0.2, 0.72],
+    [0.08, 0.52, 0.09, 0.22, -0.2, 0.72],
+  ].forEach(([fx, fy, fz, rx, rz, s]) => {
+    const plume = new THREE.Group();
+    plume.position.set(fx, fy, fz);
+    plume.rotation.set(rx, 0, rz);
+    plume.scale.setScalar(s);
+    const outer = new THREE.Mesh(outerFlameGeo, lavaGlow);
+    const inner = new THREE.Mesh(innerFlameGeo, solarCore);
+    inner.position.y = -0.04;
+    plume.add(outer, inner);
+    headGroup.add(plume);
+    flameParts.push(plume);
+  });
+
+  // Erupting Volcanic Shoulder Volcanoes + Cracked Gauntlets + Blazing Fists
+  const padGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.20, 0.16, 7));
+  const armUpperGeo = trackGeo(new THREE.CapsuleGeometry(0.10, 0.22, 6, 10));
+  const gauntletGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.10, 0.24, 8));
+  const shoulderFlameGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.24, 6));
+
   const buildArm = (x: number, dir: number) => {
     const arm = new THREE.Group();
-    arm.position.set(x, 0.66, 0);
-    const pad = new THREE.Mesh(shoulderGeo, lavaGlow);
-    pad.position.set(dir * 0.04, 0.04, 0);
+    arm.position.set(x, 0.68, 0);
+
+    const pad = new THREE.Mesh(padGeo, rockPlate);
+    pad.position.set(dir * 0.05, 0.06, 0);
+    pad.rotation.z = dir * -0.35;
     arm.add(pad);
-    const limb = new THREE.Mesh(armGeo, magmaCrust);
-    limb.position.y = -0.24;
-    limb.castShadow = true;
-    arm.add(limb);
-    const fist = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 10, 10)), solarCore);
+
+    const sFlame = new THREE.Mesh(shoulderFlameGeo, solarCore);
+    sFlame.position.set(dir * 0.09, 0.22, 0);
+    sFlame.rotation.z = dir * -0.35;
+    arm.add(sFlame);
+    flameParts.push(sFlame);
+
+    const upper = new THREE.Mesh(armUpperGeo, lavaGlow);
+    upper.position.y = -0.15;
+    arm.add(upper);
+
+    const gauntlet = new THREE.Mesh(gauntletGeo, magmaCrust);
+    gauntlet.position.y = -0.36;
+    gauntlet.castShadow = true;
+    arm.add(gauntlet);
+
+    const fist = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.12, 0)), solarCore);
     fist.position.y = -0.52;
     arm.add(fist);
     flameParts.push(fist);
+
     bodyPivot.add(arm);
     return arm;
   };
-  const leftArm = buildArm(-0.46, -1);
-  const rightArm = buildArm(0.46, 1);
+  const leftArm = buildArm(-0.45, -1);
+  const rightArm = buildArm(0.45, 1);
 
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.13, 0.5, 6, 10));
-  const bootGeo = trackGeo(makeRoundedBox(0.26, 0.16, 0.36, 0.04));
+  // Magma Legs + Volcanic Boots (bottom at -0.90 => 0.94 - 0.04 - 0.90 = 0.000)
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.13, 0.28, 6, 10));
+  const shinGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.11, 0.34, 8));
+  const bootGeo = trackGeo(makeRoundedBox(0.25, 0.16, 0.36, 0.04));
+
   const buildLeg = (x: number) => {
     const leg = new THREE.Group();
-    leg.position.set(x, 0, 0);
-    const l = new THREE.Mesh(legGeo, magmaCrust);
-    l.position.y = -0.36;
-    l.castShadow = true;
-    leg.add(l);
-    const foot = new THREE.Mesh(bootGeo, lavaGlow);
-    foot.position.set(0, -0.76, 0.04);
-    leg.add(foot);
+    leg.position.set(x, -0.04, 0);
+
+    const thigh = new THREE.Mesh(thighGeo, rockPlate);
+    thigh.position.y = -0.19;
+    thigh.castShadow = true;
+    leg.add(thigh);
+
+    const kneeGlow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), solarCore);
+    kneeGlow.position.set(0, -0.38, 0.06);
+    leg.add(kneeGlow);
+
+    const shin = new THREE.Mesh(shinGeo, magmaCrust);
+    shin.position.y = -0.56;
+    shin.castShadow = true;
+    leg.add(shin);
+
+    const boot = new THREE.Mesh(bootGeo, lavaGlow);
+    boot.position.set(0, -0.82, 0.04);
+    leg.add(boot);
+
     bodyPivot.add(leg);
     return leg;
   };
@@ -797,7 +1300,8 @@ function buildHeatblastModel(
 function buildFourArmsModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -808,114 +1312,211 @@ function buildFourArmsModel(
     return m;
   };
 
+  // Gladiator striped tunic texture (bold crimson/obsidian/white stripe)
+  const tunicTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(w * 0.32, 0, w * 0.36, h);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(w * 0.30, 0, 5, h);
+      ctx.fillRect(w * 0.70 - 5, 0, 5, h);
+    },
+    localTextures
+  );
+
   const redSkin = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.52, metalness: 0.12 })
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48, metalness: 0.14 })
+  );
+  const crimsonShade = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.52, metalness: 0.15 })
+  );
+  const tunicMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: tunicTex ? 0xffffff : 0xf8fafc,
+      ...(tunicTex ? { map: tunicTex } : {}),
+      roughness: 0.42,
+      metalness: 0.16,
+    })
   );
   const darkSuit = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.45 })
   );
-  const whiteStripe = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.15 })
+  const steelTrim = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.84 })
   );
   const goldEye = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xeab308,
-      emissiveIntensity: 1.1,
-      roughness: 0.2,
+      emissiveIntensity: 1.35,
+      roughness: 0.18,
     })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.98;
+  bodyPivot.position.y = HERO_METRICS.fourarms.baseHeight;
   root.add(bodyPivot);
 
-  // Broad muscular Tetramand torso
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.92, 0.9, 0.48, 0.08)), redSkin);
-  torso.position.y = 0.44;
-  torso.castShadow = true;
-  bodyPivot.add(torso);
+  // Massive V-Tapered Tetramand Upper Torso + Trapezius + Waist
+  const upperChest = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.54, 0.34, 0.64, 12)),
+    redSkin
+  );
+  upperChest.scale.set(1.02, 1, 0.62);
+  upperChest.position.y = 0.58;
+  upperChest.castShadow = true;
+  bodyPivot.add(upperChest);
 
-  const shirtStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.88, 0.51)), whiteStripe);
-  shirtStripe.position.set(0, 0.44, 0);
-  bodyPivot.add(shirtStripe);
+  const waistTorso = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.35, 0.32, 0.32, 12)),
+    darkSuit
+  );
+  waistTorso.scale.set(1.0, 1, 0.65);
+  waistTorso.position.y = 0.16;
+  bodyPivot.add(waistTorso);
 
-  const belt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.94, 0.16, 0.52)), darkSuit);
-  belt.position.set(0, 0.04, 0);
+  // Central White/Black Warrior Tunic Panel + Back/Front Harness Straps
+  const tunicStrip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.88, 0.56)), tunicMat);
+  tunicStrip.position.set(0, 0.48, 0);
+  bodyPivot.add(tunicStrip);
+
+  const belt = new THREE.Mesh(trackGeo(makeRoundedBox(0.76, 0.16, 0.48, 0.04)), darkSuit);
+  belt.position.set(0, 0.05, 0);
   bodyPivot.add(belt);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18)), mats.omnitrixDial);
+  const beltPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.50)), steelTrim);
+  beltPlate.position.set(0, 0.05, 0);
+  bodyPivot.add(beltPlate);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(0, 0.56, 0.27);
+  chestDial.position.set(0, 0.62, 0.31);
   bodyPivot.add(chestDial);
 
-  // Head + 4 Golden Eyes + Black Crest
+  // Fierce Tetramand Head + Black Crest + Topknot + 4 Golden Eyes
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.92, 0);
+  headGroup.position.set(0, 0.94, 0.02);
   bodyPivot.add(headGroup);
 
-  const headMesh = new THREE.Mesh(trackGeo(makeRoundedBox(0.48, 0.5, 0.44, 0.08)), redSkin);
-  headMesh.position.y = 0.24;
-  headMesh.castShadow = true;
-  headGroup.add(headMesh);
+  const skull = new THREE.Mesh(trackGeo(makeRoundedBox(0.46, 0.46, 0.42, 0.09)), redSkin);
+  skull.position.y = 0.25;
+  skull.castShadow = true;
+  headGroup.add(skull);
 
-  const mohawk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.18, 0.46)), darkSuit);
-  mohawk.position.set(0, 0.52, -0.02);
+  const browRidge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.08, 0.10)), crimsonShade);
+  browRidge.position.set(0, 0.36, 0.21);
+  headGroup.add(browRidge);
+
+  const mohawk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.10, 0.16, 0.44)), darkSuit);
+  mohawk.position.set(0, 0.50, -0.02);
   headGroup.add(mohawk);
 
-  const eyeGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.05, 0.04));
+  const ponytail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.085, 0.26, 7)), darkSuit);
+  ponytail.rotation.x = -Math.PI * 0.72;
+  ponytail.position.set(0, 0.36, -0.28);
+  headGroup.add(ponytail);
+
+  const eyeGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.045, 0.04));
   [
-    [-0.11, 0.3, 0.23],
-    [0.11, 0.3, 0.23],
-    [-0.1, 0.21, 0.23],
-    [0.1, 0.21, 0.23],
-  ].forEach(([ex, ey, ez]) => {
+    [-0.11, 0.32, 0.23, -0.15],
+    [0.11, 0.32, 0.23, 0.15],
+    [-0.095, 0.23, 0.23, -0.08],
+    [0.095, 0.23, 0.23, 0.08],
+  ].forEach(([ex, ey, ez, rz]) => {
     const eye = new THREE.Mesh(eyeGeo, goldEye);
     eye.position.set(ex, ey, ez);
+    eye.rotation.z = rz;
     headGroup.add(eye);
   });
 
-  // Four Articulated Arms!
-  const upperArmGeo = trackGeo(new THREE.CapsuleGeometry(0.135, 0.44, 6, 10));
-  const gauntletGeo = trackGeo(new THREE.CylinderGeometry(0.15, 0.14, 0.22, 10));
+  // 4 Sculpted Arms with Spiked Shoulder Pauldrons & Steel Gauntlets
+  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.16, 12, 10));
+  const bicepGeo = trackGeo(new THREE.CapsuleGeometry(0.135, 0.24, 6, 10));
+  const forearmGeo = trackGeo(new THREE.CylinderGeometry(0.155, 0.13, 0.28, 10));
+  const gauntletGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.145, 0.20, 10));
   const fistGeo = trackGeo(new THREE.SphereGeometry(0.15, 10, 10));
+  const spikeGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.14, 6));
 
-  const buildFourArm = (x: number, y: number, z: number) => {
+  const buildFourArm = (x: number, y: number, z: number, upperSet: boolean, dir: number) => {
     const arm = new THREE.Group();
     arm.position.set(x, y, z);
-    const limb = new THREE.Mesh(upperArmGeo, redSkin);
-    limb.position.y = -0.24;
-    limb.castShadow = true;
-    arm.add(limb);
+
+    const shoulder = new THREE.Mesh(shoulderGeo, upperSet ? darkSuit : redSkin);
+    arm.add(shoulder);
+
+    if (upperSet) {
+      const sp = new THREE.Mesh(spikeGeo, steelTrim);
+      sp.position.set(dir * 0.12, 0.16, 0);
+      sp.rotation.z = dir * -0.5;
+      arm.add(sp);
+    }
+
+    const bicep = new THREE.Mesh(bicepGeo, redSkin);
+    bicep.position.y = -0.16;
+    bicep.castShadow = true;
+    arm.add(bicep);
+
+    const forearm = new THREE.Mesh(forearmGeo, crimsonShade);
+    forearm.position.y = -0.36;
+    arm.add(forearm);
+
     const cuff = new THREE.Mesh(gauntletGeo, darkSuit);
-    cuff.position.y = -0.4;
+    cuff.position.y = -0.44;
     arm.add(cuff);
+
+    const stud = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.05, 0.10)), steelTrim);
+    stud.position.set(0, -0.44, 0.10);
+    arm.add(stud);
+
     const fist = new THREE.Mesh(fistGeo, redSkin);
-    fist.position.y = -0.54;
+    fist.position.y = -0.58;
     arm.add(fist);
+
     bodyPivot.add(arm);
     return arm;
   };
 
-  const leftArm = buildFourArm(-0.58, 0.8, 0.02);
-  const rightArm = buildFourArm(0.58, 0.8, 0.02);
-  const extraLeftArm = buildFourArm(-0.54, 0.44, -0.06);
-  const extraRightArm = buildFourArm(0.54, 0.44, -0.06);
+  const leftArm = buildFourArm(-0.58, 0.80, 0.02, true, -1);
+  const rightArm = buildFourArm(0.58, 0.80, 0.02, true, 1);
+  const extraLeftArm = buildFourArm(-0.54, 0.42, -0.06, false, -1);
+  const extraRightArm = buildFourArm(0.54, 0.42, -0.06, false, 1);
 
-  // Heavy Legs
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.16, 0.5, 6, 10));
-  const bootGeo = trackGeo(makeRoundedBox(0.3, 0.2, 0.42, 0.05));
+  // Heavy Combat Legs + Steel-Trimmed Boots (boot bottom at -1.02 => 1.06 - 0.04 - 1.02 = 0.000)
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.16, 0.34, 6, 10));
+  const shinGeo = trackGeo(new THREE.CylinderGeometry(0.15, 0.135, 0.34, 10));
+  const bootGeo = trackGeo(makeRoundedBox(0.31, 0.22, 0.44, 0.05));
+
   const buildLeg = (x: number) => {
     const leg = new THREE.Group();
-    leg.position.set(x, -0.02, 0);
-    const pants = new THREE.Mesh(legGeo, darkSuit);
-    pants.position.y = -0.36;
-    pants.castShadow = true;
-    leg.add(pants);
+    leg.position.set(x, -0.04, 0);
+
+    const thigh = new THREE.Mesh(thighGeo, darkSuit);
+    thigh.position.y = -0.22;
+    thigh.castShadow = true;
+    leg.add(thigh);
+
+    const shin = new THREE.Mesh(shinGeo, darkSuit);
+    shin.position.y = -0.60;
+    shin.castShadow = true;
+    leg.add(shin);
+
+    const bootTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.30, 0.06, 0.32)), steelTrim);
+    bootTrim.position.set(0, -0.78, 0.02);
+    leg.add(bootTrim);
+
     const boot = new THREE.Mesh(bootGeo, darkSuit);
-    boot.position.set(0, -0.78, 0.06);
+    boot.position.set(0, -0.91, 0.06);
+    boot.castShadow = true;
     leg.add(boot);
+
     bodyPivot.add(leg);
     return leg;
   };
@@ -946,7 +1547,8 @@ function buildFourArmsModel(
 function buildStinkflyModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -957,109 +1559,236 @@ function buildStinkflyModel(
     return m;
   };
 
-  const chitinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.48, metalness: 0.12 }));
-  const suitMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.2 }));
+  // Translucent veined Lepidopterran wing membrane texture
+  const wingTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#d9f99d';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#365314';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.lineWidth = 4;
+      for (let i = 1; i <= 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, h * 0.5);
+        ctx.quadraticCurveTo(w * 0.45, h * (i / 6), w, h * ((i * 0.9) / 6));
+        ctx.stroke();
+      }
+      ctx.lineWidth = 2.5;
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(w * (i * 0.2), 10);
+        ctx.lineTo(w * (i * 0.2 + 0.06), h - 10);
+        ctx.stroke();
+      }
+    },
+    localTextures
+  );
+
+  const chitinMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.44, metalness: 0.16 })
+  );
+  const darkChitin = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x1a2e05, roughness: 0.52, metalness: 0.18 })
+  );
+  const suitMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.28 })
+  );
+  const whiteTrim = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 })
+  );
   const wingMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xd9f99d,
+      ...(wingTex ? { map: wingTex } : {}),
       emissive: 0x65a30d,
       emissiveIntensity: 0.35,
       transparent: true,
-      opacity: 0.72,
-      roughness: 0.2,
+      opacity: 0.78,
+      roughness: 0.18,
       side: THREE.DoubleSide,
     })
   );
   const eyeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 1.25 })
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.4,
+      roughness: 0.16,
+    })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  bodyPivot.position.y = HERO_METRICS.stinkfly.baseHeight;
   root.add(bodyPivot);
 
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.54, 0.74, 0.38, 0.08)), chitinMat);
-  torso.position.y = 0.34;
+  // Chitinous Segmented Thorax + White Suit Accent + Chest Omnitrix
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.27, 0.20, 0.74, 10)), chitinMat);
+  torso.scale.set(1.04, 1, 0.76);
+  torso.position.y = 0.36;
   torso.castShadow = true;
   bodyPivot.add(torso);
 
-  const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.72, 0.4)), suitMat);
-  stripe.position.set(0, 0.34, 0);
-  bodyPivot.add(stripe);
+  const suitBand = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.72, 0.44)), suitMat);
+  suitBand.position.set(0, 0.36, 0);
+  bodyPivot.add(suitBand);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)), mats.omnitrixDial);
+  const shoulderTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.54, 0.14, 0.40)), whiteTrim);
+  shoulderTrim.position.set(0, 0.64, 0);
+  bodyPivot.add(shoulderTrim);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.125, 0.125, 0.06, 16)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(0, 0.42, 0.22);
+  chestDial.position.set(0, 0.44, 0.24);
   bodyPivot.add(chestDial);
 
+  // Sculpted Double-Pair Swept Insect Wings (4 veined wings)
+  const upperWingShape = new THREE.Shape();
+  upperWingShape.moveTo(0, 0);
+  upperWingShape.quadraticCurveTo(0.45, 0.26, 0.96, 0.12);
+  upperWingShape.quadraticCurveTo(1.04, -0.06, 0.68, -0.22);
+  upperWingShape.quadraticCurveTo(0.28, -0.18, 0, -0.08);
+  const upperWingGeo = trackGeo(
+    new THREE.ExtrudeGeometry(upperWingShape, { depth: 0.025, bevelEnabled: false })
+  );
+
+  const lowerWingShape = new THREE.Shape();
+  lowerWingShape.moveTo(0, 0);
+  lowerWingShape.quadraticCurveTo(0.36, 0.14, 0.72, 0.02);
+  lowerWingShape.quadraticCurveTo(0.68, -0.16, 0.36, -0.20);
+  lowerWingShape.lineTo(0, -0.06);
+  const lowerWingGeo = trackGeo(
+    new THREE.ExtrudeGeometry(lowerWingShape, { depth: 0.02, bevelEnabled: false })
+  );
+
   const wingsGroup = new THREE.Group();
-  wingsGroup.position.set(0, 0.56, -0.2);
-  [-1, 1].forEach((side) => {
-    const upperWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.04, 0.34)), wingMat);
-    upperWing.position.set(side * 0.55, 0.12, -0.18);
-    upperWing.rotation.set(-0.22, side * -0.28, side * 0.25);
-    wingsGroup.add(upperWing);
-    const lowerWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.7, 0.035, 0.24)), wingMat);
-    lowerWing.position.set(side * 0.42, -0.06, -0.16);
-    lowerWing.rotation.set(-0.18, side * -0.22, side * -0.15);
-    wingsGroup.add(lowerWing);
+  wingsGroup.position.set(0, 0.56, -0.19);
+  ([-1, 1] as const).forEach((side) => {
+    const uWing = new THREE.Mesh(upperWingGeo, wingMat);
+    uWing.scale.x = side;
+    uWing.position.set(side * 0.08, 0.08, -0.02);
+    uWing.rotation.set(-0.22, side * -0.26, side * 0.20);
+    wingsGroup.add(uWing);
+
+    const lWing = new THREE.Mesh(lowerWingGeo, wingMat);
+    lWing.scale.x = side;
+    lWing.position.set(side * 0.08, -0.06, -0.02);
+    lWing.rotation.set(-0.18, side * -0.20, side * -0.16);
+    wingsGroup.add(lWing);
   });
   bodyPivot.add(wingsGroup);
 
+  // Segmented Lepidopterran Abdomen Tail + Razor Stinger
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.08, -0.22);
-  const stinger = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.12, 0.78, 10)), suitMat);
-  stinger.rotation.x = -Math.PI * 0.62;
-  stinger.position.set(0, 0.05, -0.32);
+  tailGroup.position.set(0, 0.08, -0.20);
+  const abd1 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 10, 10)), chitinMat);
+  abd1.scale.set(0.95, 0.85, 1.3);
+  abd1.position.set(0, -0.02, -0.16);
+  tailGroup.add(abd1);
+
+  const abd2 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.125, 10, 10)), darkChitin);
+  abd2.scale.set(0.9, 0.85, 1.3);
+  abd2.position.set(0, 0.02, -0.38);
+  tailGroup.add(abd2);
+
+  const stinger = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.085, 0.56, 8)), suitMat);
+  stinger.rotation.x = -Math.PI * 0.58;
+  stinger.position.set(0, 0.14, -0.66);
   tailGroup.add(stinger);
   bodyPivot.add(tailGroup);
 
+  // Insectoid Head + Mandibles + Crest Horn + 4 Glowing Eyestalks
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.86, 0.05);
-  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 14, 12)), chitinMat);
-  headMesh.scale.set(0.95, 0.88, 1.25);
+  headGroup.position.set(0, 0.85, 0.06);
+  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 14, 12)), chitinMat);
+  headMesh.scale.set(0.94, 0.88, 1.24);
+  headMesh.position.y = 0.08;
   headGroup.add(headMesh);
-  [-0.18, -0.09, 0.09, 0.18].forEach((ex, i) => {
-    const stalk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 8)), chitinMat);
-    stalk.position.set(ex, 0.16 + (i === 1 || i === 2 ? 0.04 : 0), 0.14);
-    stalk.rotation.z = -ex * 1.4;
+
+  const headHorn = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.05, 0.24, 6)), darkChitin);
+  headHorn.position.set(0, 0.28, -0.04);
+  headHorn.rotation.x = -0.35;
+  headGroup.add(headHorn);
+
+  [-0.08, 0.08].forEach((mx) => {
+    const mandible = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.04, 0.14, 5)), suitMat);
+    mandible.position.set(mx, -0.02, 0.26);
+    mandible.rotation.set(Math.PI * 0.55, 0, mx < 0 ? -0.3 : 0.3);
+    headGroup.add(mandible);
+  });
+
+  [-0.19, -0.09, 0.09, 0.19].forEach((ex, i) => {
+    const isInner = i === 1 || i === 2;
+    const stalk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.024, 0.028, 0.18, 8)), darkChitin);
+    stalk.position.set(ex, 0.22 + (isInner ? 0.05 : 0), 0.13);
+    stalk.rotation.z = -ex * 1.45;
     headGroup.add(stalk);
     const optic = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.062, 10, 10)), eyeMat);
-    optic.position.set(ex * 1.15, 0.23 + (i === 1 || i === 2 ? 0.05 : 0), 0.18);
+    optic.position.set(ex * 1.18, 0.30 + (isInner ? 0.06 : 0), 0.16);
     headGroup.add(optic);
   });
   bodyPivot.add(headGroup);
 
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.065, 0.56, 10));
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.34, 0.62, 0);
-  const lArmM = new THREE.Mesh(armGeo, chitinMat);
-  lArmM.position.y = -0.26;
-  leftArm.add(lArmM);
-  bodyPivot.add(leftArm);
+  // Chitin Forelimbs + Clawed Hands
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.06, 0.52, 10));
+  const handClawGeo = trackGeo(new THREE.ConeGeometry(0.03, 0.13, 5));
+  const buildInsectArm = (x: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 0.62, 0);
+    const mesh = new THREE.Mesh(armGeo, chitinMat);
+    mesh.position.y = -0.24;
+    mesh.castShadow = true;
+    arm.add(mesh);
+    [-0.03, 0.03].forEach((cx) => {
+      const c = new THREE.Mesh(handClawGeo, darkChitin);
+      c.rotation.x = Math.PI;
+      c.position.set(cx, -0.54, 0.03);
+      arm.add(c);
+    });
+    bodyPivot.add(arm);
+    return arm;
+  };
+  const leftArm = buildInsectArm(-0.34);
+  const rightArm = buildInsectArm(0.34);
 
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.34, 0.62, 0);
-  const rArmM = new THREE.Mesh(armGeo, chitinMat);
-  rArmM.position.y = -0.26;
-  rightArm.add(rArmM);
-  bodyPivot.add(rightArm);
+  // Grounded Insectoid Legs with Talons (bottom at -0.90 => 0.94 - 0.04 - 0.90 = 0.000)
+  const femurGeo = trackGeo(new THREE.CylinderGeometry(0.10, 0.08, 0.40, 8));
+  const tibiaGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.055, 0.42, 8));
+  const talonGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.08, 0.28));
 
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.075, 0.72, 10));
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.17, 0.02, 0);
-  const lLegM = new THREE.Mesh(legGeo, suitMat);
-  lLegM.position.y = -0.36;
-  leftLeg.add(lLegM);
-  bodyPivot.add(leftLeg);
+  const buildInsectLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, -0.04, 0);
 
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.17, 0.02, 0);
-  const rLegM = new THREE.Mesh(legGeo, suitMat);
-  rLegM.position.y = -0.36;
-  rightLeg.add(rLegM);
-  bodyPivot.add(rightLeg);
+    const femur = new THREE.Mesh(femurGeo, suitMat);
+    femur.position.y = -0.22;
+    femur.castShadow = true;
+    leg.add(femur);
+
+    const kneeSpur = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.045, 0.12, 5)), chitinMat);
+    kneeSpur.rotation.x = -0.7;
+    kneeSpur.position.set(0, -0.40, -0.09);
+    leg.add(kneeSpur);
+
+    const tibia = new THREE.Mesh(tibiaGeo, chitinMat);
+    tibia.position.y = -0.62;
+    leg.add(tibia);
+
+    const foot = new THREE.Mesh(talonGeo, darkChitin);
+    foot.position.set(0, -0.86, 0.05);
+    leg.add(foot);
+
+    bodyPivot.add(leg);
+    return leg;
+  };
+  const leftLeg = buildInsectLeg(-0.17);
+  const rightLeg = buildInsectLeg(0.17);
 
   const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
   contactShadow.rotation.x = -Math.PI / 2;
@@ -1096,97 +1825,148 @@ function buildGhostfreakModel(
     return m;
   };
 
-  const shroudMat = trackMat(
+  // Solid pale spectral mantle + translucent outer ghost wisp
+  const skinBaseMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
+      color: 0xdbe4f0,
       emissive: 0x3b0764,
-      emissiveIntensity: 0.25,
-      transparent: true,
-      opacity: 0.86,
-      roughness: 0.55,
+      emissiveIntensity: 0.24,
+      roughness: 0.52,
+      metalness: 0.1,
     })
   );
-  const seamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45 }));
+  const wispMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe9d5ff,
+      emissive: 0x6b21a8,
+      emissiveIntensity: 0.42,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.4,
+      depthWrite: false,
+    })
+  );
+  const seamMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0f0b24, roughness: 0.42, metalness: 0.2 })
+  );
   const eyeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xc026d3, emissiveIntensity: 1.8 })
+    new THREE.MeshStandardMaterial({
+      color: 0xf0abfc,
+      emissive: 0xd946ef,
+      emissiveIntensity: 1.95,
+      roughness: 0.12,
+    })
   );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  bodyPivot.position.y = HERO_METRICS.ghostfreak.baseHeight;
   root.add(bodyPivot);
 
-  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.38, 0.78, 14)), shroudMat);
+  // Draped Ectonurite Cloaked Torso + Jagged Shoulder Mantle + Curved Black Seam Track
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.78, 14)), skinBaseMat);
   torso.position.y = 0.34;
+  torso.castShadow = true;
   bodyPivot.add(torso);
 
-  const seamLine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.76, 0.42)), seamMat);
-  seamLine.position.set(0.06, 0.34, 0.04);
+  const mantle = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.36, 0.44, 0.24, 12, 1, true)),
+    wispMat
+  );
+  mantle.position.y = 0.62;
+  bodyPivot.add(mantle);
+
+  // Signature dark vertical seam wrapping body + back
+  const seamLine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.78, 0.44)), seamMat);
+  seamLine.position.set(0.06, 0.34, 0);
+  seamLine.rotation.z = -0.08;
   bodyPivot.add(seamLine);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16)), mats.omnitrixDial);
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(-0.08, 0.38, 0.25);
+  chestDial.position.set(-0.10, 0.42, 0.26);
   bodyPivot.add(chestDial);
 
+  // Upside-Down Ectonurite Skull + Dark Eye Groove + Sliding Glowing Cyclops Eye
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.88, 0.04);
-  const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.25, 14, 14)), shroudMat);
-  skull.scale.set(0.95, 1.15, 1.05);
+  const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 16, 14)), skinBaseMat);
+  skull.scale.set(0.92, 1.18, 1.05);
+  skull.castShadow = true;
   headGroup.add(skull);
-  const eyeTrack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.07, 0.08)), seamMat);
+
+  const headSeam = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.025, 8, 20)), seamMat);
+  headSeam.rotation.y = Math.PI / 2;
+  headSeam.rotation.x = 0.25;
+  headSeam.position.set(0.03, 0, 0);
+  headGroup.add(headSeam);
+
+  const eyeTrack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.30, 0.075, 0.08)), seamMat);
   eyeTrack.position.set(0, 0.02, 0.21);
-  eyeTrack.rotation.z = 0.22;
+  eyeTrack.rotation.z = 0.28;
   headGroup.add(eyeTrack);
-  const singleEye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 10, 10)), eyeMat);
-  singleEye.position.set(0.05, 0.03, 0.24);
+
+  const singleEye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.068, 12, 10)), eyeMat);
+  singleEye.position.set(0.06, 0.04, 0.24);
   headGroup.add(singleEye);
   bodyPivot.add(headGroup);
 
+  // 3 Ragged Phantom Shroud Tendrils (`tailGroup`)
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, -0.05, -0.05);
-  const wisp = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.26, 0.76, 12)), shroudMat);
-  wisp.rotation.x = Math.PI * 0.9;
-  wisp.position.set(0, -0.28, -0.14);
-  tailGroup.add(wisp);
+  tailGroup.position.set(0, -0.02, -0.04);
+  [
+    [0, -0.32, -0.10, Math.PI * 0.9, 0.24, 0.84],
+    [-0.16, -0.26, -0.08, Math.PI * 0.94, 0.13, 0.64],
+    [0.16, -0.26, -0.08, Math.PI * 0.94, 0.13, 0.64],
+  ].forEach(([tx, ty, tz, rx, rad, len], idx) => {
+    const wisp = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(rad, len, 10)), idx === 0 ? skinBaseMat : wispMat);
+    wisp.rotation.x = rx;
+    wisp.position.set(tx, ty, tz);
+    tailGroup.add(wisp);
+  });
   bodyPivot.add(tailGroup);
 
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.045, 0.62, 10));
-  const clawGeo = trackGeo(new THREE.ConeGeometry(0.045, 0.18, 6));
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.36, 0.62, 0);
-  const lArmM = new THREE.Mesh(armGeo, shroudMat);
-  lArmM.position.y = -0.28;
-  leftArm.add(lArmM);
-  const lClaw = new THREE.Mesh(clawGeo, seamMat);
-  lClaw.rotation.x = Math.PI;
-  lClaw.position.y = -0.64;
-  leftArm.add(lClaw);
-  bodyPivot.add(leftArm);
+  // Clawed Spectral Arms + Tattered Cuffs
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.082, 0.055, 0.56, 10));
+  const clawGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.16, 5));
 
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.36, 0.62, 0);
-  const rArmM = new THREE.Mesh(armGeo, shroudMat);
-  rArmM.position.y = -0.28;
-  rightArm.add(rArmM);
-  const rClaw = new THREE.Mesh(clawGeo, seamMat);
-  rClaw.rotation.x = Math.PI;
-  rClaw.position.y = -0.64;
-  rightArm.add(rClaw);
-  bodyPivot.add(rightArm);
+  const buildGhostArm = (x: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 0.62, 0);
+    const sleeve = new THREE.Mesh(armGeo, skinBaseMat);
+    sleeve.position.y = -0.28;
+    arm.add(sleeve);
+    const cuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.065, 0.07, 10)), seamMat);
+    cuff.position.y = -0.48;
+    arm.add(cuff);
+    [-0.035, 0, 0.035].forEach((cx) => {
+      const claw = new THREE.Mesh(clawGeo, seamMat);
+      claw.rotation.x = Math.PI;
+      claw.position.set(cx, -0.63, 0.02);
+      arm.add(claw);
+    });
+    bodyPivot.add(arm);
+    return arm;
+  };
+  const leftArm = buildGhostArm(-0.36);
+  const rightArm = buildGhostArm(0.36);
 
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.05, 0.65, 10));
+  // Subtle translucent spectral lower limbs for hoverboard / jump-shoe / death pose compatibility
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.04, 0.72, 10));
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.14, 0.02, 0);
-  const lLegM = new THREE.Mesh(legGeo, shroudMat);
-  lLegM.position.y = -0.32;
+  leftLeg.position.set(-0.14, -0.04, 0);
+  const lLegM = new THREE.Mesh(legGeo, wispMat);
+  lLegM.position.y = -0.38;
   leftLeg.add(lLegM);
   bodyPivot.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.14, 0.02, 0);
-  const rLegM = new THREE.Mesh(legGeo, shroudMat);
-  rLegM.position.y = -0.32;
+  rightLeg.position.set(0.14, -0.04, 0);
+  const rLegM = new THREE.Mesh(legGeo, wispMat);
+  rLegM.position.y = -0.38;
   rightLeg.add(rLegM);
   bodyPivot.add(rightLeg);
 
@@ -1213,7 +1993,8 @@ function buildGhostfreakModel(
 function buildUpgradeModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -1224,96 +2005,179 @@ function buildUpgradeModel(
     return m;
   };
 
-  const mechBlack = trackMat(new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.25, metalness: 0.72 }));
+  // Procedural Galvanic Mechamorph glowing neon-green circuit trace texture
+  const circuitTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#070c14';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 6;
+      // Geometric cyber trace circuits & nodes
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w * 0.3, y);
+        ctx.lineTo(w * 0.45, y - 22);
+        ctx.lineTo(w * 0.72, y - 22);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 3;
+      for (let i = 1; i < 4; i++) {
+        const x = (w / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#4ade80';
+      [64, 128, 192].forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p, p, 9, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    },
+    localTextures
+  );
+
+  const mechCircuit = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: circuitTex ? 0xffffff : 0x090d16,
+      ...(circuitTex ? { map: circuitTex, emissiveMap: circuitTex } : {}),
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.92,
+      roughness: 0.24,
+      metalness: 0.72,
+    })
+  );
+  const mechBlack = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x070b12, roughness: 0.24, metalness: 0.76 })
+  );
   const circuitGreen = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x4ade80,
       emissive: 0x22c55e,
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
+      emissiveIntensity: 1.45,
+      roughness: 0.16,
     })
   );
-  const coreWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
+  const coreWhite = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32, metalness: 0.12 })
+  );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  bodyPivot.position.y = HERO_METRICS.upgrade.baseHeight;
   root.add(bodyPivot);
 
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.58, 0.76, 0.34, 0.07)), mechBlack);
-  torso.position.y = 0.34;
+  // Athletic Liquid-Tech Mechamorph Torso + Wide Shoulder Cowl + White Core Plate
+  const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.22, 0.74, 12)), mechCircuit);
+  torso.scale.set(1.04, 1, 0.70);
+  torso.position.y = 0.36;
   torso.castShadow = true;
   bodyPivot.add(torso);
 
-  const circuitV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.1, 0.36)), circuitGreen);
-  circuitV.position.set(0, 0.44, 0);
-  bodyPivot.add(circuitV);
+  const shoulderCowl = new THREE.Mesh(trackGeo(makeRoundedBox(0.68, 0.16, 0.36, 0.05)), mechBlack);
+  shoulderCowl.position.set(0, 0.66, 0);
+  bodyPivot.add(shoulderCowl);
 
-  const bellyPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.44, 0.05)), coreWhite);
-  bellyPlate.position.set(0, 0.24, 0.18);
+  const chestV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.50, 0.08, 0.37)), circuitGreen);
+  chestV.position.set(0, 0.56, 0);
+  bodyPivot.add(chestV);
+
+  const bellyPlate = new THREE.Mesh(trackGeo(makeRoundedBox(0.36, 0.44, 0.10, 0.04)), coreWhite);
+  bellyPlate.position.set(0, 0.26, 0.15);
   bodyPivot.add(bellyPlate);
 
-  const chestDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)), mats.omnitrixDial);
+  const spineBus = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.62, 0.06)), circuitGreen);
+  spineBus.position.set(0, 0.36, -0.18);
+  bodyPivot.add(spineBus);
+
+  const chestDial = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)),
+    mats.omnitrixDial
+  );
   chestDial.rotation.x = Math.PI / 2;
-  chestDial.position.set(0, 0.44, 0.22);
+  chestDial.position.set(0, 0.46, 0.22);
   bodyPivot.add(chestDial);
 
+  // Domed Liquid-Tech Head + Glowing Green Ring Eye + Inner Core Pupil
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.88, 0);
-  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 16, 14)), mechBlack);
-  headMesh.scale.set(0.95, 1.05, 0.95);
+  const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 16, 14)), mechCircuit);
+  headMesh.scale.set(0.95, 1.06, 0.96);
+  headMesh.castShadow = true;
   headGroup.add(headMesh);
+
   const eyeRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.11, 0.032, 8, 22)), circuitGreen);
   eyeRing.position.set(0, 0.02, 0.21);
   headGroup.add(eyeRing);
+
+  const eyeCore = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.042, 16)), circuitGreen);
+  eyeCore.position.set(0, 0.02, 0.23);
+  headGroup.add(eyeCore);
   bodyPivot.add(headGroup);
 
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.085, 0.62, 10));
-  const bandGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.02, 8, 16));
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.39, 0.62, 0);
-  const lArmM = new THREE.Mesh(armGeo, mechBlack);
-  lArmM.position.y = -0.28;
-  leftArm.add(lArmM);
-  const lBand = new THREE.Mesh(bandGeo, circuitGreen);
-  lBand.rotation.x = Math.PI / 2;
-  lBand.position.y = -0.4;
-  leftArm.add(lBand);
-  bodyPivot.add(leftArm);
+  // Circuit-Laced Arms + Cyber Hands
+  const armGeo = trackGeo(new THREE.CapsuleGeometry(0.095, 0.38, 6, 10));
+  const bandGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.022, 8, 16));
+  const handGeo = trackGeo(new THREE.SphereGeometry(0.095, 10, 10));
 
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.39, 0.62, 0);
-  const rArmM = new THREE.Mesh(armGeo, mechBlack);
-  rArmM.position.y = -0.28;
-  rightArm.add(rArmM);
-  const rBand = new THREE.Mesh(bandGeo, circuitGreen);
-  rBand.rotation.x = Math.PI / 2;
-  rBand.position.y = -0.4;
-  rightArm.add(rBand);
-  bodyPivot.add(rightArm);
+  const buildUpgradeArm = (x: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 0.62, 0);
+    const armM = new THREE.Mesh(armGeo, mechCircuit);
+    armM.position.y = -0.26;
+    armM.castShadow = true;
+    arm.add(armM);
+    const band = new THREE.Mesh(bandGeo, circuitGreen);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = -0.39;
+    arm.add(band);
+    const hand = new THREE.Mesh(handGeo, mechBlack);
+    hand.position.y = -0.51;
+    arm.add(hand);
+    bodyPivot.add(arm);
+    return arm;
+  };
+  const leftArm = buildUpgradeArm(-0.40);
+  const rightArm = buildUpgradeArm(0.40);
 
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.09, 0.74, 10));
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.18, 0.02, 0);
-  const lLegM = new THREE.Mesh(legGeo, mechBlack);
-  lLegM.position.y = -0.36;
-  leftLeg.add(lLegM);
-  const lLegStripe = new THREE.Mesh(bandGeo, circuitGreen);
-  lLegStripe.rotation.x = Math.PI / 2;
-  lLegStripe.position.y = -0.42;
-  leftLeg.add(lLegStripe);
-  bodyPivot.add(leftLeg);
+  // Grounded Cyber Legs + Boots (boot bottom at -0.90 => 0.94 - 0.04 - 0.90 = 0.000)
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.12, 0.30, 6, 10));
+  const shinGeo = trackGeo(new THREE.CapsuleGeometry(0.10, 0.30, 6, 10));
+  const bootGeo = trackGeo(makeRoundedBox(0.24, 0.16, 0.36, 0.04));
 
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.18, 0.02, 0);
-  const rLegM = new THREE.Mesh(legGeo, mechBlack);
-  rLegM.position.y = -0.36;
-  rightLeg.add(rLegM);
-  const rLegStripe = new THREE.Mesh(bandGeo, circuitGreen);
-  rLegStripe.rotation.x = Math.PI / 2;
-  rLegStripe.position.y = -0.42;
-  rightLeg.add(rLegStripe);
-  bodyPivot.add(rightLeg);
+  const buildUpgradeLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, -0.04, 0);
+    const thigh = new THREE.Mesh(thighGeo, mechCircuit);
+    thigh.position.y = -0.19;
+    thigh.castShadow = true;
+    leg.add(thigh);
+    const shin = new THREE.Mesh(shinGeo, mechBlack);
+    shin.position.y = -0.54;
+    shin.castShadow = true;
+    leg.add(shin);
+    const stripe = new THREE.Mesh(bandGeo, circuitGreen);
+    stripe.rotation.x = Math.PI / 2;
+    stripe.position.y = -0.44;
+    leg.add(stripe);
+    const boot = new THREE.Mesh(bootGeo, mechBlack);
+    boot.position.set(0, -0.80, 0.05);
+    leg.add(boot);
+    const sole = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.25, 0.045, 0.38)), circuitGreen);
+    sole.position.set(0, -0.878, 0.05);
+    leg.add(sole);
+    bodyPivot.add(leg);
+    return leg;
+  };
+  const leftLeg = buildUpgradeLeg(-0.18);
+  const rightLeg = buildUpgradeLeg(0.18);
 
   const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), mats.contactShadow);
   contactShadow.rotation.x = -Math.PI / 2;
@@ -1337,7 +2201,8 @@ function buildUpgradeModel(
 function buildWildmuttModel(
   mats: GameMaterialLibrary,
   geos: THREE.BufferGeometry[],
-  localMats: THREE.Material[]
+  localMats: THREE.Material[],
+  localTextures: THREE.Texture[]
 ): ArticulatedHero {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -1348,83 +2213,232 @@ function buildWildmuttModel(
     return m;
   };
 
-  const furMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78, metalness: 0.06 }));
-  const maneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.85 }));
-  const cuffMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.65 }));
-  const fangMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+  // Burnt-tangerine & amber Vulpimancer fur texture
+  const furTex = createSafeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 180; i++) {
+        ctx.strokeStyle = i % 2 === 0 ? '#c2410c' : '#fb923c';
+        ctx.lineWidth = 3;
+        const x = (i * 37) % w;
+        const y = (i * 73) % h;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 4, y + 18);
+        ctx.stroke();
+      }
+    },
+    localTextures
+  );
+
+  const furMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: furTex ? 0xffffff : 0xea580c,
+      ...(furTex ? { map: furTex } : {}),
+      roughness: 0.78,
+      metalness: 0.06,
+    })
+  );
+  const maneMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.86, metalness: 0.04 })
+  );
+  const cuffMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.72 })
+  );
+  const gillMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x431407, roughness: 0.65 })
+  );
+  const fangMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.05 })
+  );
+  const noseMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.45 })
+  );
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.94;
+  // True low-slung hunched quadruped stance (baseHeight = 0.72)
+  bodyPivot.position.y = HERO_METRICS.wildmutt.baseHeight;
   root.add(bodyPivot);
 
-  const torso = new THREE.Mesh(trackGeo(makeRoundedBox(0.76, 0.72, 0.48, 0.1)), furMat);
-  torso.position.y = 0.34;
-  torso.castShadow = true;
-  bodyPivot.add(torso);
+  // Muscular Horizontal Beast Torso pitched slightly upward toward broad hunched shoulders
+  const chestMass = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.38, 14, 12)), furMat);
+  chestMass.scale.set(1.06, 0.92, 1.24);
+  chestMass.position.set(0, 0.14, 0.18);
+  chestMass.castShadow = true;
+  bodyPivot.add(chestMass);
 
-  const mane = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.36, 0.5)), maneMat);
-  mane.position.set(0, 0.62, 0);
-  bodyPivot.add(mane);
+  const backBarrel = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.32, 0.24, 0.56, 12)),
+    furMat
+  );
+  backBarrel.rotation.x = Math.PI / 2 - 0.16;
+  backBarrel.position.set(0, 0.10, -0.14);
+  backBarrel.castShadow = true;
+  bodyPivot.add(backBarrel);
 
-  const collarBadge = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16)), mats.omnitrixDial);
+  // Spiked Dark-Orange Dorsal Mane Tufts running along neck & shoulders
+  const maneSpine = new THREE.Mesh(trackGeo(makeRoundedBox(0.56, 0.26, 0.54, 0.08)), maneMat);
+  maneSpine.position.set(0, 0.34, 0.14);
+  maneSpine.rotation.x = -0.12;
+  bodyPivot.add(maneSpine);
+
+  const maneSpikeGeo = trackGeo(new THREE.ConeGeometry(0.09, 0.28, 6));
+  [
+    [0, 0.52, 0.28, -0.45, 0],
+    [-0.14, 0.48, 0.20, -0.52, 0.35],
+    [0.14, 0.48, 0.20, -0.52, -0.35],
+    [0, 0.46, 0.04, -0.70, 0],
+    [0, 0.36, -0.14, -0.85, 0],
+  ].forEach(([mx, my, mz, rx, rz]) => {
+    const spike = new THREE.Mesh(maneSpikeGeo, maneMat);
+    spike.position.set(mx, my, mz);
+    spike.rotation.set(rx, 0, rz);
+    bodyPivot.add(spike);
+  });
+
+  // Left Shoulder Plumber Harness + Signature Omnitrix Shoulder Badge
+  const shoulderHarness = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.16, 0.17, 0.16, 14)),
+    cuffMat
+  );
+  shoulderHarness.rotation.z = Math.PI / 2;
+  shoulderHarness.position.set(-0.34, 0.20, 0.22);
+  bodyPivot.add(shoulderHarness);
+
+  const collarBadge = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16)),
+    mats.omnitrixDial
+  );
   collarBadge.rotation.z = Math.PI / 2;
-  collarBadge.position.set(-0.4, 0.56, 0.05);
+  collarBadge.position.set(-0.41, 0.20, 0.22);
   bodyPivot.add(collarBadge);
 
+  // Authentic EYELESS Vulpimancer Head (Wide Fanged Snout, Flared Nostrils, 3 Gill Pairs, Zero Eyes)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.82, 0.18);
-  const snout = new THREE.Mesh(trackGeo(makeRoundedBox(0.46, 0.34, 0.54, 0.09)), furMat);
-  headGroup.add(snout);
+  headGroup.position.set(0, 0.20, 0.46);
+  const cranium = new THREE.Mesh(trackGeo(makeRoundedBox(0.46, 0.32, 0.44, 0.09)), furMat);
+  cranium.position.set(0, 0.04, 0.04);
+  cranium.castShadow = true;
+  headGroup.add(cranium);
+
+  const lowerJaw = new THREE.Mesh(trackGeo(makeRoundedBox(0.40, 0.12, 0.42, 0.05)), furMat);
+  lowerJaw.position.set(0, -0.11, 0.10);
+  lowerJaw.rotation.x = 0.14;
+  headGroup.add(lowerJaw);
+
+  // Flared sensory nostrils (no eyes!)
+  [-0.09, 0.09].forEach((nx) => {
+    const nostril = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 8, 8)), noseMat);
+    nostril.position.set(nx, 0.06, 0.29);
+    headGroup.add(nostril);
+  });
+
+  // 3 Sculpted Breathing Gill Slits on each side of neck/jaw
   [-0.24, 0.24].forEach((gx) => {
     for (let g = 0; g < 3; g++) {
-      const gill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.14, 0.06)), maneMat);
-      gill.position.set(gx, -0.02, -0.04 + g * 0.09);
+      const gill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.15, 0.045)), gillMat);
+      gill.position.set(gx, 0.0, -0.08 + g * 0.08);
+      gill.rotation.x = 0.22;
       headGroup.add(gill);
     }
   });
-  [-0.14, 0.14].forEach((fx) => {
-    const fang = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.035, 0.11, 6)), fangMat);
-    fang.position.set(fx, -0.14, 0.24);
-    headGroup.add(fang);
+
+  // Prominent Ivory Fangs (upper + lower)
+  const fangGeo = trackGeo(new THREE.ConeGeometry(0.034, 0.12, 6));
+  [-0.14, -0.05, 0.05, 0.14].forEach((fx, idx) => {
+    const upFang = new THREE.Mesh(fangGeo, fangMat);
+    upFang.rotation.x = Math.PI;
+    upFang.position.set(fx, -0.06, 0.28);
+    if (idx === 1 || idx === 2) upFang.scale.setScalar(0.75);
+    headGroup.add(upFang);
+  });
+  [-0.12, 0.12].forEach((fx) => {
+    const lowFang = new THREE.Mesh(fangGeo, fangMat);
+    lowFang.position.set(fx, -0.04, 0.29);
+    headGroup.add(lowFang);
   });
   bodyPivot.add(headGroup);
 
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.72, 10));
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.46, 0.58, 0.05);
-  const lArmM = new THREE.Mesh(armGeo, furMat);
-  lArmM.position.y = -0.34;
-  leftArm.add(lArmM);
-  const lCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.16, 12)), cuffMat);
-  lCuff.position.y = -0.58;
-  leftArm.add(lCuff);
-  bodyPivot.add(leftArm);
+  // Massive Front Knuckle-Walking Forelimbs + Plumber Wrist Bracers (bottom = -0.80 => 0.72 + 0.08 - 0.80 = 0.000)
+  const foreUpperGeo = trackGeo(new THREE.CapsuleGeometry(0.14, 0.30, 6, 10));
+  const foreLowerGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.11, 0.32, 10));
+  const pawGeo = trackGeo(makeRoundedBox(0.22, 0.12, 0.28, 0.04));
+  const clawGeo = trackGeo(new THREE.ConeGeometry(0.028, 0.11, 5));
 
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.46, 0.58, 0.05);
-  const rArmM = new THREE.Mesh(armGeo, furMat);
-  rArmM.position.y = -0.34;
-  rightArm.add(rArmM);
-  const rCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.16, 12)), cuffMat);
-  rCuff.position.y = -0.58;
-  rightArm.add(rCuff);
-  bodyPivot.add(rightArm);
+  const buildForelimb = (x: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 0.08, 0.28);
 
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.105, 0.7, 10));
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.22, 0.02, -0.04);
-  const lLegM = new THREE.Mesh(legGeo, furMat);
-  lLegM.position.y = -0.34;
-  leftLeg.add(lLegM);
-  bodyPivot.add(leftLeg);
+    const upper = new THREE.Mesh(foreUpperGeo, furMat);
+    upper.position.y = -0.20;
+    upper.castShadow = true;
+    arm.add(upper);
 
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.22, 0.02, -0.04);
-  const rLegM = new THREE.Mesh(legGeo, furMat);
-  rLegM.position.y = -0.34;
-  rightLeg.add(rLegM);
-  bodyPivot.add(rightLeg);
+    const lower = new THREE.Mesh(foreLowerGeo, furMat);
+    lower.position.y = -0.52;
+    lower.castShadow = true;
+    arm.add(lower);
+
+    const cuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.14, 12)), cuffMat);
+    cuff.position.y = -0.54;
+    arm.add(cuff);
+
+    const paw = new THREE.Mesh(pawGeo, furMat);
+    paw.position.set(0, -0.74, 0.04);
+    arm.add(paw);
+
+    [-0.06, 0, 0.06].forEach((cx) => {
+      const claw = new THREE.Mesh(clawGeo, fangMat);
+      claw.rotation.x = Math.PI / 2;
+      claw.position.set(cx, -0.75, 0.21);
+      arm.add(claw);
+    });
+
+    bodyPivot.add(arm);
+    return arm;
+  };
+  const leftArm = buildForelimb(-0.34);
+  const rightArm = buildForelimb(0.34);
+
+  // Digitigrade Muscular Hind Legs + Clawed Paws (bottom = -0.70 => 0.72 - 0.02 - 0.70 = 0.000)
+  const haunchGeo = trackGeo(new THREE.CapsuleGeometry(0.145, 0.24, 6, 10));
+  const hockGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.095, 0.28, 10));
+
+  const buildHindLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, -0.02, -0.28);
+
+    const haunch = new THREE.Mesh(haunchGeo, furMat);
+    haunch.position.set(0, -0.18, 0.03);
+    haunch.rotation.x = -0.22;
+    haunch.castShadow = true;
+    leg.add(haunch);
+
+    const hock = new THREE.Mesh(hockGeo, furMat);
+    hock.position.set(0, -0.44, -0.02);
+    hock.rotation.x = 0.18;
+    leg.add(hock);
+
+    const hindPaw = new THREE.Mesh(pawGeo, furMat);
+    hindPaw.position.set(0, -0.64, 0.04);
+    leg.add(hindPaw);
+
+    [-0.05, 0, 0.05].forEach((cx) => {
+      const claw = new THREE.Mesh(clawGeo, fangMat);
+      claw.rotation.x = Math.PI / 2;
+      claw.position.set(cx, -0.65, 0.20);
+      leg.add(claw);
+    });
+
+    bodyPivot.add(leg);
+    return leg;
+  };
+  const leftLeg = buildHindLeg(-0.25);
+  const rightLeg = buildHindLeg(0.25);
 
   const contactShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.75, 1.75)), mats.contactShadow);
   contactShadow.rotation.x = -Math.PI / 2;
@@ -1448,18 +2462,19 @@ function buildWildmuttModel(
 export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   const geos: THREE.BufferGeometry[] = [];
   const localMats: THREE.Material[] = [];
+  const localTextures: THREE.Texture[] = [];
 
   const wrapper = new THREE.Group();
   const forms: Record<HeroForm, ArticulatedHero> = {
     ben: buildBenModel(mats, geos, localMats),
-    xlr8: buildXlr8Model(mats, geos, localMats),
+    xlr8: buildXlr8Model(mats, geos, localMats, localTextures),
     diamondhead: buildDiamondheadModel(mats, geos, localMats),
-    heatblast: buildHeatblastModel(mats, geos, localMats),
-    fourarms: buildFourArmsModel(mats, geos, localMats),
-    stinkfly: buildStinkflyModel(mats, geos, localMats),
+    heatblast: buildHeatblastModel(mats, geos, localMats, localTextures),
+    fourarms: buildFourArmsModel(mats, geos, localMats, localTextures),
+    stinkfly: buildStinkflyModel(mats, geos, localMats, localTextures),
     ghostfreak: buildGhostfreakModel(mats, geos, localMats),
-    upgrade: buildUpgradeModel(mats, geos, localMats),
-    wildmutt: buildWildmuttModel(mats, geos, localMats),
+    upgrade: buildUpgradeModel(mats, geos, localMats, localTextures),
+    wildmutt: buildWildmuttModel(mats, geos, localMats, localTextures),
   };
 
   Object.entries(forms).forEach(([key, model]) => {
@@ -2062,13 +3077,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   const jumpShoeFlames: THREE.Mesh[] = [];
 
   (Object.entries(forms) as [HeroForm, ArticulatedHero][]).forEach(([formKey, model]) => {
-    const footY =
-      formKey === 'fourarms'
-        ? -0.79
-        : formKey === 'ben' || formKey === 'diamondhead'
-          ? -0.77
-          : -0.76;
-    const bootScale = formKey === 'fourarms' ? 1.15 : formKey === 'diamondhead' ? 1.06 : 1.0;
+    const metrics = HERO_METRICS[formKey];
+    const footY = metrics.jumpShoeY;
+    const bootScale = metrics.jumpShoeScale;
 
     [
       { leg: model.leftLeg, side: -1 as const },
@@ -2790,12 +3801,13 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const bPop = easeOutBack(blasterDeploy);
       const recoil = Math.max(0, Math.min(1, opts.blasterRecoil ?? 0));
       blasterRig.scale.setScalar(bPop);
+      const blasterMetrics = HERO_METRICS[activeForm];
       for (let i = 0; i < blasterPods.length; i++) {
         const pod = blasterPods[i];
         pod.group.position.set(
-          pod.side * (activeForm === 'fourarms' ? 0.62 : 0.50),
-          activeForm === 'fourarms' ? 1.56 : 1.46,
-          -0.08 + recoil * 0.16
+          pod.side * blasterMetrics.blasterX,
+          blasterMetrics.blasterY,
+          blasterMetrics.blasterZ + recoil * 0.16
         );
         pod.group.rotation.x = recoil * 0.22;
         pod.muzzle.scale.setScalar(1 + recoil * 0.7 + Math.sin(elapsed * 18 + i) * 0.1);
@@ -2823,9 +3835,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     hoverboardLastLean = leanX;
     hoverboardLastVelY = velY;
     const hero = forms[activeForm];
+    const metrics = HERO_METRICS[activeForm];
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
-    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
-    const tempoScale = activeForm === 'xlr8' ? 1.16 : activeForm === 'fourarms' ? 0.9 : 1.0;
+    const baseHeight = metrics.baseHeight;
+    const tempoScale =
+      activeForm === 'xlr8'
+        ? 1.18
+        : activeForm === 'wildmutt'
+          ? 1.12
+          : activeForm === 'fourarms'
+            ? 0.90
+            : 1.0;
     const strideFreq = isIdle ? 4.2 : 0.42 * runSpeed * tempoScale;
     runPhase += dt * strideFreq;
 
@@ -2864,9 +3884,10 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
           : activeForm === 'stinkfly'
             ? 0.08 + Math.sin(elapsed * 4.5) * 0.05
             : 0;
-      const bob = Math.sin(elapsed * 2.6) * 0.045 + poseWave * 0.12 + hoverFloat;
-      const xlr8Lean = activeForm === 'xlr8' ? -0.14 : activeForm === 'wildmutt' ? -0.12 : 0;
-      const wildmuttSniff = activeForm === 'wildmutt' ? Math.sin(elapsed * 6.5) * 0.08 : 0;
+      const isWild = activeForm === 'wildmutt';
+      const bob = Math.sin(elapsed * 2.6) * 0.045 + poseWave * (isWild ? 0.14 : 0.12) + hoverFloat;
+      const xlr8Lean = activeForm === 'xlr8' ? -0.14 : isWild ? -0.04 : 0;
+      const wildmuttSniff = isWild ? Math.sin(elapsed * 6.5) * 0.09 : 0;
 
       hero.bodyPivot.position.y = THREE.MathUtils.damp(
         hero.bodyPivot.position.y,
@@ -2875,21 +3896,28 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         safeDt
       );
       hero.bodyPivot.rotation.set(
-        THREE.MathUtils.damp(hero.bodyPivot.rotation.x, xlr8Lean + poseWave * -0.1, 14, safeDt),
-        Math.PI + Math.sin(elapsed * 0.85) * 0.16,
+        THREE.MathUtils.damp(
+          hero.bodyPivot.rotation.x,
+          xlr8Lean + poseWave * (isWild ? 0.28 : -0.1),
+          14,
+          safeDt
+        ),
+        Math.PI + Math.sin(elapsed * 0.85) * (isWild ? 0.10 : 0.16),
         THREE.MathUtils.damp(hero.bodyPivot.rotation.z, Math.sin(elapsed * 1.3) * 0.035, 14, safeDt)
       );
       hero.leftArm.rotation.set(
         THREE.MathUtils.damp(
           hero.leftArm.rotation.x,
-          -0.42 - watchCycle * 0.72 - poseWave * 1.28,
+          isWild
+            ? -0.06 - poseWave * 0.85
+            : -0.42 - watchCycle * 0.72 - poseWave * 1.28,
           14,
           safeDt
         ),
         0,
         THREE.MathUtils.damp(
           hero.leftArm.rotation.z,
-          -0.2 - poseWave * 0.35 + watchCycle * 0.22,
+          isWild ? -0.06 - poseWave * 0.18 : -0.2 - poseWave * 0.35 + watchCycle * 0.22,
           14,
           safeDt
         )
@@ -2897,12 +3925,19 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.rightArm.rotation.set(
         THREE.MathUtils.damp(
           hero.rightArm.rotation.x,
-          0.15 + Math.sin(elapsed * 2.4) * 0.08 - poseWave * 0.88,
+          isWild
+            ? 0.06 - poseWave * 0.85
+            : 0.15 + Math.sin(elapsed * 2.4) * 0.08 - poseWave * 0.88,
           14,
           safeDt
         ),
         0,
-        THREE.MathUtils.damp(hero.rightArm.rotation.z, 0.16 + poseWave * 0.36, 14, safeDt)
+        THREE.MathUtils.damp(
+          hero.rightArm.rotation.z,
+          isWild ? 0.06 + poseWave * 0.18 : 0.16 + poseWave * 0.36,
+          14,
+          safeDt
+        )
       );
       if (hero.extraLeftArm) {
         hero.extraLeftArm.rotation.set(
@@ -2919,25 +3954,28 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         );
       }
       hero.leftLeg.rotation.set(
-        THREE.MathUtils.damp(hero.leftLeg.rotation.x, 0.08 + poseWave * 0.2, 14, safeDt),
+        THREE.MathUtils.damp(hero.leftLeg.rotation.x, (isWild ? 0.04 : 0.08) + poseWave * 0.2, 14, safeDt),
         0,
         THREE.MathUtils.damp(hero.leftLeg.rotation.z, 0, 14, safeDt)
       );
       hero.rightLeg.rotation.set(
-        THREE.MathUtils.damp(hero.rightLeg.rotation.x, -0.08 - poseWave * 0.2, 14, safeDt),
+        THREE.MathUtils.damp(hero.rightLeg.rotation.x, (isWild ? -0.04 : -0.08) - poseWave * 0.2, 14, safeDt),
         0,
         THREE.MathUtils.damp(hero.rightLeg.rotation.z, 0, 14, safeDt)
       );
       hero.headGroup.rotation.set(
         THREE.MathUtils.damp(
           hero.headGroup.rotation.x,
-          Math.sin(elapsed * 1.4) * 0.05 + watchCycle * 0.16 - poseWave * 0.12 + wildmuttSniff,
+          Math.sin(elapsed * 1.4) * 0.05 +
+            (isWild ? -0.06 : watchCycle * 0.16) -
+            poseWave * 0.12 +
+            wildmuttSniff,
           14,
           safeDt
         ),
         THREE.MathUtils.damp(
           hero.headGroup.rotation.y,
-          Math.sin(elapsed * 0.9) * 0.14 - watchCycle * 0.22,
+          Math.sin(elapsed * 0.9) * 0.14 - (isWild ? 0 : watchCycle * 0.22),
           14,
           safeDt
         ),
@@ -2981,10 +4019,13 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const takeoffT = Math.min(1, jetpackFlightTime / 0.42);
       const takeoffEase = 1 - Math.pow(1 - takeoffT, 3);
       // Sleek superhero aerial flight pitch + dynamic hover weave + turn banking
+      const isWildFly = activeForm === 'wildmutt';
       const hoverBob = Math.sin(elapsed * 5.4) * 0.065 + Math.cos(elapsed * 9.2) * 0.022;
-      const flightPitch = THREE.MathUtils.lerp(-0.24, -0.62, takeoffEase) + Math.sin(elapsed * 4.5) * 0.035;
+      const flightPitch = isWildFly
+        ? THREE.MathUtils.lerp(-0.08, -0.24, takeoffEase) + Math.sin(elapsed * 4.5) * 0.03
+        : THREE.MathUtils.lerp(-0.24, -0.62, takeoffEase) + Math.sin(elapsed * 4.5) * 0.035;
       const flightRoll = leanX * 1.48;
-      const bodyY = 0.96 + hoverBob;
+      const bodyY = (isWildFly ? 0.84 : 0.96) + hoverBob;
 
       hero.bodyPivot.position.y = THREE.MathUtils.damp(hero.bodyPivot.position.y, bodyY, 18, safeDt);
       hero.bodyPivot.rotation.set(
@@ -2996,14 +4037,29 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       // Heroic superhero flight pose: lead arm reaching forward, trailing arm angled back for aero control
       const armBuffet = Math.sin(elapsed * 11) * 0.06;
       hero.leftArm.rotation.set(
-        THREE.MathUtils.damp(hero.leftArm.rotation.x, -2.32 + armBuffet, 18, safeDt),
+        THREE.MathUtils.damp(
+          hero.leftArm.rotation.x,
+          isWildFly ? -1.05 + armBuffet : -2.32 + armBuffet,
+          18,
+          safeDt
+        ),
         0,
         THREE.MathUtils.damp(hero.leftArm.rotation.z, -0.18 + leanX * 0.28, 18, safeDt)
       );
       hero.rightArm.rotation.set(
-        THREE.MathUtils.damp(hero.rightArm.rotation.x, 0.46 - armBuffet, 18, safeDt),
+        THREE.MathUtils.damp(
+          hero.rightArm.rotation.x,
+          isWildFly ? -0.95 - armBuffet : 0.46 - armBuffet,
+          18,
+          safeDt
+        ),
         0,
-        THREE.MathUtils.damp(hero.rightArm.rotation.z, 0.36 + leanX * 0.34, 18, safeDt)
+        THREE.MathUtils.damp(
+          hero.rightArm.rotation.z,
+          (isWildFly ? 0.18 : 0.36) + leanX * 0.34,
+          18,
+          safeDt
+        )
       );
       if (hero.extraLeftArm) {
         hero.extraLeftArm.rotation.set(
@@ -3023,19 +4079,34 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       // Streamlined staggered legs with high-speed slipstream flutter
       const legFlutter = Math.sin(elapsed * 8.5) * 0.075;
       hero.leftLeg.rotation.set(
-        THREE.MathUtils.damp(hero.leftLeg.rotation.x, 0.28 + legFlutter, 18, safeDt),
+        THREE.MathUtils.damp(
+          hero.leftLeg.rotation.x,
+          (isWildFly ? 0.68 : 0.28) + legFlutter,
+          18,
+          safeDt
+        ),
         0,
         THREE.MathUtils.damp(hero.leftLeg.rotation.z, -0.05, 18, safeDt)
       );
       hero.rightLeg.rotation.set(
-        THREE.MathUtils.damp(hero.rightLeg.rotation.x, 0.54 - legFlutter, 18, safeDt),
+        THREE.MathUtils.damp(
+          hero.rightLeg.rotation.x,
+          (isWildFly ? 0.82 : 0.54) - legFlutter,
+          18,
+          safeDt
+        ),
         0,
         THREE.MathUtils.damp(hero.rightLeg.rotation.z, 0.05, 18, safeDt)
       );
 
       // Head lifted looking ahead down the skyway and banking slightly into turns
       hero.headGroup.rotation.set(
-        THREE.MathUtils.damp(hero.headGroup.rotation.x, 0.56 - (1 - takeoffEase) * 0.2, 18, safeDt),
+        THREE.MathUtils.damp(
+          hero.headGroup.rotation.x,
+          (isWildFly ? 0.14 : 0.56) - (1 - takeoffEase) * 0.2,
+          18,
+          safeDt
+        ),
         THREE.MathUtils.damp(hero.headGroup.rotation.y, -leanX * 0.55, 18, safeDt),
         THREE.MathUtils.damp(hero.headGroup.rotation.z, -leanX * 0.22, 18, safeDt)
       );
@@ -3064,8 +4135,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       );
 
       // Lock jetpack rig flush onto the tilted hero's back & match banking roll
-      const torsoHeight = activeForm === 'fourarms' ? 0.45 : 0.38;
-      const backDist = activeForm === 'fourarms' ? 0.31 : activeForm === 'wildmutt' ? 0.30 : 0.24;
+      const torsoHeight = metrics.jetpackHeight;
+      const backDist = metrics.jetpackBack;
       const sinP = Math.sin(flightPitch);
       const cosP = Math.cos(flightPitch);
       jetpackRig.position.set(
@@ -3074,7 +4145,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         sinP * torsoHeight + cosP * backDist
       );
       jetpackRig.rotation.set(flightPitch, 0, -flightRoll);
-      jetpackRig.scale.setScalar(activeForm === 'fourarms' ? 1.14 : 1.0);
+      jetpackRig.scale.setScalar(metrics.jetpackScale);
       return;
     }
     jetpackFlightTime = 0;
@@ -3112,31 +4183,53 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     let blendLambda = 24;
 
     if (isSliding) {
-      // Expressive baseball/parkour slide: front leg extended, trailing knee tucked, low aerodynamic lean
+      // Expressive baseball/parkour slide (and flat pounce-skim crouch for Wildmutt)
       const skim = Math.sin(elapsed * 32) * 0.02;
-      targetBodyY = 0.44 + skim;
-      targetPitch = 1.12;
-      targetYaw = Math.PI - 0.14;
-      targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
-      targetLArmX = -0.65;
-      targetLArmZ = -0.52;
-      targetRArmX = 0.38;
-      targetRArmZ = 0.48;
-      targetExLArmX = -0.5;
-      targetExLArmZ = -0.6;
-      targetExRArmX = 0.25;
-      targetExRArmZ = 0.55;
-      targetLLegX = -0.58;
-      targetLLegZ = -0.06;
-      targetRLegX = 0.68;
-      targetRLegZ = 0.08;
-      targetHeadX = -0.58 + headSpinPitch;
-      targetHeadY = 0.14 + headSpinYaw;
-      targetHeadZ = headSpinRoll;
-      targetScaleX = 1.08;
-      targetScaleY = 0.84;
-      targetScaleZ = 1.08;
-      blendLambda = 28;
+      if (activeForm === 'wildmutt') {
+        targetBodyY = 0.38 + skim;
+        targetPitch = 0.24;
+        targetYaw = Math.PI;
+        targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
+        targetLArmX = -0.68;
+        targetLArmZ = -0.28;
+        targetRArmX = -0.62;
+        targetRArmZ = 0.28;
+        targetLLegX = 0.58;
+        targetLLegZ = -0.14;
+        targetRLegX = 0.52;
+        targetRLegZ = 0.14;
+        targetHeadX = -0.22 + headSpinPitch;
+        targetHeadY = headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        targetScaleX = 1.12;
+        targetScaleY = 0.72;
+        targetScaleZ = 1.12;
+        blendLambda = 28;
+      } else {
+        targetBodyY = 0.44 + skim;
+        targetPitch = 1.12;
+        targetYaw = Math.PI - 0.14;
+        targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
+        targetLArmX = -0.65;
+        targetLArmZ = -0.52;
+        targetRArmX = 0.38;
+        targetRArmZ = 0.48;
+        targetExLArmX = -0.5;
+        targetExLArmZ = -0.6;
+        targetExRArmX = 0.25;
+        targetExRArmZ = 0.55;
+        targetLLegX = -0.58;
+        targetLLegZ = -0.06;
+        targetRLegX = 0.68;
+        targetRLegZ = 0.08;
+        targetHeadX = -0.58 + headSpinPitch;
+        targetHeadY = 0.14 + headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        targetScaleX = 1.08;
+        targetScaleY = 0.84;
+        targetScaleZ = 1.08;
+        blendLambda = 28;
+      }
     } else if (!isGrounded) {
       // Dynamic mid-air pose driven by vertical velocity + 360° Jump Shoes double-jump flip
       isFlippingNow = doubleJumpSpin > 0.001 && doubleJumpSpin < 0.999;
@@ -3166,27 +4259,34 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         const riseFactor = Math.max(-1, Math.min(1, velY / 14));
         const stinkGlide = activeForm === 'stinkfly' && velY < 0;
         const ghostFloat = activeForm === 'ghostfreak';
+        const isWildAir = activeForm === 'wildmutt';
         targetBodyY = baseHeight + (ghostFloat ? Math.sin(elapsed * 6) * 0.06 : 0);
         targetPitch = stinkGlide
           ? -0.34
-          : THREE.MathUtils.lerp(-0.28, -0.04, (riseFactor + 1) * 0.5);
+          : isWildAir
+            ? -0.18 * riseFactor
+            : THREE.MathUtils.lerp(-0.28, -0.04, (riseFactor + 1) * 0.5);
         targetYaw = Math.PI;
         targetRoll = leanX * 1.15 + bodySwayZ * 0.65;
         targetLArmX = ghostFloat
           ? -1.25 + Math.sin(elapsed * 7) * 0.22
-          : -1.75 + (1 - riseFactor) * 0.55;
-        targetLArmZ = -0.32 - dAmt * 0.35;
+          : isWildAir
+            ? -0.95 + (1 - riseFactor) * 0.35
+            : -1.75 + (1 - riseFactor) * 0.55;
+        targetLArmZ = (isWildAir ? -0.16 : -0.32) - dAmt * 0.35;
         targetRArmX = ghostFloat
           ? -0.85 + Math.cos(elapsed * 7) * 0.22
-          : 0.45 + (1 - riseFactor) * 0.25;
-        targetRArmZ = 0.28 + dAmt * 0.35;
+          : isWildAir
+            ? -0.82 + (1 - riseFactor) * 0.35
+            : 0.45 + (1 - riseFactor) * 0.25;
+        targetRArmZ = (isWildAir ? 0.16 : 0.28) + dAmt * 0.35;
         targetExLArmX = -1.1;
         targetExLArmZ = -0.48;
         targetExRArmX = 0.55;
         targetExRArmZ = 0.48;
-        targetLLegX = ghostFloat ? 0.32 : riseFactor > 0 ? -0.82 : 0.38;
+        targetLLegX = ghostFloat ? 0.32 : isWildAir ? 0.62 - riseFactor * 0.25 : riseFactor > 0 ? -0.82 : 0.38;
         targetLLegZ = -0.04;
-        targetRLegX = ghostFloat ? 0.44 : riseFactor > 0 ? 0.58 : -0.28;
+        targetRLegX = ghostFloat ? 0.44 : isWildAir ? 0.54 - riseFactor * 0.25 : riseFactor > 0 ? 0.58 : -0.28;
         targetRLegZ = 0.04;
         targetHeadX = 0.14 * riseFactor + headSpinPitch;
         targetHeadY = headSpinYaw;
@@ -3198,26 +4298,27 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       targetScaleY = squashY;
       targetScaleZ = invXZ;
     } else if (isHoverboarding) {
-      // Elevated Galvan Hoverboard surf stance locked onto board deck
+      // Elevated Galvan Hoverboard surf stance locked flush onto board deck (y = 0.185)
       const carve = Math.sin(elapsed * 5.2) * 0.05;
-      targetBodyY = baseHeight + 0.16 + Math.sin(elapsed * 9.5) * 0.025;
-      targetPitch = -0.14;
-      targetYaw = Math.PI + 0.56 + carve;
+      const isWildSurf = activeForm === 'wildmutt';
+      targetBodyY = baseHeight + 0.185 + Math.sin(elapsed * 9.5) * 0.025;
+      targetPitch = isWildSurf ? -0.06 : -0.14;
+      targetYaw = Math.PI + (isWildSurf ? carve * 0.5 : 0.56 + carve);
       targetRoll = leanX * 1.18 + bodySwayZ * 0.6;
-      targetLArmX = -0.32;
-      targetLArmZ = -0.78 - leanX * 0.25;
-      targetRArmX = 0.24;
-      targetRArmZ = 0.78 - leanX * 0.25;
+      targetLArmX = isWildSurf ? -0.12 : -0.32;
+      targetLArmZ = isWildSurf ? -0.14 : -0.78 - leanX * 0.25;
+      targetRArmX = isWildSurf ? 0.10 : 0.24;
+      targetRArmZ = isWildSurf ? 0.14 : 0.78 - leanX * 0.25;
       targetExLArmX = -0.22;
       targetExLArmZ = -0.65;
       targetExRArmX = 0.2;
       targetExRArmZ = 0.65;
-      targetLLegX = -0.24;
+      targetLLegX = isWildSurf ? 0.08 : -0.24;
       targetLLegZ = -0.06;
-      targetRLegX = 0.24;
+      targetRLegX = isWildSurf ? -0.08 : 0.24;
       targetRLegZ = 0.06;
-      targetHeadX = 0.06 + headSpinPitch;
-      targetHeadY = -0.52 + headSpinYaw;
+      targetHeadX = (isWildSurf ? -0.04 : 0.06) + headSpinPitch;
+      targetHeadY = (isWildSurf ? -carve * 0.4 : -0.52) + headSpinYaw;
       targetHeadZ = headSpinRoll;
       const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
       targetScaleX = invXZ;
@@ -3227,53 +4328,75 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     } else {
       // High-energy sprint cycle with form-specific personality, torso counter-twist & shoulder roll
       const swing = Math.sin(runPhase);
-      const bounce =
-        Math.abs(Math.cos(runPhase)) * (activeForm === 'fourarms' ? 0.115 : 0.095);
       const isGhost = activeForm === 'ghostfreak';
       const isWild = activeForm === 'wildmutt';
       const isXlr8 = activeForm === 'xlr8';
       const isFourArms = activeForm === 'fourarms';
 
-      const forwardPitch = isXlr8
-        ? -0.40
-        : isWild
-          ? -0.45 + Math.cos(runPhase * 2) * 0.06
+      if (isWild) {
+        // Authentic quadrupedal bounding gallop: horizontal spine flex, paired fore/hind stride
+        const gallop = Math.sin(runPhase);
+        const gallopCos = Math.cos(runPhase);
+        targetBodyY = baseHeight + Math.abs(gallopCos) * 0.085;
+        targetPitch = -0.05 + gallopCos * 0.10;
+        targetYaw = Math.PI + gallop * 0.055;
+        targetRoll = leanX + gallop * 0.04 + bodySwayZ;
+
+        targetLArmX = -Math.sin(runPhase) * 0.85;
+        targetLArmZ = -0.08 - dAmt * 0.35;
+        targetRArmX = -Math.sin(runPhase + 0.55) * 0.85;
+        targetRArmZ = 0.08 + dAmt * 0.35;
+
+        targetLLegX = Math.sin(runPhase + 0.25) * 0.88;
+        targetLLegZ = dAmt * -0.1;
+        targetRLegX = Math.sin(runPhase + 0.8) * 0.88;
+        targetRLegZ = dAmt * 0.1;
+
+        targetHeadX = -0.04 + gallopCos * 0.08 + headSpinPitch;
+        targetHeadY = -gallop * 0.05 + headSpinYaw;
+        targetHeadZ = headSpinRoll;
+      } else {
+        const bounce =
+          Math.abs(Math.cos(runPhase)) * (isFourArms ? 0.115 : 0.095);
+        const forwardPitch = isXlr8
+          ? -0.40
           : isFourArms
             ? -0.14
             : -0.18;
 
-      targetBodyY =
-        baseHeight +
-        bounce +
-        (isGhost ? 0.15 + Math.sin(elapsed * 5.2) * 0.09 : 0);
-      targetPitch = forwardPitch;
-      targetYaw = Math.PI + swing * (isWild ? 0.11 : 0.085);
-      targetRoll = leanX + swing * (isWild ? 0.065 : 0.042) + bodySwayZ;
+        targetBodyY =
+          baseHeight +
+          bounce +
+          (isGhost ? 0.15 + Math.sin(elapsed * 5.2) * 0.09 : 0);
+        targetPitch = forwardPitch;
+        targetYaw = Math.PI + swing * 0.085;
+        targetRoll = leanX + swing * 0.042 + bodySwayZ;
 
-      const legAmp = isXlr8 ? 1.12 : isFourArms ? 0.92 : 1.0;
-      targetLLegX = isGhost ? 0.32 + Math.sin(elapsed * 5) * 0.14 : swing * legAmp;
-      targetLLegZ = dAmt * -0.1;
-      targetRLegX = isGhost ? 0.44 - Math.sin(elapsed * 5) * 0.14 : -swing * legAmp;
-      targetRLegZ = dAmt * 0.1;
+        const legAmp = isXlr8 ? 1.12 : isFourArms ? 0.92 : 1.0;
+        targetLLegX = isGhost ? 0.32 + Math.sin(elapsed * 5) * 0.14 : swing * legAmp;
+        targetLLegZ = dAmt * -0.1;
+        targetRLegX = isGhost ? 0.44 - Math.sin(elapsed * 5) * 0.14 : -swing * legAmp;
+        targetRLegZ = dAmt * 0.1;
 
-      const armAmp = isXlr8 ? 1.04 : 0.92;
-      targetLArmX = isGhost
-        ? -0.95 + Math.sin(elapsed * 6) * 0.24
-        : -swing * armAmp;
-      targetLArmZ = -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48;
-      targetRArmX = isGhost
-        ? -0.75 + Math.cos(elapsed * 6) * 0.24
-        : swing * armAmp;
-      targetRArmZ = 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48;
+        const armAmp = isXlr8 ? 1.04 : 0.92;
+        targetLArmX = isGhost
+          ? -0.95 + Math.sin(elapsed * 6) * 0.24
+          : -swing * armAmp;
+        targetLArmZ = -0.18 - Math.max(0, -swing) * 0.08 - dAmt * 0.48;
+        targetRArmX = isGhost
+          ? -0.75 + Math.cos(elapsed * 6) * 0.24
+          : swing * armAmp;
+        targetRArmZ = 0.18 + Math.max(0, swing) * 0.08 + dAmt * 0.48;
 
-      targetExLArmX = isFourArms ? swing * 0.84 + 0.25 : swing * 0.78;
-      targetExLArmZ = -0.34 - dAmt * 0.32;
-      targetExRArmX = isFourArms ? -swing * 0.84 + 0.25 : -swing * 0.78;
-      targetExRArmZ = 0.34 + dAmt * 0.32;
+        targetExLArmX = isFourArms ? swing * 0.84 + 0.25 : swing * 0.78;
+        targetExLArmZ = -0.34 - dAmt * 0.32;
+        targetExRArmX = isFourArms ? -swing * 0.84 + 0.25 : -swing * 0.78;
+        targetExRArmZ = 0.34 + dAmt * 0.32;
 
-      targetHeadX = (isXlr8 ? 0.18 : 0.1) + headSpinPitch;
-      targetHeadY = -swing * 0.04 + headSpinYaw;
-      targetHeadZ = headSpinRoll;
+        targetHeadX = (isXlr8 ? 0.18 : 0.1) + headSpinPitch;
+        targetHeadY = -swing * 0.04 + headSpinYaw;
+        targetHeadZ = headSpinRoll;
+      }
 
       const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
       targetScaleX = invXZ;
@@ -3423,7 +4546,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     for (let i = 0; i < FORM_KEYS.length; i++) {
       const formKey = FORM_KEYS[i];
       const hero = forms[formKey];
-      const baseHeight = formKey === 'ben' ? 0.88 : formKey === 'fourarms' ? 0.98 : 0.94;
+      const baseHeight = HERO_METRICS[formKey].baseHeight;
       hero.bodyPivot.position.set(0, baseHeight, 0);
       hero.bodyPivot.rotation.set(0, Math.PI, 0);
       hero.bodyPivot.scale.set(1, 1, 1);
@@ -3434,7 +4557,14 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.rightLeg.rotation.set(0, 0, 0);
       if (hero.extraLeftArm) hero.extraLeftArm.rotation.set(0, 0, 0);
       if (hero.extraRightArm) hero.extraRightArm.rotation.set(0, 0, 0);
-      if (hero.tailGroup) hero.tailGroup.rotation.set(0, 0, 0);
+      if (hero.tailGroup) {
+        hero.tailGroup.rotation.set(0, 0, 0);
+        hero.tailGroup.scale.set(1, 1, 1);
+      }
+      if (hero.wingsGroup) {
+        hero.wingsGroup.rotation.set(0, 0, 0);
+        hero.wingsGroup.scale.set(1, 1, 1);
+      }
       if (hero.flameParts) {
         for (let idx = 0; idx < hero.flameParts.length; idx++) {
           hero.flameParts[idx].scale.setScalar(1);
@@ -3454,7 +4584,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     variant: DeathVariant = 0
   ) => {
     const hero = forms[activeForm];
-    const baseHeight = activeForm === 'ben' ? 0.88 : activeForm === 'fourarms' ? 0.98 : 0.94;
+    const baseHeight = HERO_METRICS[activeForm].baseHeight;
     const p = Math.min(1, Math.max(0, deathElapsed / Math.max(0.1, duration)));
     const alt = variant === 1;
     transformBurstTimer = 0;
@@ -5998,6 +7128,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   const dispose = () => {
     geos.forEach((g) => g.dispose());
     localMats.forEach((m) => m.dispose());
+    localTextures.forEach((t) => t.dispose());
   };
 
   return {

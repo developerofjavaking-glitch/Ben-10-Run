@@ -2065,9 +2065,187 @@ describe('RunnerEngine collision & substepping fixes', () => {
 
     engine.dispose();
   });
+
+  it('gates Hoverboard speed boost strictly to Lv4 (1.15x) and Lv5 (1.22x)', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+
+    const measureHoverSpeed = (hoverLevel: number) => {
+      engine.syncLoadout({
+        equippedHero: 'ben',
+        upgrades: { jetpack: 0, magnet: 0, multiplier: 0, shield: 0, jump_shoes: 0, hoverboard: hoverLevel },
+        armedBoosters: { headstart: false, startShield: false },
+      });
+      engine.startRun();
+      const internal = engine as unknown as {
+        phase: string;
+        hoverboardTimer: number;
+        currentSpeed: number;
+        obstacles: unknown[];
+        collectibles: unknown[];
+        updatePlaying: (dt: number, elapsed: number) => void;
+      };
+      internal.phase = 'playing';
+      internal.hoverboardTimer = 5.0;
+      internal.obstacles = [];
+      internal.collectibles = [];
+      for (let i = 0; i < 60; i++) {
+        internal.updatePlaying(0.05, i * 0.05);
+      }
+      return internal.currentSpeed;
+    };
+
+    const lv0Speed = measureHoverSpeed(0);
+    const lv3Speed = measureHoverSpeed(3);
+    const lv4Speed = measureHoverSpeed(4);
+    const lv5Speed = measureHoverSpeed(5);
+
+    expect(lv3Speed).toBeCloseTo(lv0Speed, 3);
+    expect(lv4Speed).toBeGreaterThan(lv3Speed * 1.12);
+    expect(lv5Speed).toBeGreaterThan(lv4Speed * 1.04);
+
+    engine.dispose();
+  });
+
+  it('triggers Lv3+ shockwave obstacle clear when Shield or Hoverboard absorbs Boss Laser', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+
+    const mkObs = (id: number, kind: string, z: number) => ({
+      id,
+      kind,
+      lane: 2,
+      x: 2.7,
+      z,
+      prevZ: z,
+      halfW: 0.9,
+      halfZ: 0.6,
+      minY: 0,
+      maxY: 1.2,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {}, z }, visible: true },
+    });
+
+    // Case 1: Shield Lv3 clears nearby non-pit obstacles on boss laser absorb
+    engine.syncLoadout({
+      equippedHero: 'ben',
+      upgrades: { jetpack: 0, magnet: 0, multiplier: 0, shield: 3, jump_shoes: 0, hoverboard: 0 },
+      armedBoosters: { headstart: false, startShield: false },
+    });
+    engine.startRun();
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      playerX: number;
+      shieldTimer: number;
+      hoverboardTimer: number;
+      invulnTimer: number;
+      bossActive: boolean;
+      bossPhase: string;
+      bossPhaseTimer: number;
+      bossWarningLanes: [boolean, boolean, boolean];
+      obstacles: Array<{ id: number; kind: string }>;
+      collectibles: unknown[];
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.playerX = 0;
+    internal.shieldTimer = 4.0;
+    internal.bossActive = true;
+    internal.bossPhase = 'fire';
+    internal.bossPhaseTimer = 1.0;
+    internal.bossWarningLanes = [false, true, false];
+    internal.collectibles = [];
+    internal.obstacles = [mkObs(1, 'low_barrier', -6), mkObs(2, 'rail_gap', -6), mkObs(3, 'low_barrier', -25)];
+
+    internal.updatePlaying(0.02, 1.0);
+    expect(internal.shieldTimer).toBe(0);
+    expect(internal.obstacles.map((o) => o.id)).toEqual([2, 3]);
+
+    // Case 2: Hoverboard Lv3 clears nearby non-pit obstacles on boss laser absorb
+    engine.syncLoadout({
+      equippedHero: 'ben',
+      upgrades: { jetpack: 0, magnet: 0, multiplier: 0, shield: 0, jump_shoes: 0, hoverboard: 3 },
+      armedBoosters: { headstart: false, startShield: false },
+    });
+    engine.startRun();
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.playerX = 0;
+    internal.hoverboardTimer = 4.0;
+    internal.bossActive = true;
+    internal.bossPhase = 'fire';
+    internal.bossPhaseTimer = 1.0;
+    internal.bossWarningLanes = [false, true, false];
+    internal.collectibles = [];
+    internal.obstacles = [mkObs(4, 'saw_blade', -4), mkObs(5, 'rail_gap', -4)];
+
+    internal.updatePlaying(0.02, 2.0);
+    expect(internal.hoverboardTimer).toBe(0);
+    expect(internal.obstacles.map((o) => o.id)).toEqual([5]);
+
+    engine.dispose();
+  });
+
+  it('preserves OMNITRIX SURGE READY notice when Mystery Core hits 100% surge charge', () => {
+    const container = installDomEnv();
+    let latestHud!: HudSnapshot;
+    const engine = new RunnerEngine(container, (snap) => {
+      latestHud = snap;
+    });
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      playerX: number;
+      playerY: number;
+      surgeCharge: number;
+      runRng: () => number;
+      obstacles: unknown[];
+      collectibles: Array<{
+        id: number;
+        kind: string;
+        lane: number;
+        x: number;
+        y: number;
+        z: number;
+        mesh: {
+          position: { set: () => void };
+          rotation: { y: number };
+          scale: { set: () => void };
+          visible: boolean;
+        };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.surgeCharge = 60;
+    internal.obstacles = [];
+    internal.runRng = () => 0.65; // triggers 0.56 <= boxRoll < 0.82 (MYSTERY CORE + 50 surge)
+    internal.collectibles = [
+      {
+        id: 777,
+        kind: 'mystery_box',
+        lane: 1,
+        x: 0,
+        y: 0.9,
+        z: 0,
+        mesh: { position: { set() {} }, rotation: { y: 0 }, scale: { set() {} }, visible: true },
+      },
+    ];
+
+    internal.updatePlaying(0.02, 1.0);
+    expect(internal.surgeCharge).toBe(100);
+    expect(latestHud.hudNotice?.text).toBe('OMNITRIX SURGE READY! [E]');
+
+    engine.dispose();
+  });
 });
-
-
-
-
-

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createHeroSuite, DeathCause, DeathVariant } from '../characterModels';
+import { createHeroSuite, DeathCause, DeathVariant, HeroForm } from '../characterModels';
 import type { GameMaterialLibrary } from '../materials';
 
 function createStubMaterials(): GameMaterialLibrary {
@@ -61,18 +61,145 @@ function createStubMaterials(): GameMaterialLibrary {
   };
 }
 
-describe('New Trap Death Animations (saw_blade, spike_pit, shock_pylon)', () => {
-  it('executes 4 distinct non-NaN choreographed death variants for each of the 3 new traps', () => {
+const ALL_FORMS: HeroForm[] = [
+  'ben',
+  'xlr8',
+  'diamondhead',
+  'heatblast',
+  'fourarms',
+  'stinkfly',
+  'ghostfreak',
+  'upgrade',
+  'wildmutt',
+];
+
+const ALL_DEATH_CAUSES: DeathCause[] = [
+  'hover_train',
+  'moving_train',
+  'low_barrier',
+  'laser_gate',
+  'drone',
+  'rail_gap',
+  'boss_laser',
+  'saw_blade',
+  'spike_pit',
+  'shock_pylon',
+];
+
+describe('3D Character Rigs & Death Animations', () => {
+  it('mounts, animates, and grounds all 9 hero forms cleanly across every movement mode and power-up', () => {
     const suite = createHeroSuite(createStubMaterials());
-    const newTraps: DeathCause[] = ['saw_blade', 'spike_pit', 'shock_pylon'];
+
+    for (const form of ALL_FORMS) {
+      suite.setForm(form);
+      expect(suite.activeForm).toBe(form);
+      const rig = suite.forms[form];
+      expect(rig.root.visible).toBe(true);
+      expect(rig.omniRing).toBeDefined();
+
+      // Idle (with pose timer), sprint, jump, flip, slide, hoverboard, jetpack flight
+      suite.updateAnimation(0.016, 1.0, 20, true, false, true, 1, 0, false, 0.4, 0, 1, 0, 0, false);
+      suite.updateAnimation(0.016, 1.5, 24, true, false, false, 1, 0.08, false, 0, 0, 1, 0, 0, false);
+      suite.updateAnimation(0.016, 2.0, 24, false, false, false, 1.12, -0.05, false, 0, 0, 1, 8, 0, false);
+      suite.updateAnimation(0.016, 2.5, 24, false, false, false, 1.05, 0.04, false, 0, 0, 1, 4, 0.5, false);
+      suite.updateAnimation(0.016, 3.0, 24, true, true, false, 0.85, 0, false, 0, 0, 1, 0, 0, false);
+      suite.updateAnimation(0.016, 3.5, 26, true, false, false, 1, 0.1, false, 0, 0, 1, 0, 0, true);
+      suite.updateAnimation(0.016, 4.0, 30, false, false, false, 1, -0.1, true, 0, 0, 1, 0, 0, false);
+
+      suite.setPowerVisuals(
+        {
+          jetpack: true,
+          magnet: true,
+          shield: true,
+          multiplier: true,
+          jumpShoes: true,
+          overdrive: true,
+          timeSlow: true,
+          hoverboard: true,
+          laserBlaster: true,
+          blasterRecoil: 0.4,
+          isGrounded: false,
+          velY: 6,
+        },
+        4.0
+      );
+      suite.setPowerVisuals(
+        {
+          jetpack: false,
+          magnet: false,
+          shield: false,
+          multiplier: false,
+          jumpShoes: false,
+          overdrive: false,
+          timeSlow: false,
+          hoverboard: false,
+          laserBlaster: false,
+        },
+        4.1
+      );
+
+      expect(Number.isFinite(rig.bodyPivot.position.y)).toBe(true);
+      expect(rig.bodyPivot.position.y).toBeGreaterThan(0.2);
+      expect(Number.isFinite(rig.bodyPivot.rotation.x)).toBe(true);
+      expect(Number.isFinite(rig.headGroup.rotation.x)).toBe(true);
+      expect(Number.isFinite(rig.leftArm.rotation.x)).toBe(true);
+      expect(Number.isFinite(rig.rightLeg.rotation.x)).toBe(true);
+    }
+
+    // Wildmutt stays low and horizontal in quadrupedal sprint
+    suite.setForm('wildmutt');
+    suite.updateAnimation(0.05, 5.0, 26, true, false, false, 1, 0, false, 0, 0, 1, 0, 0, false);
+    expect(suite.forms.wildmutt.bodyPivot.position.y).toBeLessThan(0.9);
+    expect(Math.abs(suite.forms.wildmutt.bodyPivot.rotation.x)).toBeLessThan(0.25);
+
+    // Every redesigned grounded character's visible feet rest at y ≈ 0 (Ghostfreak hovers above ground)
+    const getVisibleMinY = (root: THREE.Object3D): number => {
+      const box = new THREE.Box3();
+      const tempBox = new THREE.Box3();
+      const walk = (node: THREE.Object3D) => {
+        if (!node.visible) return;
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh && mesh.geometry) {
+          mesh.geometry.computeBoundingBox();
+          if (mesh.geometry.boundingBox) {
+            tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+            box.union(tempBox);
+          }
+        }
+        for (let i = 0; i < node.children.length; i++) {
+          walk(node.children[i]);
+        }
+      };
+      walk(root);
+      return box.min.y;
+    };
+
+    suite.resetDeathPose();
+    suite.wrapper.updateMatrixWorld(true);
+    for (const form of ALL_FORMS) {
+      const rig = suite.forms[form];
+      const minFootY = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
+      if (form === 'ghostfreak') {
+        expect(minFootY).toBeGreaterThanOrEqual(0.1);
+        expect(minFootY).toBeLessThanOrEqual(0.25);
+      } else {
+        expect(Math.abs(minFootY)).toBeLessThan(0.05);
+      }
+    }
+
+    suite.dispose();
+  });
+
+  it('executes 4 distinct non-NaN choreographed death variants across all 10 causes and all 9 hero forms', () => {
+    const suite = createHeroSuite(createStubMaterials());
     const variants: DeathVariant[] = [0, 1, 2, 3];
     const duration = 1.26;
 
-    for (const form of ['ben', 'fourarms', 'xlr8'] as const) {
+    for (const form of ALL_FORMS) {
       suite.setForm(form);
       const rig = suite.forms[form];
 
-      for (const cause of newTraps) {
+      for (const cause of ALL_DEATH_CAUSES) {
         const finalSignatures = new Set<string>();
 
         for (const variant of variants) {
