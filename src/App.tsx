@@ -1110,40 +1110,47 @@ export default function App() {
 
   const renderHudNotifications = (compactId: string) => {
     if (!hud.recentPickup && !hud.hudNotice) return null;
+    const isCompact = compactId === 'mob';
     return (
-      <div className="pointer-events-none flex flex-wrap items-center justify-center gap-1.5 max-w-full">
+      <div className="pointer-events-none flex flex-nowrap sm:flex-wrap items-center justify-center gap-1 max-w-full overflow-hidden">
         <AnimatePresence mode="wait">
           {hud.recentPickup && (
             <motion.div
               key={`${compactId}-pickup-${hud.recentPickup.id}`}
-              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-none inline-flex items-center gap-2 bg-[#081018]/94 border rounded-xl px-3 py-1.5 shadow-lg max-w-full"
-              style={{ borderColor: `${POWERUP_META[hud.recentPickup.kind].accent}70` }}
+              exit={{ opacity: 0, y: -3, scale: 0.96 }}
+              transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none inline-flex items-center gap-1 bg-[#081018]/74 backdrop-blur-[2px] border rounded-md sm:rounded-lg px-1.5 py-0.5 sm:px-2.5 sm:py-1 shadow-sm max-w-full min-w-0 shrink"
+              style={{ borderColor: `${POWERUP_META[hud.recentPickup.kind].accent}55` }}
             >
               <AnimatedIcon
                 name={POWERUP_META[hud.recentPickup.kind].icon}
                 alt={POWERUP_META[hud.recentPickup.kind].label}
                 lazy
-                className="w-5 h-5 shrink-0 object-contain"
+                className="w-3 h-3 sm:w-4 sm:h-4 shrink-0 object-contain"
               />
-              <div className="flex items-center gap-1.5 text-xs leading-none whitespace-nowrap min-w-0">
+              <div className="flex items-center gap-1 text-[9.5px] sm:text-xs leading-none sm:leading-tight whitespace-nowrap min-w-0">
                 <span
                   className="font-display font-bold truncate"
                   style={{ color: POWERUP_META[hud.recentPickup.kind].accent }}
                 >
-                  {POWERUP_META[hud.recentPickup.kind].label}
+                  {isCompact
+                    ? POWERUP_META[hud.recentPickup.kind].shortLabel
+                    : POWERUP_META[hud.recentPickup.kind].label}
                 </span>
-                <span aria-hidden="true" className="text-slate-500">
-                  ·
-                </span>
-                <span className="text-[11px] font-medium text-slate-200 truncate">
-                  {hud.recentPickup.extended
-                    ? 'Timer Refreshed'
-                    : POWERUP_META[hud.recentPickup.kind].desc}
-                </span>
+                {(!isCompact || !hud.hudNotice) && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>
+                    <span className="text-[9.5px] sm:text-[11px] font-medium text-slate-200 truncate">
+                      {hud.recentPickup.extended
+                        ? 'Refreshed'
+                        : POWERUP_META[hud.recentPickup.kind].desc}
+                    </span>
+                  </>
+                )}
               </div>
             </motion.div>
           )}
@@ -1153,15 +1160,15 @@ export default function App() {
           {hud.hudNotice && (
             <motion.div
               key={`${compactId}-notice-${hud.hudNotice.id}`}
-              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-none inline-flex items-center bg-[#081018]/94 border rounded-xl px-3 py-1.5 shadow-lg max-w-full"
-              style={{ borderColor: `${hud.hudNotice.accent}70` }}
+              exit={{ opacity: 0, y: -3, scale: 0.96 }}
+              transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none inline-flex items-center bg-[#081018]/74 backdrop-blur-[2px] border rounded-md sm:rounded-lg px-1.5 py-0.5 sm:px-2.5 sm:py-1 shadow-sm max-w-full min-w-0 shrink"
+              style={{ borderColor: `${hud.hudNotice.accent}55` }}
             >
               <span
-                className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase whitespace-nowrap truncate"
+                className="font-display text-[9.5px] sm:text-xs font-bold tracking-wide sm:tracking-wider uppercase leading-none sm:leading-tight whitespace-nowrap truncate"
                 style={{ color: hud.hudNotice.accent }}
               >
                 {hud.hudNotice.text}
@@ -1948,7 +1955,12 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mobile Compact Single-Line Express Train / Sentry Boss Warning (Pinned in upper sky well above track horizon) */}
+            {/* Mobile Compact Single-Line Notifications & Hazard Warning (Pinned high in upper sky well above track horizon) */}
+            {(hud.recentPickup || hud.hudNotice) && (
+              <div className="flex md:hidden justify-center">
+                {renderHudNotifications('mob')}
+              </div>
+            )}
             {renderHazardWarning('mob', 'inline-flex md:hidden mx-auto')}
 
             {/* Compact Horizontal Active Power-Ups Row (Left) + Near-Miss / Style Callout (Right) */}
@@ -2011,11 +2023,11 @@ export default function App() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.92 }}
                         transition={{ duration: 0.15 }}
-                        className="rounded-lg bg-[#081018]/95 border px-2.5 py-1 shadow-lg whitespace-nowrap"
-                        style={{ borderColor: `${hud.styleCallout.accent}99` }}
+                        className="rounded-md sm:rounded-lg bg-[#081018]/82 border px-2 py-0.5 sm:px-2.5 sm:py-1 shadow-md whitespace-nowrap"
+                        style={{ borderColor: `${hud.styleCallout.accent}88` }}
                       >
                         <span
-                          className="font-display text-xs sm:text-sm font-bold tracking-wider"
+                          className="font-display text-[10px] sm:text-xs font-bold tracking-wider"
                           style={{ color: hud.styleCallout.accent }}
                         >
                           {hud.styleCallout.label} +{hud.styleCallout.points}
@@ -2031,9 +2043,9 @@ export default function App() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.92 }}
                         transition={{ duration: 0.15 }}
-                        className="rounded-lg bg-[#081018]/95 border border-amber-400/75 px-2.5 py-1 shadow-lg whitespace-nowrap"
+                        className="rounded-md sm:rounded-lg bg-[#081018]/82 border border-amber-400/70 px-2 py-0.5 sm:px-2.5 sm:py-1 shadow-md whitespace-nowrap"
                       >
-                        <span className="font-display text-xs sm:text-sm font-bold text-amber-300 tracking-wider">
+                        <span className="font-display text-[10px] sm:text-xs font-bold text-amber-300 tracking-wider">
                           CLOSE! +50
                         </span>
                       </motion.div>
@@ -2042,11 +2054,6 @@ export default function App() {
                 </div>
               </div>
             )}
-
-            {/* Mobile Top-Perimeter Power-Up & Event Toast (Stays cleanly in upper tunnel ceiling above track horizon) */}
-            <div className="flex md:hidden justify-center">
-              {renderHudNotifications('mob')}
-            </div>
           </div>
 
           {/* Bottom Perimeter Zone: Alien Form (when active) & Arrow Controls */}

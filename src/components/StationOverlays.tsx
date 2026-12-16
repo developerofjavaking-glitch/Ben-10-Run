@@ -98,6 +98,24 @@ const MISSION_ICONS: Record<DailyMission['id'], AnimatedIconName> = {
   combos: 'multiplier',
 };
 
+const ACHIEVEMENT_ICONS: Record<
+  AchievementId,
+  { icon: AnimatedIconName; accent: string }
+> = {
+  first_run: { icon: 'ben', accent: '#4ade80' },
+  runner_500: { icon: 'jump_shoes', accent: '#a3ff33' },
+  runner_1500: { icon: 'xlr8', accent: '#38bdf8' },
+  orbs_100: { icon: 'orb', accent: '#84ff4d' },
+  orbs_1000: { icon: 'magnet', accent: '#38bdf8' },
+  score_10k: { icon: 'trophy', accent: '#facc15' },
+  smash_25: { icon: 'smash', accent: '#2dd4bf' },
+  close_20: { icon: 'speed', accent: '#fbbf24' },
+  combo_25: { icon: 'multiplier', accent: '#facc15' },
+  heroes_3: { icon: 'omnitrix', accent: '#39e600' },
+  heroes_all: { icon: 'fourarms', accent: '#ef4444' },
+  boss_1: { icon: 'surge', accent: '#c084fc' },
+};
+
 interface ShopModalProps {
   open: boolean;
   activeTab: ShopTab;
@@ -1522,6 +1540,11 @@ export const AchievementsModal = memo(function AchievementsModal({
     () => items.filter((a) => a.completed).length,
     [items]
   );
+  const claimableCount = useMemo(
+    () => items.filter((a) => a.completed && !a.claimed).length,
+    [items]
+  );
+  const overallPct = items.length > 0 ? Math.round((completedCount / items.length) * 100) : 0;
 
   return (
     <AnimatePresence>
@@ -1550,92 +1573,234 @@ export const AchievementsModal = memo(function AchievementsModal({
             data-no-swipe
             className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl bg-[#09121b] border border-white/15 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/40 flex items-center justify-center">
-                  <AnimatedIcon name="badge" alt="" lazy className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <h2
-                    id="achievements-modal-title"
-                    className="font-display text-base sm:text-xl font-bold text-white truncate"
+            <div className="flex flex-col gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#070e16] shrink-0">
+              <div className="flex items-center justify-between gap-2 sm:gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <motion.div
+                    animate={
+                      claimableCount > 0
+                        ? {
+                            scale: [1, 1.07, 1],
+                            boxShadow: [
+                              '0 0 0px rgba(250, 204, 21, 0.15)',
+                              '0 0 18px rgba(250, 204, 21, 0.5)',
+                              '0 0 0px rgba(250, 204, 21, 0.15)',
+                            ],
+                          }
+                        : { scale: [1, 1.03, 1] }
+                    }
+                    transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                    className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-[#111e2b] border border-amber-400/50 flex items-center justify-center"
                   >
-                    Station Badges
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-                    {completedCount}/{items.length} unlocked · Permanent career rewards
-                  </p>
+                    <AnimatedIcon
+                      name="badge"
+                      alt=""
+                      lazy={false}
+                      className="w-7 h-7 sm:w-8 sm:h-8 object-contain"
+                    />
+                  </motion.div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2
+                        id="achievements-modal-title"
+                        className="font-display text-base sm:text-xl font-bold text-white truncate"
+                      >
+                        Station Badges
+                      </h2>
+                      {claimableCount > 0 && (
+                        <motion.span
+                          initial={{ scale: 0.8, opacity: 0 }}
+                          animate={{ scale: [1, 1.06, 1], opacity: 1 }}
+                          transition={{
+                            opacity: { duration: 0.2 },
+                            scale: { duration: 1.6, repeat: Infinity, ease: 'easeInOut' },
+                          }}
+                          className="shrink-0 rounded-md bg-[#39e600]/20 border border-[#39e600]/65 px-1.5 py-0.5 text-[10px] font-display font-bold text-[#84ff4d] uppercase tracking-wide"
+                        >
+                          {claimableCount} Ready
+                        </motion.span>
+                      )}
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                      {completedCount}/{items.length} unlocked · Permanent career rewards
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e2016] border border-[#39e600]/45 px-2.5 py-1.5 min-h-[42px]">
+                    <AnimatedIcon
+                      name="orb"
+                      alt="Orb Coins"
+                      lazy={false}
+                      className="w-4 h-4 object-contain shrink-0"
+                    />
+                    <span className="font-mono-num text-xs sm:text-sm font-bold text-[#84ff4d]">
+                      {progression.coins.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close achievements"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close achievements"
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl bg-[#111e2b] hover:bg-[#192b3d] border border-white/12 text-slate-200 cursor-pointer transition-colors shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              {/* Overall Career Badge Completion Bar */}
+              <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${overallPct}%` }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  className="h-full rounded-full bg-gradient-to-r from-[#39e600] via-[#84ff4d] to-amber-400"
+                />
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-2.5">
-              {items.map((ach) => {
+              {items.map((ach, idx) => {
                 const pct = Math.max(0, Math.min(100, (ach.progress / ach.target) * 100));
+                const visual = ACHIEVEMENT_ICONS[ach.id];
+                const readyToClaim = ach.completed && !ach.claimed;
+
                 return (
-                  <div
+                  <motion.div
                     key={ach.id}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                    layout
+                    initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      duration: 0.24,
+                      delay: Math.min(idx * 0.035, 0.35),
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    whileHover={{ y: -1 }}
+                    className={`relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors overflow-hidden ${
                       ach.claimed
-                        ? 'bg-[#0a1712] border-[#39e600]/25 opacity-75'
-                        : ach.completed
-                          ? 'bg-[#102419] border-[#39e600]/75'
-                          : 'bg-[#070e16] border-white/10'
+                        ? 'bg-[#0a1712] border-[#39e600]/25 opacity-80'
+                        : readyToClaim
+                          ? 'bg-[#102419] border-[#39e600]/80 shadow-[0_0_22px_rgba(57,230,0,0.14)]'
+                          : 'bg-[#070e16] border-white/10 hover:border-white/20'
                     }`}
                   >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
-                          {ach.title}
-                        </h3>
-                        <span className="font-mono-num text-xs font-bold text-slate-300 shrink-0">
-                          {ach.progress.toLocaleString()} / {ach.target.toLocaleString()}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-0.5">{ach.desc}</p>
-                      <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-[width] duration-300"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: ach.completed ? '#39e600' : '#facc15',
-                          }}
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <motion.div
+                        animate={
+                          readyToClaim
+                            ? {
+                                scale: [1, 1.07, 1],
+                                boxShadow: [
+                                  `0 0 0px ${visual.accent}22`,
+                                  `0 0 16px ${visual.accent}66`,
+                                  `0 0 0px ${visual.accent}22`,
+                                ],
+                              }
+                            : undefined
+                        }
+                        transition={
+                          readyToClaim
+                            ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
+                            : undefined
+                        }
+                        className="relative w-12 h-12 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-1.5"
+                        style={{
+                          borderColor: readyToClaim
+                            ? '#39e600'
+                            : ach.claimed
+                              ? 'rgba(57, 230, 0, 0.35)'
+                              : `${visual.accent}45`,
+                        }}
+                      >
+                        <AnimatedIcon
+                          name={visual.icon}
+                          alt={ach.title}
+                          lazy={false}
+                          className="w-full h-full object-contain"
                         />
+                        {ach.claimed && (
+                          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#39e600] text-[#07110a] flex items-center justify-center shadow">
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </motion.div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3
+                            className="font-display text-sm sm:text-base font-bold truncate"
+                            style={{ color: readyToClaim ? '#84ff4d' : '#ffffff' }}
+                          >
+                            {ach.title}
+                          </h3>
+                          <span className="font-mono-num text-xs font-bold text-slate-300 shrink-0">
+                            {Math.min(ach.progress, ach.target).toLocaleString()} /{' '}
+                            {ach.target.toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">{ach.desc}</p>
+                        <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${pct}%` }}
+                            transition={{
+                              duration: 0.48,
+                              delay: Math.min(idx * 0.035, 0.35) + 0.08,
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
+                            className="h-full rounded-full"
+                            style={{
+                              backgroundColor: ach.completed ? '#39e600' : visual.accent,
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
 
                     <div className="flex justify-end shrink-0">
                       {ach.claimed ? (
-                        <span className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-display font-bold text-[#84ff4d]">
+                        <motion.span
+                          initial={{ scale: 0.85, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.2 }}
+                          className="inline-flex items-center gap-1 min-h-[44px] px-3.5 py-2 text-xs font-display font-bold text-[#84ff4d]"
+                        >
                           <Check className="w-4 h-4" />
                           <span>Claimed</span>
-                        </span>
+                        </motion.span>
                       ) : ach.completed ? (
-                        <button
+                        <motion.button
                           type="button"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.94 }}
                           onClick={() => onClaimAchievement(ach.id)}
-                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] active:scale-95 text-[#07110a] font-display font-bold text-sm cursor-pointer animate-cta-glow"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#39e600] hover:bg-[#52ff1a] text-[#07110a] font-display font-bold text-sm cursor-pointer animate-cta-glow"
                         >
-                          <AnimatedIcon name="sparkle" alt="" lazy className="w-4 h-4 object-contain" />
+                          <AnimatedIcon
+                            name="sparkle"
+                            alt=""
+                            lazy={false}
+                            className="w-4 h-4 object-contain"
+                          />
                           <span>Claim +{ach.reward}</span>
-                        </button>
+                        </motion.button>
                       ) : (
                         <div className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-mono-num font-bold text-amber-300">
-                          <AnimatedIcon name="orb" alt="" lazy className="w-4 h-4 object-contain" />
+                          <AnimatedIcon
+                            name="orb"
+                            alt=""
+                            lazy={false}
+                            className="w-4 h-4 object-contain"
+                          />
                           <span>+{ach.reward}</span>
                         </div>
                       )}
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
