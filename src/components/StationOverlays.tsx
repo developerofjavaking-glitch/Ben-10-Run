@@ -2131,11 +2131,17 @@ export const BestRunsModal = memo(function BestRunsModal({
     void Promise.all([
       defaultLeaderboardProvider.top(10, { mode: 'standard' }),
       defaultLeaderboardProvider.top(10, { mode: 'daily', challengeDate: todayKey }),
-    ]).then(([std, daily]) => {
-      if (!active) return;
-      setStandardEntries(std);
-      setDailyEntries(daily);
-    });
+    ])
+      .then(([std, daily]) => {
+        if (!active) return;
+        setStandardEntries(std);
+        setDailyEntries(daily);
+      })
+      .catch(() => {
+        if (!active) return;
+        setStandardEntries([]);
+        setDailyEntries([]);
+      });
     return () => {
       active = false;
     };
@@ -2336,7 +2342,7 @@ export const BestRunsModal = memo(function BestRunsModal({
                       decoding="async"
                       className="h-4 w-auto rounded object-contain"
                     />
-                    <span>Track Wave Patterns (P0–P10)</span>
+                    <span>Track Wave Patterns (P0–P13)</span>
                   </span>
                   <span className="text-[11px] font-normal text-slate-400 group-open:hidden">
                     View guide
@@ -2348,7 +2354,7 @@ export const BestRunsModal = memo(function BestRunsModal({
                 <div className="mt-2.5">
                   <img
                     src={WAVE_DIAGRAM_SVG}
-                    alt="Bellwood Express deterministic wave patterns P0 to P10"
+                    alt="Bellwood Express deterministic wave patterns P0 to P13"
                     loading="lazy"
                     decoding="async"
                     className="w-full h-auto rounded-lg border border-white/10 bg-[#050a10]"

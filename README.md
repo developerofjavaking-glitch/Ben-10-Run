@@ -6,7 +6,7 @@
 
 **High-speed 3D Subway-Surfers-style endless runner built with React 19, TypeScript, Three.js, Motion, and Tailwind CSS v4.**
 
-Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), ride multi-car rooftops across **4 custom-rigged 3D express train classes**, upgrade **Lv. 1–5 Mastery Gear**, collect **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, battle **4 Rotating Bosses** across **5 Cycling Atmosphere Zones**, compete on **Daily Seeded Tracks**, and deploy anywhere as an offline **PWA** (**Vercel**, **Netlify / Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, or **GitHub Pages**).
+Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), ride multi-car rooftops across **4 custom-rigged 3D express train classes**, master **8 Lv. 1–5 Upgradeable Power-Ups** (including **Chrono-Watch**, **Galvan Hoverboard**, and **Plumber Laser Blaster**), collect **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, battle **4 Rotating Bosses** across **5 Cycling Atmosphere Zones** & **14 Fair Wave Patterns (`P0`–`P13`)**, compete on **Daily Seeded Tracks**, and deploy anywhere as an offline **PWA** (**Vercel**, **Netlify / Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, or **GitHub Pages**).
 
 <p>
   <a href="./LICENSE"><img src="./src/assets/gif/badge.gif" alt="Badge" width="22" height="22" align="absmiddle" /></a>
@@ -15,7 +15,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=081018" alt="React 19" />
   <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white" alt="Three.js" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Vitest-35%20Passing-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 35 Passing" />
+  <img src="https://img.shields.io/badge/Vitest-65%20Passing-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 65 Passing" />
   <a href="./vercel.json"><img src="https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel Ready" /></a>
   <a href="./netlify.toml"><img src="https://img.shields.io/badge/Netlify-Ready-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Ready" /></a>
   <a href="./public/_headers"><img src="https://img.shields.io/badge/Cloudflare%20Pages-Ready-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages Ready" /></a>
@@ -54,11 +54,11 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 2. [Visual Showcase & OpenGraph Social Card](#visual-showcase--opengraph-social-card)
 3. [Complete 9-Hero Omnitrix Roster & Morph Physics](#complete-9-hero-omnitrix-roster--morph-physics)
 4. [Power-Ups, 5-Tier Upgrade Mastery Trees, Mystery Boxes & Boosters](#power-ups-5-tier-upgrade-mastery-trees-mystery-boxes--boosters)
-5. [Complete 24-GIF Animated Asset Gallery](#complete-24-gif-animated-asset-gallery)
+5. [Complete 27-GIF Animated Asset Gallery](#complete-27-gif-animated-asset-gallery)
 6. [Station Cosmetics Armory (12 Skins, Trails & Train Liveries)](#station-cosmetics-armory-12-skins-trails--train-liveries)
 7. [3D Express Fleet, 4 Rotating Bosses, SVGs & Texture Pipeline](#3d-express-fleet-4-rotating-bosses-svgs--texture-pipeline)
-8. [Deep Gameplay Systems, Style Tricks, Combos & Daily Seeded Runs](#deep-gameplay-systems-style-tricks-combos--daily-seeded-runs)
-9. [5 Cycling Atmosphere Zones & 11 Fair Wave Patterns (`P0`–`P10`)](#5-cycling-atmosphere-zones--11-fair-wave-patterns-p0p10)
+8. [Deep Gameplay Systems, 3D Slide Choreography, Style Tricks & Daily Runs](#deep-gameplay-systems-3d-slide-choreography-style-tricks--daily-runs)
+9. [5 Cycling Atmosphere Zones & 14 Fair Wave Patterns (`P0`–`P13`)](#5-cycling-atmosphere-zones--14-fair-wave-patterns-p0p13)
 10. [Progression Economy, XP Leveling, 7-Day Welcome Pack, Missions & 12 Badges](#progression-economy-xp-leveling-7-day-welcome-pack-missions--12-badges)
 11. [Hybrid Audio (MP3 + WebAudio), Accessibility, HUD & PWA Engine](#hybrid-audio-mp3--webaudio-accessibility-hud--pwa-engine)
 12. [Controls & Interactive 3D Lobby](#controls--interactive-3d-lobby)
@@ -315,6 +315,24 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
       <td>Rotating wireframe dome absorbing 1 fatal hit of any kind—including Boss lasers and Rail Gap pits—with <code>0.9s</code> invulnerability.</td>
     </tr>
     <tr>
+      <td align="center"><img src="./src/assets/gif/time_slow.gif" alt="Chrono-Watch Time Slow GIF" width="46" height="46" /></td>
+      <td><strong>Chrono-Watch (Time Slow)</strong></td>
+      <td><code>7.0s</code> &rarr; <code>13.0s</code><br />(<code>+1.2s</code> / Lv)</td>
+      <td>Dilates track obstacle &amp; express-train speed into crisp tactical bullet-time while keeping lane snap responsive (<code>+30%</code> orb score at Lv. 5).</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/hoverboard.gif" alt="Galvan Hoverboard GIF" width="46" height="46" /></td>
+      <td><strong>Galvan Hoverboard</strong></td>
+      <td><code>10.0s</code> &rarr; <code>18.0s</code><br />(<code>+1.6s</code> / Lv)</td>
+      <td>Mag-lev energy surfboard hovering over <code>rail_gap</code> &amp; <code>spike_pit</code> traps with limbo-carve slides, <strong><code>1</code> free crash save</strong>, and <code>1.22x</code> sprint speed at Lv. 5.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="./src/assets/gif/laser_blaster.gif" alt="Plumber Laser Blaster GIF" width="46" height="46" /></td>
+      <td><strong>Plumber Laser Blaster</strong></td>
+      <td><code>8.0s</code> &rarr; <code>14.0s</code><br />(<code>+1.2s</code> / Lv)</td>
+      <td>Dual shoulder-mounted plasma cannons auto-zapping incoming barriers, gates, saws, pylons &amp; drones ahead with recoil physics and bonus Surge charge.</td>
+    </tr>
+    <tr>
       <td align="center"><img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core GIF" width="46" height="46" /></td>
       <td><strong>Omnitrix Core</strong></td>
       <td><code>9.0s</code> morph<br />(<code>+150</code> base pts)</td>
@@ -364,14 +382,17 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
 | **Orb Magnet** | **Pulse Coil**<br />`9.8s` magnetic pull | **Wide Field**<br />`11.6s` magnetic pull | **Multi-Lane Arc**<br />`13.4s` + `+2.5m` suction radius | **High Flux**<br />`15.2s` + faster orb snap velocity | **Omnitrix Singularity**<br />`17.0s` + pulls cross-track orbs |
 | **2X Score Core** | **Dual Core**<br />`10.8s` 2X score & orbs | **Sync Amplifier**<br />`12.6s` 2X score & orbs | **Surge Capacitor**<br />`14.4s` + `+35%` Surge gain on orbs | **Overcharge Bus**<br />`16.2s` + combo window buffer | **Prime Matrix**<br />`18.0s` + `+25` bonus score per orb |
 | **Omni-Shield** | **Hex Lattice**<br />`16.5s` crash shield | **Reinforced Dome**<br />`19.0s` crash shield | **Shockwave Burst**<br />`21.5s` + wider crash blast clear | **Phase Buffer**<br />`24.0s` + extended post-hit grace | **Plumber Aegis**<br />`26.5s` + `+150` pts on shield absorb |
+| **Chrono-Watch** | **Quartz Escapement**<br />`8.2s` slow-motion field | **Temporal Dampener**<br />`9.4s` slow-motion field | **Reflex Horizon**<br />`10.6s` + wider near-miss dodge window | **Phase Chronometer**<br />`11.8s` + sharper lane snap control | **Maltruant Lock**<br />`13.0s` + `+30%` orb score during slow-mo |
+| **Galvan Hoverboard** | **Mag-Lev Deck**<br />`11.6s` pit glide &amp; 1 save | **Ion Thrusters**<br />`13.2s` pit glide &amp; 1 save | **Sonic Wake**<br />`14.8s` + clears hazards on crash save | **Turbo Rails**<br />`16.4s` + `+15%` faster board sprint | **Galvan Skimmer**<br />`18.0s` + `1.22x` speed &amp; `+120` save bonus |
+| **Plumber Blaster** | **Pulse Emitter**<br />`9.2s` auto-zapping cannons | **Twin Capacitors**<br />`10.4s` auto-zapping cannons | **Rapid Cycling**<br />`11.6s` + `30%` faster rate &amp; range | **Overcharge Coils**<br />`12.8s` + `+150` pts per zapped trap | **Magister Battery**<br />`14.0s` + `+4` Surge charge per trap zap |
 
 </details>
 
 ---
 
-## Complete 24-GIF Animated Asset Gallery
+## Complete 27-GIF Animated Asset Gallery
 
-All **24 bespoke animated GIF assets** in `src/assets/gif/` are rendered via `AnimatedIcon.tsx` across the Lobby, Armory Shop, Daily Missions, Station Badges (`AchievementsModal`), 7-Day Welcome Pack, Hall of Fame, Settings, and Active Gameplay HUD:
+All **27 bespoke animated GIF assets** in `src/assets/gif/` are rendered via `AnimatedIcon.tsx` across the Lobby, Armory Shop, Daily Missions, Station Badges (`AchievementsModal`), 7-Day Welcome Pack, Hall of Fame, Settings, and Active Gameplay HUD:
 
 <table>
   <tbody>
@@ -389,23 +410,29 @@ All **24 bespoke animated GIF assets** in `src/assets/gif/` are rendered via `An
       <td align="center"><img src="./src/assets/gif/magnet.gif" alt="magnet.gif" width="44" height="44" /><br /><sub><code>magnet.gif</code><br />Orb Pull</sub></td>
       <td align="center"><img src="./src/assets/gif/multiplier.gif" alt="multiplier.gif" width="44" height="44" /><br /><sub><code>multiplier.gif</code><br />2X Score</sub></td>
       <td align="center"><img src="./src/assets/gif/shield.gif" alt="shield.gif" width="44" height="44" /><br /><sub><code>shield.gif</code><br />Forcefield</sub></td>
-      <td align="center"><img src="./src/assets/gif/headstart.gif" alt="headstart.gif" width="44" height="44" /><br /><sub><code>headstart.gif</code><br />Booster</sub></td>
+      <td align="center"><img src="./src/assets/gif/time_slow.gif" alt="time_slow.gif" width="44" height="44" /><br /><sub><code>time_slow.gif</code><br />Chrono-Watch</sub></td>
     </tr>
     <tr>
+      <td align="center"><img src="./src/assets/gif/hoverboard.gif" alt="hoverboard.gif" width="44" height="44" /><br /><sub><code>hoverboard.gif</code><br />Hoverboard</sub></td>
+      <td align="center"><img src="./src/assets/gif/laser_blaster.gif" alt="laser_blaster.gif" width="44" height="44" /><br /><sub><code>laser_blaster.gif</code><br />Laser Blaster</sub></td>
+      <td align="center"><img src="./src/assets/gif/headstart.gif" alt="headstart.gif" width="44" height="44" /><br /><sub><code>headstart.gif</code><br />Booster</sub></td>
       <td align="center"><img src="./src/assets/gif/surge.gif" alt="surge.gif" width="44" height="44" /><br /><sub><code>surge.gif</code><br />Overdrive</sub></td>
       <td align="center"><img src="./src/assets/gif/speed.gif" alt="speed.gif" width="44" height="44" /><br /><sub><code>speed.gif</code><br />Turbo Pad</sub></td>
       <td align="center"><img src="./src/assets/gif/smash.gif" alt="smash.gif" width="44" height="44" /><br /><sub><code>smash.gif</code><br />Smash Stat</sub></td>
+    </tr>
+    <tr>
       <td align="center"><img src="./src/assets/gif/orb.gif" alt="orb.gif" width="44" height="44" /><br /><sub><code>orb.gif</code><br />Currency</sub></td>
       <td align="center"><img src="./src/assets/gif/shop.gif" alt="shop.gif" width="44" height="44" /><br /><sub><code>shop.gif</code><br />Station Shop</sub></td>
       <td align="center"><img src="./src/assets/gif/mission.gif" alt="mission.gif" width="44" height="44" /><br /><sub><code>mission.gif</code><br />Daily Quests</sub></td>
-    </tr>
-    <tr>
       <td align="center"><img src="./src/assets/gif/badge.gif" alt="badge.gif" width="44" height="44" /><br /><sub><code>badge.gif</code><br />Station Badges</sub></td>
       <td align="center"><img src="./src/assets/gif/trophy.gif" alt="trophy.gif" width="44" height="44" /><br /><sub><code>trophy.gif</code><br />Hall of Fame</sub></td>
       <td align="center"><img src="./src/assets/gif/gift.gif" alt="gift.gif" width="44" height="44" /><br /><sub><code>gift.gif</code><br />Welcome Drops</sub></td>
+    </tr>
+    <tr>
       <td align="center"><img src="./src/assets/gif/settings.gif" alt="settings.gif" width="44" height="44" /><br /><sub><code>settings.gif</code><br />Settings</sub></td>
       <td align="center"><img src="./src/assets/gif/sparkle.gif" alt="sparkle.gif" width="44" height="44" /><br /><sub><code>sparkle.gif</code><br />Claim / Best</sub></td>
       <td align="center"><img src="./src/assets/gif/lock.gif" alt="lock.gif" width="44" height="44" /><br /><sub><code>lock.gif</code><br />Locked Gear</sub></td>
+      <td align="center" colspan="3"><sub><strong>All 27 GIFs</strong> pre-loaded &amp; cached offline by VitePWA Workbox (`CacheFirst`)</sub></td>
     </tr>
   </tbody>
 </table>
@@ -533,13 +560,14 @@ Customize your runner's Omnitrix suit dial, 3D sprint particle wake, and the Bel
 
 ## 3D Express Fleet, 4 Rotating Bosses, SVGs & Texture Pipeline
 
-### Standalone Vector SVG Files (`public/` & `src/assets/svg/`)
+### Brand Logo & Standalone Vector SVGs (`public/` & `src/assets/svg/`)
 
-All standalone SVGs are zero-404 local assets (`22` SVG files in `src/assets/svg/` + `public/icon.svg`). Core 3D texture `.svg` files are rasterized asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes, while hero, zone, boss, and schematic SVGs enrich documentation and modals:
+- **Redesigned Octagonal Kinetic Omnitrix Logo**: Features a chamfered gunmetal-titanium octagonal housing (`public/icon.svg`), precision calibration hex bolts, cyber-circuit hourglass wings with a center lock diamond, and a matching athletic speed-plate title lockup (`Ben10TitleLockup` & `OmnitrixEmblemSvg` in `src/components/SvgIcons.tsx`, plus animated rotation/pulse in `AnimatedIcon.tsx`).
+- **All standalone SVGs are zero-404 local assets** (`22` SVG files in `src/assets/svg/` + `public/icon.svg`). Core 3D texture `.svg` files are rasterized asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes, while hero, zone, boss, and schematic SVGs enrich documentation and modals:
 
 | Preview | File Path | Resolution / Role |
 | :---: | :--- | :--- |
-| <img src="./public/icon.svg" alt="Omnitrix Vector Icon" width="76" height="76" /> | `public/icon.svg` | Browser favicon, PWA vector icon, manifest badge &amp; brand emblem |
+| <img src="./public/icon.svg" alt="Omnitrix Vector Icon" width="76" height="76" /> | `public/icon.svg` | Redesigned octagonal Omnitrix browser favicon, PWA vector icon &amp; brand crest |
 | <img src="./src/assets/svg/subway-station-sign.svg" alt="Bellwood Central Station Signboard" width="280" /> | `src/assets/svg/subway-station-sign.svg` | Hanging overhead platform signboard inside the Bellwood Central waiting station |
 | <img src="./src/assets/svg/subway-train-front.svg" alt="Line 10 Express Front Cab" width="128" /> | `src/assets/svg/subway-train-front.svg` | Front &amp; rear illuminated cab textures on `metro_classic` commuter cars |
 | <img src="./src/assets/svg/subway-train-side.svg" alt="Bellwood Subway 10 Side Livery" width="260" /> | `src/assets/svg/subway-train-side.svg` | Brushed steel body, tinted passenger windows, sliding doors &amp; Line 10 livery |
@@ -667,10 +695,14 @@ Every `1,500m` (outside active Orb Rush), a boss deploys overhead (`createSentry
 
 ---
 
-## Deep Gameplay Systems, Style Tricks, Combos & Daily Seeded Runs
+## Deep Gameplay Systems, 3D Slide Choreography, Style Tricks & Daily Runs
 
 - **Orb Rush (`1,000m`)**: Every `1,000m`, upcoming obstacles clear cleanly ahead of the player for a **`5.0s`** unobstructed 3-lane sky/ground **Orb Rush** stream (`4.5m` row spacing).
 - **Non-Blocking Play HUD**: Pickup and event alerts render as slim, translucent single-line chips tucked high in the upper sky well above the track horizon on mobile and integrated into the top-center bar on tablet/desktop (`0px` track obstruction), keeping oncoming trains and the runner completely clear.
+- **Upgraded Form-Specific 3D Slide Choreography & Ground-Skid VFX (`characterModels.ts`)**:
+  - **3-Stage Slide Curve + `slideRig` Plasma Ground Streaks**: Every ground slide fires an instant low-crouch snap-in, dynamic lean carve, dual glowing ground-skid plasma streaks, shockwave crescent skid wake, and continuous spark embers without clipping into rails or train roofs (`slideCamDip` + subtle turbo FOV boost).
+  - **Form-Tailored Slide Postures**: **Ben / Diamondhead / Heatblast / Four Arms / Upgrade** execute a tilted pro baseball power-slide; **XLR8** drops into a sideways speed-skate drift on wheel-feet; **Wildmutt** holds a quadrupedal predator pounce-skim; **Stinkfly** tucks wings into a low-altitude jet skim; **Ghostfreak** phases into an undulating shadow glide; and any **Galvan Hoverboard** rider locks flush onto the floating deck in a dramatic **Limbo-Carve** stance.
+  - **Aerial Fast-Fall Dive**: Swiping down mid-air curls the hero into a tucked meteor air-dive slam (`fastFallActive`) that converts smoothly into a high-impact landing absorb or instant ground slide.
 - **Style Trick Callouts (`styleCallout`)**:
   - **`ROOF TRANSFER! +120`** (`+5%` Surge) — Side-hopping directly from one train rooftop onto an adjacent train rooftop.
   - **`VAULT COMBO! +90`** (`+4%` Surge) — Springing cleanly up onto an elevated train roof or ramp crest.
@@ -681,14 +713,14 @@ Every `1,500m` (outside active Orb Rush), a boss deploys overhead (`createSentry
   - **Orb Streak Combos**: Chain orbs within `1.2s` to trigger **`COMBO x2`** (`10+` orbs) and **`COMBO x3`** (`25+` orbs) on orb scores (`25` base pts × score mult × combo mult).
   - **Close-Call Near-Misses**: Narrowly dodging beside, leaping over, or sliding under obstacles awards **`+50` base pts** (`2x` as Wildmutt), **`+6%` Surge**, and triggers **XLR8's `0.3s` dodge slow-mo**.
 - **Side-Glance Dizzy Stumble &amp; Outer Wall Bump**: Switching sideways into a train flank, tall ramp side, or outer road wall triggers a **non-lethal side bounce** (`1.65s` dizzy stumble at `0.84x` speed, spark burst &amp; camera wobble) instead of an instant crash.
-- **7 Distinct 3D Death Animations (`2` Variants Each) &amp; KO Halo (`characterModels.ts`)**:
-  - Tailored impact physics &amp; camera angles for `hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, and `boss_laser`, paired with `45–85ms` hitstop, expanding shockwave rings, Omnitrix glitch dimming, and an orbiting **3D KO Dizzy Stars Halo**.
+- **40 Choreographed 3D Death Animations (`10` Causes × `4` Variants Each) &amp; KO Halo (`characterModels.ts`)**:
+  - Dedicated multi-stage impact physics, Dutch-roll crash camera arcs, and cause-tinted shockwaves for `hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, `boss_laser`, `saw_blade`, `spike_pit`, and `shock_pylon` — each randomly rolling across **`4` distinct variants (`0–3`)** paired with `45–85ms` hitstop, Omnitrix red timeout strobing, and an orbiting **3D KO Dizzy Stars Halo**.
 - **Second-Chance Revives**: Up to `3` revives per run (`50 -> 100 -> 200` Orb Coins) during a `5.0s` prompt, clearing `40m` ahead, slowing pace (`0.85x` for `2.0s`), and granting `2.5s` invulnerability.
 - **Daily Seeded Challenge Mode**: Launch a daily challenge run (`DAILY · YYYY-MM-DD`) backed by deterministic `hashSeed` + `Mulberry32` PRNG so every player faces the identical wave layout, moving trains, and Mystery Box sequence for that calendar day, tracked in a separate **Daily Challenge** leaderboard tab.
 
 ---
 
-## 5 Cycling Atmosphere Zones & 11 Fair Wave Patterns (`P0`–`P10`)
+## 5 Cycling Atmosphere Zones & 14 Fair Wave Patterns (`P0`–`P13`)
 
 ### 5 Cycling Environment Zones (`500m` Intervals)
 
@@ -772,12 +804,12 @@ Smooth `2.0s` sky, fog, hemisphere/key lighting, building facade, roof, and trac
   </tbody>
 </table>
 
-### 11 Deterministic Wave Patterns (`P0`–`P10` in `waveGenerator.ts`)
+### 14 Deterministic Wave Patterns (`P0`–`P13` in `waveGenerator.ts`)
 
 Every wave uses unbiased Fisher–Yates lane shuffling (`shuffleLanesInto`), anti-repeat memory (`lastPatternA` / `lastPatternB`), speed-scaled corridor gaps (`>= 25m`), and runtime anti-clipping clamping so express trains never overtake stationary cars ahead in the same lane:
 
 <p align="center">
-  <img src="./src/assets/svg/wave-patterns-diagram.svg" alt="3-Lane Procedural Fairness Schematic (P0-P10)" width="88%" />
+  <img src="./src/assets/svg/wave-patterns-diagram.svg" alt="3-Lane Procedural Fairness Schematic (P0-P13)" width="88%" />
 </p>
 
 <table>
@@ -879,6 +911,33 @@ Every wave uses unbiased Fisher–Yates lane shuffling (`shuffleLanesInto`), ant
       <td align="center"><code>P10</code></td>
       <td align="center"><code>450m+</code> (<code>2x</code> weight <code>1200m+</code>)</td>
       <td><strong>Dual Running Express Trains</strong> staggered across 2 lanes with <code>1</code> guaranteed safe corridor</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/laser_blaster.gif" alt="P11 Plasma Saw Gauntlet GIF" width="26" height="26" />
+        <img src="./src/assets/gif/jump_shoes.gif" alt="Saw Leap GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P11</code></td>
+      <td align="center"><code>100m+</code> (dual at <code>260m+</code>)</td>
+      <td><strong>Plasma Saw Blade Gauntlet</strong>: spinning ground saw discs (`y = 2.3m` arc orbs) paired with a barrier/second saw &amp; open orb lane</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/hoverboard.gif" alt="P12 Cryo Spike Pit GIF" width="26" height="26" />
+        <img src="./src/assets/gif/shield.gif" alt="Laser Gate Combo GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P12</code></td>
+      <td align="center"><code>200m+</code></td>
+      <td><strong>Cryo Spike Pit + Laser Gate Combo</strong>: jumpable/hoverboard-glidable cryo spike trench + low laser gate + clear lane</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/gif/time_slow.gif" alt="P13 Tesla Shock Pylon GIF" width="26" height="26" />
+        <img src="./src/assets/gif/surge.gif" alt="High Voltage Pylon GIF" width="22" height="22" />
+      </td>
+      <td align="center"><code>P13</code></td>
+      <td align="center"><code>450m+</code> (dual at <code>550m+</code>)</td>
+      <td><strong>Tesla Shock Pylon Corridor</strong>: tall high-voltage plasma arc pillars flanking a guaranteed safe orb corridor</td>
     </tr>
   </tbody>
 </table>
@@ -1065,22 +1124,24 @@ All core gameplay constants live in `TUNING` (`src/game/RunnerEngine.ts`), `WAVE
 
 ## Testing, 14,000-Wave Fairness Simulator & QA Checklist
 
-### Automated Test Suites (`35` Tests Across `4` Vitest Suites)
+### Automated Test Suites (`65` Tests Across `6` Vitest Suites)
 
-- `src/game/__tests__/progression.test.ts` (**18 tests**) — Legacy schema v1–v7 migrations, XP level-up payouts, hero/cosmetic unlocks, Lv.1–5 upgrade paths, Welcome Pack, daily streak reset logic, seeded mission scaling, and two-tab checkpoint `tabId`/`runId` deduplication.
-- `src/game/__tests__/runnerEngine.test.ts` (**12 tests**) — Ghostfreak expiry &amp; Glitch Shift `0.75s` invulnerability grace, permanent Ghostfreak phase burst/cooldown, countdown guard on `finishAndRecordRun()`, power-up stacking, and revive accounting.
-- `src/game/__tests__/waveGenerator.test.ts` (**2 tests**) — Deterministic `hashSeed` / `Mulberry32` reproducibility and pattern generation constraints across distance tiers.
+- `src/game/__tests__/runnerEngine.test.ts` (**31 tests**) — Ghostfreak expiry &amp; Glitch Shift `0.75s` invulnerability grace, permanent Ghostfreak phase burst/cooldown, countdown guard on `finishAndRecordRun()`, `Time Slow` / `Hoverboard` / `Laser Blaster` power-up logic, and revive accounting.
+- `src/game/__tests__/progression.test.ts` (**21 tests**) — Legacy schema v1–v7 migrations, XP level-up payouts, hero/cosmetic unlocks, Lv.1–5 upgrade paths (all 8 power-ups), Welcome Pack, daily streak reset logic, seeded mission scaling, and two-tab checkpoint `tabId`/`runId` deduplication.
+- `src/game/__tests__/audio.test.ts` (**4 tests**) — Non-DOM music context safety, async `AudioContext.resume()` unlock sequencing &amp; primer cleanup, layered SFX synth accents, and instant HTMLAudio pool mute/pause enforcement.
+- `src/game/__tests__/waveGenerator.test.ts` (**3 tests**) — Deterministic `hashSeed` / `Mulberry32` reproducibility and pattern generation constraints across `P0–P13` distance tiers.
 - `src/game/__tests__/leaderboard.test.ts` (**3 tests**) — Local leaderboard ranking, standard vs. daily challenge filtering, and top-entry capping.
-- `scripts/sim-waves.mjs` — Executes **`2,000` full simulated runs × `7` distance checkpoints (`14,000` waves)** verifying zero impossible 3-lane train walls, zero `rail_gap` + overhead combos, zero Z overlaps, and zero colliding pickups.
+- `src/game/__tests__/deathAnimations.test.ts` (**3 tests**) — All `10` obstacle death causes × `4` choreographed variants (`40` sequences) plus form-specific 3D slide rigs &amp; Hoverboard limbo-carve postures.
+- `scripts/sim-waves.mjs` — Executes **`2,000` full simulated runs × `7` distance checkpoints (`14,000` waves)** verifying zero impossible 3-lane train walls, zero `rail_gap` + overhead combos, zero Z overlaps, and zero colliding pickups across `P0–P13`.
 
 ### Manual QA Checklist
 
 - [ ] **Station Lobby**: Lobby UI renders before/during Three.js boot, hero drag-rotate &amp; tap pose work, Daily Reward / Welcome Drops grant Orbs, Loadout drawer shows Hero 4-bar stats &amp; arms Boosters without deducting them if countdown is canceled.
 - [ ] **Station Badges &amp; Missions**: All 12 Station Badges display animated GIFs, smooth progress bars, and pulsing ready-to-claim glows; Daily Missions update accurately after runs.
 - [ ] **Controls &amp; Accessibility**: Swipe, Split Arrows, One-Hand Left/Right Thumb pads all respond cleanly (`>= 44px` hit targets); `Tab` / `Shift+Tab` and `Esc` trap &amp; close every modal; Colorblind mode switches red/green hazards &amp; orbs to Blue/Orange + `▲`/`●` badges.
-- [ ] **Core Gameplay**: Notifications stay compact in the upper sky without blocking the runner; Moving Train triggers `EXPRESS [L|C|R]` alert + horn (`200m+`), Rail Gaps require jump/shield (`200m+`), Jump Shoes grant Super-Leap + Double Jump, Bosses rotate at `1500m+` with `>= 1` safe lane, Near-Miss `"CLOSE! +50"` and Style Trick callouts appear, Side-graze triggers dizzy bounce, Revive prompt deducts `50 -> 100 -> 200`.
-- [ ] **Death Animations**: All 7 crash causes (`hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, `boss_laser`) play distinct impact animations + variants with KO dizzy stars above the hero.
-- [ ] **Persistence &amp; PWA**: Top-5 Best Runs, Daily Leaderboard, 12 Badges, 9 Heroes, 12 Cosmetics, Upgrades, and Missions stay synced across reload and never double-count across tabs; offline mode shows `Offline Mode — Playing from cache`; `?debug=1` shows live FPS/DPR/draw calls.
+- [ ] **Core Gameplay**: Notifications stay compact in the upper sky without blocking the runner; Moving Train triggers `EXPRESS [L|C|R]` alert + horn (`200m+`), Rail Gaps &amp; Cryo Spike Pits can be jumped/shielded/hoverboarded, Jump Shoes grant Super-Leap + Double Jump, Ground Slides deploy plasma skid trails, Bosses rotate at `1500m+` with `>= 1` safe lane, Near-Miss `"CLOSE! +50"` and Style Trick callouts appear, Side-graze triggers dizzy bounce, Revive prompt deducts `50 -> 100 -> 200`.
+- [ ] **Death Animations**: All 10 crash causes (`hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, `boss_laser`, `saw_blade`, `spike_pit`, `shock_pylon`) play 4 distinct variants each (`40` sequences) with KO dizzy stars above the hero.
+- [ ] **Persistence &amp; PWA**: Top-5 Best Runs, Daily Leaderboard, 12 Badges, 9 Heroes, 12 Cosmetics, 8 Lv.1–5 Power-Up Trees, and Missions stay synced across reload and never double-count across tabs; offline mode shows `Offline Mode — Playing from cache`; `?debug=1` shows live FPS/DPR/draw calls.
 
 ---
 
@@ -1211,7 +1272,7 @@ npx surge dist
 npm ci                                                # Clean deterministic install
 npm run dev                                           # Start Vite dev server at http://localhost:3000
 npm run lint                                          # TypeScript strict check (tsc --noEmit)
-npm test                                              # Run all 35 Vitest unit tests across 4 test suites
+npm test                                              # Run all 65 Vitest unit tests across 6 test suites
 node --experimental-strip-types scripts/sim-waves.mjs # Run 2,000-seed wave fairness simulator (14,000 waves)
 npm run build                                         # Build production + PWA bundle into dist/
 npm run preview                                       # Preview built dist/ locally
@@ -1240,7 +1301,7 @@ npm run clean                                         # Remove dist/ and dev-dis
 ├── public/
 │   ├── _headers                     # Copied to dist/_headers for Netlify Drop caching
 │   ├── _redirects                   # Copied to dist/_redirects for Netlify Drop SPA routing
-│   ├── icon.svg                     # Omnitrix vector emblem
+│   ├── icon.svg                     # Redesigned octagonal kinetic Omnitrix vector emblem
 │   ├── og-image.jpg                 # Social OpenGraph preview card (1200x630)
 │   ├── robots.txt                   # Search engine crawl directives
 │   └── pwa-*.png / apple-touch-icon.png / favicon.ico
@@ -1249,34 +1310,36 @@ npm run clean                                         # Remove dist/ and dev-dis
     ├── index.css                    # Tailwind CSS v4 entry & custom animations/sliders
     ├── main.tsx                     # React 19 root mount
     ├── components/
-    │   ├── AnimatedIcon.tsx         # GIF badge/HUD renderer (24 animated icons)
+    │   ├── AnimatedIcon.tsx         # GIF + SVG badge/HUD renderer (27 animated icons)
     │   ├── DebugOverlay.tsx         # Optional ?debug=1 FPS, DPR & draw call profiler HUD
     │   ├── PwaStatus.tsx            # Install prompt, iOS guide, update toast & offline banner
     │   ├── StationOverlays.tsx      # Shop (4 tabs), Missions, Animated Badges, Top 5, Welcome Pack, Loadout & Settings
-    │   ├── SvgIcons.tsx             # Inline React SVG title lockup, emblems & hero avatar icons
+    │   ├── SvgIcons.tsx             # Redesigned React SVG title lockup, emblems & hero avatar icons
     │   └── useAccessibleModal.ts    # Focus trap, focus restore & Escape key handler
     ├── assets/
-    │   ├── gif/                     # 24 animated hero, power-up, booster & station badge GIFs
+    │   ├── gif/                     # 27 animated hero, power-up, booster & station badge GIFs
     │   ├── images/                  # Key art & gameplay showcase renders
     │   ├── sfx/                     # 8 pooled MP3 sound effects
     │   └── svg/                     # 22 SVGs: station sign, trains, 4 bosses, 5 zones, 4 heroes & schematics
     └── game/
-        ├── RunnerEngine.ts          # Main loop, 5 zones, swept collision, 4 bosses, glitch shifts, camera
-        ├── waveGenerator.ts         # Fair wave builder (P0-P10), Mulberry32 PRNG, Express Trains & Rail Gaps
-        ├── characterModels.ts       # All 9 articulated 3D heroes + power-up rigs + 7x2 KO death rigs
+        ├── RunnerEngine.ts          # Main loop, 5 zones, swept collision, slide camera/sparks, 4 bosses, glitch shifts
+        ├── waveGenerator.ts         # Fair wave builder (P0-P13), Mulberry32 PRNG, Express Trains, Traps & Rail Gaps
+        ├── characterModels.ts       # All 9 articulated 3D heroes + 8 power-up rigs + slideRig + 10x4 KO death rigs
         ├── worldBuilder.ts          # Station lobby, 4 express train designs, 4 bosses, weather & particle pools
-        ├── progression.ts           # Economy, 9 heroes, Lv.1-5 perk trees, 12 cosmetics, 12 badges, missions, two-tab sync
+        ├── progression.ts           # Economy, 9 heroes, 8 Lv.1-5 perk trees, 12 cosmetics, 12 badges, missions, two-tab sync
         ├── leaderboard.ts           # LeaderboardProvider interface + LocalLeaderboardProvider (Standard/Daily)
         ├── storage.ts               # Safe localStorage wrapper with in-memory fallback & warning banner
         ├── settings.ts              # Audio, graphics quality, control mode, sensitivity, buffer & colorblind
         ├── materials.ts             # Procedural CanvasTextures, PBR materials & Okabe-Ito colorblind palette
         ├── svgAssets.ts             # 12 inline SVGs & SVG-to-CanvasTexture helpers
-        ├── audio.ts                 # Pooled MP3 SFX, horn pitch & WebAudio dynamic music loops
+        ├── audio.ts                 # Pooled MP3 SFX, horn pitch, mute enforcement & WebAudio dynamic music loops
         └── __tests__/
+            ├── audio.test.ts        # Audio unlock, primer cleanup, synth accents & mute enforcement tests
+            ├── deathAnimations.test.ts # 10x4 death sequences & form-specific 3D slide choreography tests
             ├── leaderboard.test.ts  # Leaderboard ranking & daily mode filter tests
             ├── progression.test.ts  # Economy, upgrades, migrations & two-tab checkpoint tests
-            ├── runnerEngine.test.ts # Engine invuln grace, Ghostfreak cooldown & countdown guards
-            └── waveGenerator.test.ts# Seeded PRNG & wave fairness constraint tests
+            ├── runnerEngine.test.ts # Engine invuln grace, Ghostfreak cooldown, power-ups & countdown guards
+            └── waveGenerator.test.ts# Seeded PRNG & P0-P13 wave fairness constraint tests
 ```
 
 ---

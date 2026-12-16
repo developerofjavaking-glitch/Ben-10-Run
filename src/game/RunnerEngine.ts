@@ -475,6 +475,7 @@ export class RunnerEngine {
   private squashY = 1;
   private leanX = 0;
   private flightCamRoll = 0;
+  private slideCamDip = 0;
   private sideBounceCooldown = 0;
   private dizzyTimer = 0;
   private dizzyDir: -1 | 1 = 1;
@@ -1569,6 +1570,7 @@ export class RunnerEngine {
     this.squashY = 1;
     this.leanX = 0;
     this.flightCamRoll = 0;
+    this.slideCamDip = 0;
     this.sideBounceCooldown = 0;
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
@@ -3451,6 +3453,7 @@ export class RunnerEngine {
         if (this.slideBuffer > 0) {
           this.slideBuffer -= stepDt;
           if (this.isGrounded) {
+            const wasSliding = this.slideTimer > 0;
             this.fastFallActive = false;
             this.fastFallLandTimer = 0;
             this.slideTimer = 0.7;
@@ -3458,6 +3461,12 @@ export class RunnerEngine {
             this.slidesCount += 1;
             this.lastSlideElapsed = subElapsed;
             soundManager.play('slide');
+            if (!wasSliding) {
+              this.squashY = 0.84;
+              const slideAccent = this.getFormAccentHex(this.activeForm);
+              this.particles.spawn(this.playerX, this.playerY + 0.14, 0.1, slideAccent, 9, 5.8);
+              this.particles.spawn(this.playerX, this.playerY + 0.10, 0.15, 0xfacc15, 6, 4.8);
+            }
           } else {
             const wasFastFalling = this.fastFallActive;
             this.velY = Math.min(this.velY, -26.5);
@@ -4096,6 +4105,7 @@ export class RunnerEngine {
         laserBlaster: this.laserBlasterTimer > 0,
         blasterRecoil: this.blasterRecoil,
         isGrounded: this.isGrounded,
+        isSliding,
         velY: this.velY,
       },
       elapsed
@@ -4175,8 +4185,9 @@ export class RunnerEngine {
       } else if (isHoverboarding && Math.random() < dt * 28) {
         this.particles.spawn(this.playerX, this.playerY + 0.14, 0.45, 0x22d3ee, 2, 4.2, 0.2);
         this.particles.spawn(this.playerX, this.playerY + 0.14, 0.5, 0x65ff2e, 1, 3.6, 0.18);
-      } else if (isSliding && Math.random() < dt * 24) {
-        this.particles.spawn(this.playerX, this.playerY + 0.12, 0.35, 0xfacc15, 1, 3.2);
+      } else if (isSliding && Math.random() < dt * 34) {
+        this.particles.spawn(this.playerX, this.playerY + 0.10, 0.35, accentHex, 2, 4.4);
+        this.particles.spawn(this.playerX, this.playerY + 0.08, 0.4, 0xfef08a, 1, 3.6);
       } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
         this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
       } else if (this.laserBlasterTimer > 0 && Math.random() < dt * 16) {
@@ -4198,7 +4209,8 @@ export class RunnerEngine {
 
     // Dynamic chase camera + speed FOV widening + flight launch surge & banking
     const jetElapsed = isFlying ? Math.max(0, this.jetpackDuration - this.jetpackTimer) : 99;
-    const targetFov = isSurging
+    const slideFov = isSliding && !this.reducedMotion ? 2.8 : 0;
+    const targetFov = (isSurging
       ? 75
       : isFlying
         ? (jetElapsed < 0.45 ? 77 : 73)
@@ -4208,7 +4220,7 @@ export class RunnerEngine {
             ? 72
             : this.activeForm === 'heatblast'
               ? 66
-              : 60 + (this.currentSpeed - 19) * 0.42;
+              : 60 + (this.currentSpeed - 19) * 0.42) + slideFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -4221,11 +4233,13 @@ export class RunnerEngine {
     const sx = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamX;
     const sy = (Math.random() - 0.5) * this.shakeIntensity * shakeScale + dizzyCamY;
 
+    const targetSlideDip = isSliding && !this.reducedMotion ? -0.44 : 0;
+    this.slideCamDip = THREE.MathUtils.damp(this.slideCamDip, targetSlideDip, 14, dt);
     const landDip = Math.max(-0.18, (this.squashY - 1) * 0.22);
-    const targetCamZ = isFlying ? 8.15 : isSurging || isTurbo ? 6.72 : 7.1;
-    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + landDip + sy, targetCamZ);
+    const targetCamZ = isFlying ? 8.15 : isSurging || isTurbo ? 6.72 : isSliding && !this.reducedMotion ? 6.86 : 7.1;
+    _camTarget.set(this.playerX * 0.58 + sx, 4.35 + this.playerY * 0.72 + landDip + this.slideCamDip + sy, targetCamZ);
     this.camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
-    _lookTarget.set(this.playerX * 0.72, 1.55 + this.playerY * 0.85, -8.5);
+    _lookTarget.set(this.playerX * 0.72, 1.55 + this.playerY * 0.85 + this.slideCamDip * 0.6, -8.5);
     this.camera.lookAt(_lookTarget);
     const targetCamRoll = !this.reducedMotion ? -this.leanX * (isFlying ? 0.13 : 0.045) : 0;
     this.flightCamRoll = THREE.MathUtils.damp(this.flightCamRoll, targetCamRoll, 9, dt);

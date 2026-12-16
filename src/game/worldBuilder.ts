@@ -2326,6 +2326,11 @@ export function createSentryBossRig(
     if (!active) {
       wasActive = false;
       entranceTimer = 0;
+      lastElapsed = -1;
+      for (let lane = 0; lane < 3; lane++) {
+        warnStrips[lane].visible = false;
+        activeBeams[lane].visible = false;
+      }
       return;
     }
 

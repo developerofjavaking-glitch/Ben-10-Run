@@ -92,32 +92,46 @@ export function AnimatedIcon({
         <svg viewBox="0 0 96 96" className={className} {...ariaProps}>
           <defs>
             <linearGradient id={g1} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#cbd5e1" />
-              <stop offset="48%" stopColor="#334155" />
+              <stop offset="0%" stopColor="#e2e8f0" />
+              <stop offset="48%" stopColor="#475569" />
               <stop offset="100%" stopColor="#090d16" />
             </linearGradient>
             <radialGradient id={g2} cx="50%" cy="44%" r="54%">
-              <stop offset="0%" stopColor="#eaff96" />
-              <stop offset="55%" stopColor="#39e600" />
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="28%" stopColor="#d9ff66" />
+              <stop offset="65%" stopColor="#39e600" />
               <stop offset="100%" stopColor="#14532d" />
             </radialGradient>
           </defs>
-          <circle cx="48" cy="48" r="44" fill="#050a10" stroke="#39e600" strokeOpacity="0.4" strokeWidth="2.5" />
-          <circle cx="48" cy="48" r="39" fill={`url(#${g1})`} stroke="#0f172a" strokeWidth="3" />
+          <polygon
+            points="32,7 64,7 89,32 89,64 64,89 32,89 7,64 7,32"
+            fill={`url(#${g1})`}
+            stroke="#65ff2e"
+            strokeWidth="2.8"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="34,12 62,12 84,34 84,62 62,84 34,84 12,62 12,34"
+            fill="#060b12"
+            stroke="#334155"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
           <g className="icon-spin-slow">
-            <circle cx="48" cy="48" r="34" fill="none" stroke="#84ff4d" strokeOpacity="0.32" strokeWidth="2" strokeDasharray="6 8" />
+            <circle cx="48" cy="48" r="32" fill="none" stroke="#22d3ee" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="6 7" />
           </g>
-          <circle cx="48" cy="48" r="29" fill="#070c14" stroke="#475569" strokeWidth="2" />
-          <circle cx="48" cy="48" r="26" fill={`url(#${g2})`} className="icon-pulse-glow" />
-          <polygon points="27,27 69,27 48,48" fill="#070c14" />
-          <polygon points="27,69 69,69 48,48" fill="#070c14" />
-          <polygon points="26,29 46,48 26,67 20,58 20,38" fill="#b7ff4d" stroke="#070c14" strokeWidth="2.5" strokeLinejoin="round" />
-          <polygon points="70,29 50,48 70,67 76,58 76,38" fill="#b7ff4d" stroke="#070c14" strokeWidth="2.5" strokeLinejoin="round" />
-          <circle cx="48" cy="11" r="3.4" fill="#84ff4d" />
-          <circle cx="48" cy="85" r="3.4" fill="#84ff4d" />
-          <circle cx="11" cy="48" r="3.4" fill="#84ff4d" />
-          <circle cx="85" cy="48" r="3.4" fill="#84ff4d" />
-          <path d="M28 30 A24 24 0 0 1 65 27" fill="none" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="48" cy="48" r="27" fill={`url(#${g2})`} className="icon-pulse-glow" />
+          <polygon points="27,27 69,27 48,48" fill="#050a11" />
+          <polygon points="27,69 69,69 48,48" fill="#050a11" />
+          <polygon points="26,29 46,48 26,67 19,58 19,38" fill="#b7ff4d" stroke="#050a11" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="70,29 50,48 70,67 77,58 77,38" fill="#b7ff4d" stroke="#050a11" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M23 48 H40 M56 48 H73" stroke="#ecfccb" strokeOpacity="0.75" strokeWidth="1.6" strokeLinecap="round" />
+          <polygon points="48,43 53,48 48,53 43,48" fill="#050a11" stroke="#84ff4d" strokeWidth="1.4" />
+          <circle cx="48" cy="11" r="3.2" fill="#84ff4d" />
+          <circle cx="48" cy="85" r="3.2" fill="#84ff4d" />
+          <circle cx="11" cy="48" r="3.2" fill="#84ff4d" />
+          <circle cx="85" cy="48" r="3.2" fill="#84ff4d" />
+          <path d="M28 30 A24 24 0 0 1 65 27" fill="none" stroke="#ffffff" strokeOpacity="0.52" strokeWidth="2.8" strokeLinecap="round" />
         </svg>
       );
 

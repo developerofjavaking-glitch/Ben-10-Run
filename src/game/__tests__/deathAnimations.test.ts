@@ -205,6 +205,55 @@ describe('3D Character Rigs & Death Animations', () => {
     suite.dispose();
   });
 
+  it('performs non-clipping, form-specific slide animations and hoverboard limbo-carve across all 9 hero forms', () => {
+    const suite = createHeroSuite(createStubMaterials());
+
+    const getVisibleMinY = (root: THREE.Object3D): number => {
+      const box = new THREE.Box3();
+      const tempBox = new THREE.Box3();
+      const walk = (node: THREE.Object3D) => {
+        if (!node.visible) return;
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh && mesh.geometry) {
+          mesh.geometry.computeBoundingBox();
+          if (mesh.geometry.boundingBox) {
+            tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+            box.union(tempBox);
+          }
+        }
+        for (let i = 0; i < node.children.length; i++) {
+          walk(node.children[i]);
+        }
+      };
+      walk(root);
+      return box.min.y;
+    };
+
+    for (const form of ALL_FORMS) {
+      suite.resetDeathPose();
+      suite.setForm(form);
+      const rig = suite.forms[form];
+
+      for (let i = 0; i < 16; i++) {
+        suite.setPowerVisuals({ jetpack: false, magnet: false, shield: false, multiplier: false, isSliding: true }, 1.0 + i * 0.03);
+        suite.updateAnimation(0.03, 1.0 + i * 0.03, 25, true, true, false, 1, 0, false, 0, 0, 1, 0, 0, false, false, 0);
+      }
+      suite.wrapper.updateMatrixWorld(true);
+
+      const minLegY = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
+      expect(minLegY).toBeGreaterThan(-0.14);
+
+      // Hoverboard slide keeps hero crouched cleanly above the board deck
+      for (let i = 0; i < 12; i++) {
+        suite.setPowerVisuals({ jetpack: false, magnet: false, shield: false, multiplier: false, hoverboard: true, isSliding: true }, 2.0 + i * 0.03);
+        suite.updateAnimation(0.03, 2.0 + i * 0.03, 26, true, true, false, 1, 0.05, false, 0, 0, 1, 0, 0, true, false, 0);
+      }
+      expect(rig.bodyPivot.position.y).toBeGreaterThan(0.55);
+    }
+
+    suite.dispose();
+  });
+
   it('executes 4 distinct non-NaN choreographed death variants across all 10 causes and all 9 hero forms', () => {
     const suite = createHeroSuite(createStubMaterials());
     const variants: DeathVariant[] = [0, 1, 2, 3];

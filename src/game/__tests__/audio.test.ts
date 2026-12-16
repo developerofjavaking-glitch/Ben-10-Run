@@ -210,4 +210,55 @@ describe('SoundManager unlock and timer safety', () => {
 
     soundManager.setMusicContext('none');
   });
+
+  it('silences and pauses pooled HTMLAudio SFX elements immediately when muted', async () => {
+    const poolElements: Array<{
+      muted: boolean;
+      volume: number;
+      pause: ReturnType<typeof vi.fn>;
+      play: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class PoolTrackingAudio {
+      src: string;
+      preload = 'auto';
+      muted = false;
+      volume = 1;
+      playbackRate = 1;
+      currentTime = 0;
+      pause = vi.fn();
+      removeAttribute = vi.fn();
+      load = vi.fn();
+      play = vi.fn(() => Promise.resolve());
+      constructor(url = '') {
+        this.src = url;
+        if (url) {
+          poolElements.push(this);
+        }
+      }
+    }
+
+    (globalThis as unknown as { window: unknown }).window = {};
+    (globalThis as unknown as { Audio: unknown }).Audio = PoolTrackingAudio;
+
+    const { soundManager } = await import('../audio');
+    soundManager.setMuted(false);
+    soundManager.init();
+    soundManager.play('jump', 1.0);
+
+    expect(poolElements.length).toBeGreaterThan(0);
+    expect(poolElements.some((el) => el.volume > 0 && !el.muted)).toBe(true);
+
+    soundManager.setMuted(true);
+
+    for (const el of poolElements) {
+      expect(el.muted).toBe(true);
+      expect(el.volume).toBe(0);
+      expect(el.pause).toHaveBeenCalled();
+    }
+
+    soundManager.setMuted(false);
+    expect(poolElements.every((el) => !el.muted && el.volume > 0)).toBe(true);
+    soundManager.setMusicContext('none');
+  });
 });

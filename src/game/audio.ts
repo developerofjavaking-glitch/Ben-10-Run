@@ -84,7 +84,8 @@ class SoundManager {
       for (let i = 0; i < poolSize; i++) {
         const audio = new Audio(url);
         audio.preload = 'auto';
-        audio.volume = this.computeSfxElementVolume(volume);
+        audio.muted = this.muted;
+        audio.volume = this.muted ? 0 : this.computeSfxElementVolume(volume);
         list.push(audio);
       }
       this.pools.set(key, list);
@@ -101,9 +102,13 @@ class SoundManager {
       const base = SFX_SOURCES[key].volume;
       const pool = this.pools.get(key);
       if (!pool) return;
-      const v = this.computeSfxElementVolume(base);
+      const v = this.muted ? 0 : this.computeSfxElementVolume(base);
       for (let i = 0; i < pool.length; i++) {
+        pool[i].muted = this.muted;
         pool[i].volume = v;
+        if (this.muted && typeof pool[i].pause === 'function') {
+          pool[i].pause();
+        }
       }
     });
     if (this.audioCtx && this.sfxGain) {
@@ -348,7 +353,7 @@ class SoundManager {
   public unlock(): void {
     // Fast-path: zero work on every tap/key press once unlocked and AudioContext is running
     if (this.unlocked && this.htmlAudioPrimed) {
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      if (this.audioCtx && this.audioCtx.state === 'suspended' && !this.muted) {
         this.audioCtx.resume().catch(() => {});
       }
       return;

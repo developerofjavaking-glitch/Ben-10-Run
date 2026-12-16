@@ -62,6 +62,7 @@ export interface HeroSuite {
       laserBlaster?: boolean;
       blasterRecoil?: number;
       isGrounded?: boolean;
+      isSliding?: boolean;
       velY?: number;
     },
     elapsed: number
@@ -3531,6 +3532,61 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   transformRig.add(transformRingV);
   wrapper.add(transformRig);
 
+  // 5d) Ground-Skim Slide Skid Streaks, Forward Aero-Wedge & Spark Darts (zero-alloc)
+  const slideRig = new THREE.Group();
+  slideRig.visible = false;
+  const slideWakeMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x65ff2e,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const slideCoreMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const slideSkidGeo = trackRigGeo(new THREE.BoxGeometry(0.085, 0.032, 1.35));
+  const slideSkids: { mesh: THREE.Mesh; side: -1 | 1 }[] = [];
+  ([-1, 1] as const).forEach((side) => {
+    const skid = new THREE.Mesh(slideSkidGeo, slideWakeMat);
+    skid.position.set(side * 0.28, 0.045, 0.42);
+    slideRig.add(skid);
+    slideSkids.push({ mesh: skid, side });
+  });
+  const slideAeroArc = new THREE.Mesh(
+    trackRigGeo(new THREE.TorusGeometry(0.58, 0.028, 6, 20, Math.PI * 0.76)),
+    slideWakeMat
+  );
+  slideAeroArc.rotation.x = Math.PI / 2;
+  slideAeroArc.rotation.z = -Math.PI * 0.88;
+  slideAeroArc.position.set(0, 0.30, -0.34);
+  slideRig.add(slideAeroArc);
+
+  const slideSparkGeo = trackRigGeo(new THREE.ConeGeometry(0.042, 0.34, 5));
+  const slideSparkDarts: { mesh: THREE.Mesh; side: -1 | 1; phase: number; laneX: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
+    const spark = new THREE.Mesh(slideSparkGeo, i < 2 ? slideCoreMat : slideWakeMat);
+    spark.rotation.x = Math.PI / 2;
+    slideRig.add(spark);
+    slideSparkDarts.push({
+      mesh: spark,
+      side,
+      phase: i * 0.25,
+      laneX: side * (0.18 + (i > 1 ? 0.16 : 0)),
+    });
+  }
+  wrapper.add(slideRig);
+
   // 6) Crash Impact Multi-Stage Shockwaves & Omnitrix Overload VFX
   const deathRingMat = trackRigMat(
     new THREE.MeshBasicMaterial({
@@ -3686,6 +3742,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   let blasterDeploy = 0;
   let hoverboardLastLean = 0;
   let hoverboardLastVelY = 0;
+  let slideElapsed = 0;
+  let slideDeploy = 0;
+  let lastIsSliding = false;
 
   const easeOutBack = (t: number): number => {
     const c1 = 1.55;
@@ -3733,6 +3792,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       laserBlaster?: boolean;
       blasterRecoil?: number;
       isGrounded?: boolean;
+      isSliding?: boolean;
       velY?: number;
     },
     elapsed: number
@@ -3740,6 +3800,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const visDt =
       lastVisualElapsed < 0 ? 0.016 : Math.max(0, Math.min(0.05, elapsed - lastVisualElapsed));
     lastVisualElapsed = elapsed;
+    const sliding = opts.isSliding ?? lastIsSliding;
 
     jetpackRig.visible = opts.jetpack;
     if (!opts.jetpack) {
@@ -3822,6 +3883,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       shieldDeploy = Math.min(1, shieldDeploy + visDt * 4.5);
       const deployPop = easeOutBack(shieldDeploy);
       const pulse = 1 + Math.sin(elapsed * 6.5) * 0.045;
+      shieldRig.position.y = THREE.MathUtils.damp(shieldRig.position.y, sliding ? 0.66 : 1.05, 16, Math.max(0.001, visDt));
       shieldRig.scale.setScalar(deployPop * pulse);
       shieldInnerShell.rotation.y = -elapsed * 0.9;
       shieldOuterCage.rotation.y = elapsed * 1.65;
@@ -3967,6 +4029,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       overdriveDeploy = 0;
     } else {
       overdriveDeploy = Math.min(1, overdriveDeploy + visDt * 5.0);
+      overdriveRig.position.y = THREE.MathUtils.damp(overdriveRig.position.y, sliding ? -0.28 : 0, 16, Math.max(0.001, visDt));
       overdriveRig.scale.setScalar(easeOutBack(overdriveDeploy));
       const auraBreath = 1 + Math.sin(elapsed * 14) * 0.09;
       overdriveColumn.scale.set(auraBreath, 1 + Math.cos(elapsed * 10) * 0.06, auraBreath);
@@ -4000,6 +4063,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       chronoDeploy = 0;
     } else {
       chronoDeploy = Math.min(1, chronoDeploy + visDt * 5.0);
+      chronoRig.position.y = THREE.MathUtils.damp(chronoRig.position.y, sliding ? -0.35 : 0, 16, Math.max(0.001, visDt));
       chronoRig.scale.setScalar(easeOutBack(chronoDeploy));
       chronoOuterRing.rotation.set(0.65 + Math.sin(elapsed * 1.6) * 0.25, elapsed * 2.1, elapsed * 0.9);
       chronoInnerRing.rotation.set(-0.55 + Math.cos(elapsed * 1.9) * 0.2, -elapsed * 3.2, elapsed * 1.4);
@@ -4014,12 +4078,16 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     } else {
       hoverboardDeploy = Math.min(1, hoverboardDeploy + visDt * 5.5);
       const hbPop = easeOutBack(hoverboardDeploy);
-      const bob = Math.sin(elapsed * 9.5) * 0.025;
-      const pitchTilt = Math.max(-0.28, Math.min(0.28, -hoverboardLastVelY * 0.018));
-      hoverboardRig.position.set(0, 0.14 + bob, 0);
-      hoverboardRig.rotation.set(pitchTilt, Math.sin(elapsed * 3.5) * 0.04, hoverboardLastLean * 1.15);
+      const bob = Math.sin(elapsed * (sliding ? 15 : 9.5)) * (sliding ? 0.015 : 0.025);
+      const pitchTilt = Math.max(-0.28, Math.min(0.28, -hoverboardLastVelY * 0.018)) - (sliding ? 0.12 : 0);
+      hoverboardRig.position.set(0, (sliding ? 0.11 : 0.14) + bob, 0);
+      hoverboardRig.rotation.set(
+        pitchTilt,
+        sliding ? Math.sin(elapsed * 8) * 0.08 : Math.sin(elapsed * 3.5) * 0.04,
+        hoverboardLastLean * (sliding ? 1.45 : 1.15)
+      );
       hoverboardRig.scale.setScalar(hbPop);
-      const flamePulse = 0.85 + Math.sin(elapsed * 36) * 0.24;
+      const flamePulse = (sliding ? 1.28 : 0.85) + Math.sin(elapsed * 42) * 0.24;
       for (let i = 0; i < hbThrusterFlames.length; i++) {
         hbThrusterFlames[i].scale.set(1, flamePulse, 1);
       }
@@ -4035,15 +4103,56 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       const recoil = Math.max(0, Math.min(1, opts.blasterRecoil ?? 0));
       blasterRig.scale.setScalar(bPop);
       const blasterMetrics = HERO_METRICS[activeForm];
+      const podY = sliding ? blasterMetrics.blasterY * 0.54 : blasterMetrics.blasterY;
       for (let i = 0; i < blasterPods.length; i++) {
         const pod = blasterPods[i];
         pod.group.position.set(
           pod.side * blasterMetrics.blasterX,
-          blasterMetrics.blasterY,
+          podY,
           blasterMetrics.blasterZ + recoil * 0.16
         );
-        pod.group.rotation.x = recoil * 0.22;
+        pod.group.rotation.x = recoil * 0.22 - (sliding ? 0.08 : 0);
         pod.muzzle.scale.setScalar(1 + recoil * 0.7 + Math.sin(elapsed * 18 + i) * 0.1);
+      }
+    }
+
+    const showSlideVfx = sliding && !opts.jetpack;
+    slideRig.visible = showSlideVfx;
+    if (!showSlideVfx) {
+      slideDeploy = 0;
+    } else {
+      slideDeploy = Math.min(1, slideDeploy + visDt * 9.5);
+      const sPop = Math.min(1.12, easeOutBack(slideDeploy));
+      slideWakeMat.color.copy(mats.heroAccentGlow.color);
+      slideWakeMat.opacity = (0.56 + Math.sin(elapsed * 28) * 0.16) * Math.min(1, slideDeploy * 1.4);
+      slideCoreMat.opacity = (0.78 + Math.cos(elapsed * 36) * 0.18) * Math.min(1, slideDeploy * 1.4);
+      slideRig.scale.set(sPop, 1, sPop);
+
+      for (let i = 0; i < slideSkids.length; i++) {
+        const sk = slideSkids[i];
+        const stretch = 0.88 + Math.sin(elapsed * 34 + i * 2.1) * 0.22;
+        sk.mesh.scale.set(1, 1, stretch);
+        sk.mesh.position.set(
+          sk.side * (0.28 + Math.sin(elapsed * 22 + i) * 0.03) + hoverboardLastLean * 0.18,
+          0.045,
+          0.32 + stretch * 0.22
+        );
+      }
+
+      const arcPulse = 0.96 + Math.sin(elapsed * 24) * 0.08;
+      slideAeroArc.scale.set(arcPulse, arcPulse, 1);
+      slideAeroArc.position.set(hoverboardLastLean * 0.25, 0.28 + Math.sin(elapsed * 26) * 0.02, -0.36);
+
+      for (let i = 0; i < slideSparkDarts.length; i++) {
+        const sd = slideSparkDarts[i];
+        const t = (elapsed * 4.4 + sd.phase) % 1;
+        const flare = Math.sin(t * Math.PI);
+        sd.mesh.position.set(
+          sd.laneX + sd.side * t * 0.22 + hoverboardLastLean * 0.16,
+          0.06 + Math.sin(t * Math.PI) * 0.18 + (i % 2) * 0.06,
+          0.05 + t * 1.25
+        );
+        sd.mesh.scale.set(0.75 * flare, (0.7 + flare * 0.8), 0.75 * flare);
       }
     }
   };
@@ -4103,8 +4212,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       transformRig.visible = false;
     }
 
-    // Keep contact shadow hidden while high in the air on jetpack
+    // Keep contact shadow hidden while high in the air on jetpack; elongate during ground slide
     hero.contactShadow.visible = !isFlying;
+    if (isSliding && !isIdle && !isFlying) {
+      hero.contactShadow.scale.set(1.16, 1.42, 1);
+      slideElapsed += safeDt;
+      lastIsSliding = true;
+    } else {
+      hero.contactShadow.scale.set(1, 1, 1);
+      slideElapsed = 0;
+      lastIsSliding = false;
+    }
 
     if (isIdle) {
       wasFlipping = false;
@@ -4418,52 +4536,151 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     let blendLambda = 24;
 
     if (isSliding) {
-      // Expressive baseball/parkour slide (and flat pounce-skim crouch for Wildmutt)
-      const skim = Math.sin(elapsed * 32) * 0.02;
-      if (activeForm === 'wildmutt') {
-        targetBodyY = 0.38 + skim;
-        targetPitch = 0.24;
-        targetYaw = Math.PI;
-        targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
-        targetLArmX = -0.68;
-        targetLArmZ = -0.28;
-        targetRArmX = -0.62;
-        targetRArmZ = 0.28;
-        targetLLegX = 0.58;
+      // Choreographed 3-stage, form-specific power slide with zero floor clipping
+      const snapIn = Math.min(1, slideElapsed / 0.11);
+      const kickSnap = Math.sin(snapIn * Math.PI);
+      const carveWave = Math.sin(elapsed * 18) * 0.028 + Math.cos(elapsed * 29) * 0.012;
+      const breatheShift = Math.sin(slideElapsed * 9.5);
+
+      if (isHoverboarding) {
+        // Galvan Hoverboard Limbo-Carve: crouch low ON TOP of the hovering deck
+        const isWildBoard = activeForm === 'wildmutt';
+        targetBodyY = (isWildBoard ? 0.62 : 0.72) + carveWave * 0.45;
+        targetPitch = isWildBoard ? -0.18 : -0.52 - kickSnap * 0.08;
+        targetYaw = Math.PI + (isWildBoard ? 0.18 : 0.64) + leanX * 0.28;
+        targetRoll = leanX * 1.15 + bodySwayZ * 0.5;
+        targetLArmX = isWildBoard ? -0.82 : -0.95 + breatheShift * 0.06;
+        targetLArmZ = isWildBoard ? -0.24 : -0.56 - leanX * 0.15;
+        targetRArmX = isWildBoard ? -0.76 : 0.65 - breatheShift * 0.06;
+        targetRArmZ = isWildBoard ? 0.24 : 0.86 - leanX * 0.15;
+        targetExLArmX = -0.68;
+        targetExLArmZ = -0.65;
+        targetExRArmX = 0.52;
+        targetExRArmZ = 0.75;
+        targetLLegX = isWildBoard ? 0.54 : 0.56;
+        targetLLegZ = -0.22;
+        targetRLegX = isWildBoard ? 0.48 : 0.46;
+        targetRLegZ = 0.28;
+        targetHeadX = (isWildBoard ? 0.12 : 0.48) + headSpinPitch;
+        targetHeadY = (isWildBoard ? -0.14 : -0.56) + headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        targetScaleX = 1.03;
+        targetScaleY = 0.94;
+        targetScaleZ = 1.03;
+        blendLambda = slideElapsed < 0.12 ? 36 : 28;
+      } else if (activeForm === 'wildmutt') {
+        // Predator Pounce-Skim Crouch: low horizontal prowling dash, claws extended forward
+        targetBodyY = 0.42 + carveWave * 0.5;
+        targetPitch = -0.14 - kickSnap * 0.08;
+        targetYaw = Math.PI + Math.sin(slideElapsed * 14) * 0.05 + leanX * 0.16;
+        targetRoll = leanX * 0.75 + bodySwayZ * 0.5;
+        targetLArmX = -1.12 + breatheShift * 0.06;
+        targetLArmZ = -0.22;
+        targetRArmX = -1.08 - breatheShift * 0.06;
+        targetRArmZ = 0.22;
+        targetLLegX = 0.95;
+        targetLLegZ = -0.14;
+        targetRLegX = 0.92;
+        targetRLegZ = 0.14;
+        targetHeadX = 0.16 + headSpinPitch;
+        targetHeadY = headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        targetScaleX = 1.05;
+        targetScaleY = 0.92;
+        targetScaleZ = 1.06;
+        blendLambda = slideElapsed < 0.12 ? 36 : 28;
+      } else if (activeForm === 'xlr8') {
+        // Cyber Speed-Skate Drift: razor-low forward-tucked sideways carve on roller-wheels
+        targetBodyY = 0.62 + carveWave * 0.4;
+        targetPitch = -0.62 - kickSnap * 0.08;
+        targetYaw = Math.PI + 0.42 + leanX * 0.35;
+        targetRoll = leanX * 0.95 + bodySwayZ * 0.5;
+        targetLArmX = 1.15 + breatheShift * 0.08;
+        targetLArmZ = -0.45;
+        targetRArmX = 0.95 - breatheShift * 0.08;
+        targetRArmZ = 0.52;
+        targetLLegX = 0.66;
+        targetLLegZ = -0.22;
+        targetRLegX = 0.24;
+        targetRLegZ = 0.28;
+        targetHeadX = 0.56 + headSpinPitch;
+        targetHeadY = -0.38 + headSpinYaw;
+        targetHeadZ = headSpinRoll;
+        targetScaleX = 1.02;
+        targetScaleY = 0.96;
+        targetScaleZ = 1.04;
+        blendLambda = slideElapsed < 0.12 ? 38 : 30;
+      } else if (activeForm === 'stinkfly') {
+        // Low-Altitude Wing-Tucked Jet Skim
+        targetBodyY = 0.46 + carveWave * 0.5;
+        targetPitch = -0.96 - kickSnap * 0.08;
+        targetYaw = Math.PI + leanX * 0.25;
+        targetRoll = leanX * 1.1 + bodySwayZ * 0.5;
+        targetLArmX = 0.95;
+        targetLArmZ = -0.32;
+        targetRArmX = 0.95;
+        targetRArmZ = 0.32;
+        targetLLegX = 0.48;
         targetLLegZ = -0.14;
         targetRLegX = 0.52;
         targetRLegZ = 0.14;
-        targetHeadX = -0.22 + headSpinPitch;
+        targetHeadX = 0.85 + headSpinPitch;
         targetHeadY = headSpinYaw;
         targetHeadZ = headSpinRoll;
-        targetScaleX = 1.12;
-        targetScaleY = 0.72;
-        targetScaleZ = 1.12;
-        blendLambda = 28;
-      } else {
-        targetBodyY = 0.44 + skim;
-        targetPitch = 1.12;
-        targetYaw = Math.PI - 0.14;
-        targetRoll = leanX * 0.65 + bodySwayZ * 0.5;
-        targetLArmX = -0.65;
-        targetLArmZ = -0.52;
-        targetRArmX = 0.38;
-        targetRArmZ = 0.48;
-        targetExLArmX = -0.5;
-        targetExLArmZ = -0.6;
-        targetExRArmX = 0.25;
-        targetExRArmZ = 0.55;
-        targetLLegX = -0.58;
-        targetLLegZ = -0.06;
+        targetScaleX = 1.02;
+        targetScaleY = 0.96;
+        targetScaleZ = 1.04;
+        blendLambda = slideElapsed < 0.12 ? 38 : 28;
+      } else if (activeForm === 'ghostfreak') {
+        // Spectral Floor-Phase Shadow Glide
+        const slither = Math.sin(slideElapsed * 16);
+        targetBodyY = 0.46 + Math.sin(elapsed * 14) * 0.04;
+        targetPitch = -0.82 - kickSnap * 0.08;
+        targetYaw = Math.PI + slither * 0.18 + leanX * 0.2;
+        targetRoll = leanX * 1.15 + slither * 0.14;
+        targetLArmX = 0.85 + slither * 0.15;
+        targetLArmZ = -0.45;
+        targetRArmX = 0.85 - slither * 0.15;
+        targetRArmZ = 0.45;
+        targetLLegX = 0.62;
+        targetLLegZ = -0.10;
         targetRLegX = 0.68;
-        targetRLegZ = 0.08;
-        targetHeadX = -0.58 + headSpinPitch;
-        targetHeadY = 0.14 + headSpinYaw;
+        targetRLegZ = 0.10;
+        targetHeadX = 0.72 + headSpinPitch;
+        targetHeadY = -slither * 0.14 + headSpinYaw;
         targetHeadZ = headSpinRoll;
-        targetScaleX = 1.08;
-        targetScaleY = 0.84;
-        targetScaleZ = 1.08;
-        blendLambda = 28;
+        targetScaleX = 1.02;
+        targetScaleY = 0.96;
+        targetScaleZ = 1.04;
+        blendLambda = slideElapsed < 0.12 ? 36 : 28;
+      } else {
+        // Pro Parkour / Baseball Power-Slide (Ben, Diamondhead, Heatblast, Four Arms, Upgrade)
+        const isBig = activeForm === 'fourarms' || activeForm === 'diamondhead';
+        const isHeat = activeForm === 'heatblast';
+        const isDiamond = activeForm === 'diamondhead';
+        targetBodyY = (isBig ? 0.34 : 0.28) + carveWave * 0.5;
+        targetPitch = 1.00 + kickSnap * 0.12;
+        targetYaw = Math.PI - (isHeat ? 0.34 : 0.28) + leanX * 0.22;
+        targetRoll = leanX * 0.75 + bodySwayZ * 0.45;
+        targetLArmX = isDiamond ? -1.15 : -0.92 + breatheShift * 0.08;
+        targetLArmZ = isDiamond ? -0.32 : -0.58;
+        targetRArmX = isHeat ? 0.82 : 0.42 - breatheShift * 0.06;
+        targetRArmZ = isHeat ? 0.56 : 0.62;
+        targetExLArmX = -0.78 + breatheShift * 0.06;
+        targetExLArmZ = -0.68;
+        targetExRArmX = 0.48 - breatheShift * 0.06;
+        targetExRArmZ = 0.72;
+        targetLLegX = -0.46 - kickSnap * 0.14 + breatheShift * 0.04;
+        targetLLegZ = -0.08;
+        targetRLegX = -0.22 + breatheShift * 0.04;
+        targetRLegZ = 0.74;
+        targetHeadX = -0.62 + headSpinPitch;
+        targetHeadY = 0.24 + headSpinYaw;
+        targetHeadZ = -0.08 + headSpinRoll;
+        targetScaleX = 1.02 + kickSnap * 0.04;
+        targetScaleY = 0.96 - kickSnap * 0.04;
+        targetScaleZ = 1.02;
+        blendLambda = slideElapsed < 0.12 ? 38 : 28;
       }
     } else if (!isGrounded) {
       // Dynamic mid-air pose driven by vertical velocity, fast-fall dive, + 360° Jump Shoes double-jump flip
@@ -4775,30 +4992,36 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hero.omniRing.scale.setScalar(dialPulse);
     }
 
-    if (!isSliding) {
-      const diveTuck = !isGrounded && isFastFalling;
-      if (hero.wingsGroup) {
-        const wingBeat = diveTuck ? -0.45 : Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
-        hero.wingsGroup.rotation.x = wingBeat;
-        hero.wingsGroup.rotation.z = diveTuck ? 0 : Math.cos(elapsed * 21) * 0.08;
-        hero.wingsGroup.scale.set(1, diveTuck ? 0.86 : 1 + wingBeat * 0.2, 1);
-      }
-      if (hero.tailGroup) {
-        hero.tailGroup.rotation.y = diveTuck
+    const diveTuck = !isGrounded && isFastFalling;
+    if (hero.wingsGroup) {
+      const wingBeat = isSliding
+        ? -0.58 + Math.sin(elapsed * 55) * 0.12
+        : diveTuck
+          ? -0.45
+          : Math.sin(elapsed * (isGrounded ? 28 : 42)) * 0.26;
+      hero.wingsGroup.rotation.x = wingBeat;
+      hero.wingsGroup.rotation.z = diveTuck || isSliding ? 0 : Math.cos(elapsed * 21) * 0.08;
+      hero.wingsGroup.scale.set(1, diveTuck ? 0.86 : isSliding ? 0.92 : 1 + wingBeat * 0.2, 1);
+    }
+    if (hero.tailGroup) {
+      hero.tailGroup.rotation.y = isSliding
+        ? (activeForm === 'xlr8' ? -0.35 : 0) + Math.sin(elapsed * 20) * 0.16 - leanX * 0.35
+        : diveTuck
           ? -leanX * 0.35
           : Math.sin(runPhase * 0.7) * 0.26 - leanX * 0.25;
-        hero.tailGroup.rotation.x = diveTuck
+      hero.tailGroup.rotation.x = isSliding
+        ? 0.52
+        : diveTuck
           ? 0.4
           : activeForm === 'xlr8'
             ? 0.25 + Math.sin(runPhase * 2) * 0.08
             : Math.cos(elapsed * 4.5) * 0.1;
-      }
-      if (hero.flameParts) {
-        for (let idx = 0; idx < hero.flameParts.length; idx++) {
-          hero.flameParts[idx].scale.setScalar(
-            (diveTuck ? 1.24 : 0.92) + Math.sin(elapsed * 26 + idx * 1.4) * 0.18
-          );
-        }
+    }
+    if (hero.flameParts) {
+      for (let idx = 0; idx < hero.flameParts.length; idx++) {
+        hero.flameParts[idx].scale.setScalar(
+          (isSliding ? 1.18 : diveTuck ? 1.24 : 0.92) + Math.sin(elapsed * 26 + idx * 1.4) * 0.18
+        );
       }
     }
 
@@ -4847,6 +5070,10 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     omnitrixPulseMat.opacity = 0;
     transformBurstTimer = 0;
     transformRig.visible = false;
+    slideRig.visible = false;
+    slideElapsed = 0;
+    slideDeploy = 0;
+    lastIsSliding = false;
     koStarsRig.visible = false;
     koStarsRig.position.set(0, 1.2, 0);
     koStarsRig.rotation.set(0, 0, 0);

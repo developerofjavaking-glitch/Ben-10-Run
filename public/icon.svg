@@ -1,86 +1,113 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="68%">
-      <stop offset="0%" stop-color="#194228" />
-      <stop offset="60%" stop-color="#091512" />
-      <stop offset="100%" stop-color="#03070b" />
+    <radialGradient id="b10Bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#174d2c" />
+      <stop offset="52%" stop-color="#071510" />
+      <stop offset="100%" stop-color="#02060a" />
     </radialGradient>
-    <radialGradient id="aura" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#65ff2e" stop-opacity="0.34" />
-      <stop offset="65%" stop-color="#22c55e" stop-opacity="0.1" />
+    <radialGradient id="b10Aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#65ff2e" stop-opacity="0.42" />
+      <stop offset="58%" stop-color="#22d3ee" stop-opacity="0.12" />
       <stop offset="100%" stop-color="#22c55e" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#cbd5e1" />
-      <stop offset="35%" stop-color="#475569" />
-      <stop offset="70%" stop-color="#1e293b" />
+    <linearGradient id="b10Chassis" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0" />
+      <stop offset="32%" stop-color="#475569" />
+      <stop offset="72%" stop-color="#1e293b" />
       <stop offset="100%" stop-color="#090f18" />
     </linearGradient>
-    <linearGradient id="innerRim" x1="1" y1="0" x2="0" y2="1">
+    <linearGradient id="b10InnerBezel" x1="1" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#64748b" />
-      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="50%" stop-color="#0f172a" />
       <stop offset="100%" stop-color="#020617" />
     </linearGradient>
-    <radialGradient id="coreGlow" cx="50%" cy="44%" r="58%">
-      <stop offset="0%" stop-color="#f7ffe0" />
-      <stop offset="32%" stop-color="#b4ff39" />
-      <stop offset="72%" stop-color="#22c55e" />
+    <radialGradient id="b10Core" cx="50%" cy="46%" r="56%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="22%" stop-color="#d9ff66" />
+      <stop offset="58%" stop-color="#4ade80" />
       <stop offset="100%" stop-color="#14532d" />
     </radialGradient>
-    <linearGradient id="bladeL" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eaff80" />
-      <stop offset="55%" stop-color="#84ff4d" />
-      <stop offset="100%" stop-color="#16a34a" />
+    <linearGradient id="b10WingL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0ff99" />
+      <stop offset="48%" stop-color="#65ff2e" />
+      <stop offset="100%" stop-color="#15803d" />
     </linearGradient>
-    <linearGradient id="bladeR" x1="1" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#eaff80" />
-      <stop offset="55%" stop-color="#84ff4d" />
-      <stop offset="100%" stop-color="#16a34a" />
+    <linearGradient id="b10WingR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0ff99" />
+      <stop offset="48%" stop-color="#65ff2e" />
+      <stop offset="100%" stop-color="#15803d" />
     </linearGradient>
-    <linearGradient id="pinGlow" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="b10Chevron" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#65ff2e" />
+    </linearGradient>
+    <linearGradient id="b10Bolt" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#ecfccb" />
       <stop offset="100%" stop-color="#39e600" />
     </linearGradient>
   </defs>
 
-  <!-- Rounded PWA Tile -->
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <circle cx="256" cy="256" r="236" fill="url(#aura)" />
-  <rect x="14" y="14" width="484" height="484" rx="98" fill="none" stroke="#65ff2e" stroke-opacity="0.26" stroke-width="4" />
+  <!-- Rounded PWA App Tile -->
+  <rect width="512" height="512" rx="112" fill="url(#b10Bg)" />
+  <circle cx="256" cy="256" r="244" fill="url(#b10Aura)" />
 
-  <!-- Subtle Tech Corner Brackets -->
-  <path d="M56 106 V68 A16 16 0 0 1 72 52 H110 M402 52 H440 A16 16 0 0 1 456 68 V106 M56 406 V444 A16 16 0 0 0 72 460 H110 M402 460 H440 A16 16 0 0 0 456 444 V406" fill="none" stroke="#4ade80" stroke-opacity="0.32" stroke-width="4" stroke-linecap="round" />
+  <!-- Subtle Subway Speed Grid & Rail Chevrons -->
+  <path d="M40 256 H92 M420 256 H472" stroke="url(#b10Chevron)" stroke-opacity="0.48" stroke-width="6" stroke-linecap="round" />
+  <path d="M60 228 L82 256 L60 284 M452 228 L430 256 L452 284" fill="none" stroke="#65ff2e" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="14" y="14" width="484" height="484" rx="98" fill="none" stroke="#65ff2e" stroke-opacity="0.32" stroke-width="4" />
 
-  <!-- Outer Gunmetal Omnitrix Bezel -->
-  <circle cx="256" cy="256" r="198" fill="url(#rim)" stroke="#65ff2e" stroke-width="8" />
-  <circle cx="256" cy="256" r="180" fill="none" stroke="#0f172a" stroke-width="6" />
-  <circle cx="256" cy="256" r="168" fill="#060c13" stroke="url(#innerRim)" stroke-width="8" />
-  <circle cx="256" cy="256" r="158" fill="none" stroke="#39e600" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="12 10" />
+  <!-- Tech Corner HUD Brackets -->
+  <path d="M56 106 V68 A16 16 0 0 1 72 52 H110 M402 52 H440 A16 16 0 0 1 456 68 V106 M56 406 V444 A16 16 0 0 0 72 460 H110 M402 460 H440 A16 16 0 0 0 456 444 V406" fill="none" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="4.5" stroke-linecap="round" />
 
-  <!-- Glowing Dial Plate -->
-  <circle cx="256" cy="256" r="148" fill="url(#coreGlow)" />
+  <!-- Octagonal Chamfered Omnitrix Housing -->
+  <polygon
+    points="174,54 338,54 458,174 458,338 338,458 174,458 54,338 54,174"
+    fill="url(#b10Chassis)"
+    stroke="#65ff2e"
+    stroke-width="7"
+    stroke-linejoin="round"
+  />
+  <polygon
+    points="182,70 330,70 442,182 442,330 330,442 182,442 70,330 70,182"
+    fill="#050b12"
+    stroke="url(#b10InnerBezel)"
+    stroke-width="6"
+    stroke-linejoin="round"
+  />
 
-  <!-- Upper & Lower Recessed Hourglass Void -->
-  <polygon points="144,144 368,144 256,256" fill="#060b12" stroke="#020617" stroke-width="4" stroke-linejoin="round" />
-  <polygon points="144,368 368,368 256,256" fill="#060b12" stroke="#020617" stroke-width="4" stroke-linejoin="round" />
-  <!-- Subtle inner tech ribs inside dark triangles -->
-  <polygon points="184,162 328,162 256,232" fill="#0f172a" opacity="0.65" />
-  <polygon points="184,350 328,350 256,280" fill="#0f172a" opacity="0.65" />
+  <!-- Segmented Calibration Ring -->
+  <circle cx="256" cy="256" r="162" fill="none" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="18 12" />
+  <circle cx="256" cy="256" r="150" fill="#060c13" stroke="#334155" stroke-width="6" />
 
-  <!-- Beveled Side Hourglass Wings -->
-  <polygon points="138,154 244,256 138,358 108,312 108,200" fill="url(#bladeL)" stroke="#050a10" stroke-width="10" stroke-linejoin="round" />
-  <polygon points="374,154 268,256 374,358 404,312 404,200" fill="url(#bladeR)" stroke="#050a10" stroke-width="10" stroke-linejoin="round" />
-  <!-- Highlight facets on wings -->
-  <polygon points="140,164 232,256 140,256 118,210" fill="#ffffff" opacity="0.22" />
-  <polygon points="372,164 280,256 372,256 394,210" fill="#ffffff" opacity="0.22" />
+  <!-- Glowing Omnitrix Reactor Core -->
+  <circle cx="256" cy="256" r="142" fill="url(#b10Core)" />
 
-  <!-- 4 Calibration Lock Pins -->
-  <circle cx="256" cy="70" r="15" fill="url(#pinGlow)" stroke="#050a10" stroke-width="5" />
-  <circle cx="256" cy="442" r="15" fill="url(#pinGlow)" stroke="#050a10" stroke-width="5" />
-  <circle cx="70" cy="256" r="15" fill="url(#pinGlow)" stroke="#050a10" stroke-width="5" />
-  <circle cx="442" cy="256" r="15" fill="url(#pinGlow)" stroke="#050a10" stroke-width="5" />
+  <!-- Upper & Lower Obsidian Recess Plates -->
+  <polygon points="146,144 366,144 256,256" fill="#050a11" stroke="#020617" stroke-width="4" stroke-linejoin="round" />
+  <polygon points="146,368 366,368 256,256" fill="#050a11" stroke="#020617" stroke-width="4" stroke-linejoin="round" />
+  <polygon points="186,162 326,162 256,232" fill="#0f172a" opacity="0.72" />
+  <polygon points="186,350 326,350 256,280" fill="#0f172a" opacity="0.72" />
 
-  <!-- Dual Glass Specular Highlight Arcs -->
-  <path d="M 146 164 A 138 138 0 0 1 352 152" fill="none" stroke="#ffffff" stroke-opacity="0.46" stroke-width="11" stroke-linecap="round" />
-  <path d="M 358 352 A 138 138 0 0 1 286 388" fill="none" stroke="#bbf7d0" stroke-opacity="0.25" stroke-width="6" stroke-linecap="round" />
+  <!-- Precision Razor Hourglass Wings -->
+  <polygon points="140,152 246,256 140,360 102,312 102,200" fill="url(#b10WingL)" stroke="#050a10" stroke-width="9" stroke-linejoin="round" />
+  <polygon points="372,152 266,256 372,360 410,312 410,200" fill="url(#b10WingR)" stroke="#050a10" stroke-width="9" stroke-linejoin="round" />
+
+  <!-- Wing Specular & Circuit Facets -->
+  <polygon points="142,162 232,256 142,256 114,206" fill="#ffffff" opacity="0.24" />
+  <polygon points="370,162 280,256 370,256 398,206" fill="#ffffff" opacity="0.24" />
+  <path d="M126 256 H222 M290 256 H386" stroke="#ecfccb" stroke-opacity="0.75" stroke-width="4" stroke-linecap="round" />
+
+  <!-- Center Energy Lock Diamond -->
+  <polygon points="256,238 274,256 256,274 238,256" fill="#050a10" stroke="#84ff4d" stroke-width="3" />
+  <polygon points="256,246 266,256 256,266 246,256" fill="#d9ff66" />
+
+  <!-- 4 Hex Calibration Lock Bolts -->
+  <circle cx="256" cy="70" r="14" fill="url(#b10Bolt)" stroke="#050a10" stroke-width="5" />
+  <circle cx="256" cy="442" r="14" fill="url(#b10Bolt)" stroke="#050a10" stroke-width="5" />
+  <circle cx="70" cy="256" r="14" fill="url(#b10Bolt)" stroke="#050a10" stroke-width="5" />
+  <circle cx="442" cy="256" r="14" fill="url(#b10Bolt)" stroke="#050a10" stroke-width="5" />
+
+  <!-- Glass Lens Highlight Arcs -->
+  <path d="M 146 164 A 136 136 0 0 1 352 152" fill="none" stroke="#ffffff" stroke-opacity="0.52" stroke-width="10" stroke-linecap="round" />
+  <path d="M 358 352 A 136 136 0 0 1 286 388" fill="none" stroke="#a5f3fc" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round" />
 </svg>
