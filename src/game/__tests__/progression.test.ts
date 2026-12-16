@@ -4,6 +4,7 @@ import {
   claimAchievement,
   claimDailyStreak,
   claimWelcomeBonus,
+  clearPendingRun,
   createDailyMissions,
   DAILY_STREAK_REWARDS,
   defaultProgressionState,
@@ -470,6 +471,63 @@ describe('mid-run recovery, aborted pause-quit exploit prevention, welcome pack 
     const swappedBack = equipCosmetic(unlocked, 'skin_classic')!;
     expect(swappedBack.equippedCosmetics.skin).toBe('skin_classic');
   });
+
+  it('preserves dailyChallengeDate in pending checkpoints and across midnight rollover', () => {
+    const startDay = new Date('2026-12-15T23:59:30Z');
+    const nextDay = new Date('2026-12-16T00:05:00Z');
+    const state = defaultProgressionState(startDay);
+
+    savePendingRun({
+      runId: 'daily-midnight-1',
+      timestamp: startDay.getTime(),
+      coinsEarned: 15,
+      orbs: 15,
+      distance: 210,
+      score: 1450,
+      pickups: 1,
+      smashedCount: 0,
+      nearMissesCount: 0,
+      maxCombo: 4,
+      slidesCount: 1,
+      distanceAsXlr8: 0,
+      orbsAsHeatblast: 0,
+      sentryBossesDefeated: 0,
+      hero: 'ben',
+      dailyChallenge: true,
+      dailyChallengeDate: '2026-12-15',
+    });
+
+    const loaded = loadPendingRun();
+    expect(loaded?.dailyChallenge).toBe(true);
+    expect(loaded?.dailyChallengeDate).toBe('2026-12-15');
+    clearPendingRun();
+
+    const completed = recordRunCompletion(
+      state,
+      {
+        coinsEarned: 40,
+        distanceBonusCoins: 20,
+        orbs: 40,
+        distance: 800,
+        score: 5200,
+        pickups: 2,
+        smashedCount: 1,
+        nearMissesCount: 2,
+        maxCombo: 12,
+        slidesCount: 3,
+        distanceAsXlr8: 0,
+        orbsAsHeatblast: 0,
+        hero: 'ben',
+        dailyChallenge: true,
+        dailyChallengeDate: '2026-12-15',
+      },
+      nextDay
+    );
+
+    expect(completed.bestRuns[0]?.mode).toBe('daily');
+    expect(completed.bestRuns[0]?.challengeDate).toBe('2026-12-15');
+  });
 });
+
 
 

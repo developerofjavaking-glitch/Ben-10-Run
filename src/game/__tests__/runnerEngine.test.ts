@@ -196,6 +196,7 @@ vi.mock('../materials', () => {
       buildingMat: { color: mkColor() },
       stationRoof: { color: mkColor() },
       omniGlow: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 1.35 },
+      heroAccentGlow: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 1.35 },
       omnitrixDial: { color: mkColor(), emissive: mkColor(), emissiveIntensity: 0.85 },
       setColorblindMode: () => {},
       setHeroSkin: () => {},
@@ -584,4 +585,164 @@ describe('RunnerEngine bug fixes & seeded daily mode', () => {
 
     engine.dispose();
   });
+
+  it('does not snap player downward onto a train roof when high above it after jetpack or super jump', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun({ dailyChallenge: true, dateKey: '2026-12-15' });
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      velY: number;
+      groundY: number;
+      isGrounded: boolean;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        maxY: number;
+        smashed: boolean;
+        mesh: Record<string, unknown>;
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 5.4;
+    internal.velY = 0;
+    internal.groundY = 0;
+    internal.isGrounded = false;
+    internal.obstacles = [
+      {
+        kind: 'hover_train',
+        lane: 1,
+        x: 0,
+        z: 0,
+        prevZ: 0,
+        halfW: 1.05,
+        halfZ: 6.5,
+        maxY: 3.04,
+        smashed: false,
+        mesh: { position: { set() {} }, visible: true },
+      },
+    ];
+
+    internal.updatePlaying(0.016, 1.0);
+    // Player should fall naturally via gravity from 5.4 rather than teleporting straight down to 3.04
+    expect(internal.playerY).toBeGreaterThan(5.0);
+    expect(internal.isGrounded).toBe(false);
+
+    engine.dispose();
+  });
+
+  it('caps Omnitrix Timeout Glitch Shift to a single chained shift before reverting', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      activeForm: string;
+      formTimer: number;
+      glitchShiftActive: boolean;
+      runRng: () => number;
+      revertToBen: (wasShieldBreak?: boolean) => void;
+    };
+
+    internal.phase = 'playing';
+    internal.activeForm = 'xlr8';
+    internal.formTimer = 0.01;
+    internal.glitchShiftActive = false;
+    internal.runRng = () => 0.05; // Always < 0.28 so Glitch Shift triggers if allowed
+
+    // First timeout triggers 4.5s Glitch Shift
+    internal.revertToBen(false);
+    expect(internal.glitchShiftActive).toBe(true);
+    expect(internal.activeForm).not.toBe('ben');
+    expect(internal.formTimer).toBe(4.5);
+
+    // Second timeout must revert cleanly to Ben instead of chaining indefinitely
+    internal.revertToBen(false);
+    expect(internal.glitchShiftActive).toBe(false);
+    expect(internal.activeForm).toBe('ben');
+
+    engine.dispose();
+  });
+
+  it('preserves started dailyChallengeDate in completion summary across midnight', () => {
+    const container = installDomEnv();
+    const completions: RunCompletionSummary[] = [];
+    const engine = new RunnerEngine(container, () => {});
+    engine.setRunCallbacks({
+      onRunComplete: (s) => completions.push(s),
+    });
+
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59, 50));
+    engine.startRun({ dailyChallenge: true, dateKey: '2026-12-15' });
+
+    const internal = engine as unknown as {
+      phase: string;
+      distance: number;
+      score: number;
+      finalizeGameOver: () => void;
+    };
+    internal.phase = 'revivePrompt';
+    internal.distance = 450;
+    internal.score = 3200;
+
+    // Cross midnight before run completes
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 0, 10));
+    internal.finalizeGameOver();
+
+    expect(completions).toHaveLength(1);
+    expect(completions[0].dailyChallenge).toBe(true);
+    expect(completions[0].dailyChallengeDate).toBe('2026-12-15');
+
+    engine.dispose();
+  });
+
+  it('applies Jetpack Lv5 1.55x flight speed multiplier', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.syncLoadout({
+      equippedHero: 'ben',
+      upgrades: { jetpack: 5, magnet: 3, multiplier: 0, shield: 0, jump_shoes: 0 },
+      armedBoosters: { headstart: false, startShield: false },
+    });
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      jetpackTimer: number;
+      currentSpeed: number;
+      obstacles: unknown[];
+      collectibles: unknown[];
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+    internal.phase = 'playing';
+    internal.jetpackTimer = 5.0;
+    internal.obstacles = [];
+    internal.collectibles = [];
+
+    for (let i = 0; i < 60; i++) {
+      internal.updatePlaying(0.05, i * 0.05);
+    }
+
+    // With 1.55x Jetpack Lv5 boost over > 19.5 base start speed, speed approaches ~30+ m/s (> 1.5x of 19.5)
+    expect(internal.currentSpeed).toBeGreaterThan(30);
+
+    engine.dispose();
+  });
 });
+

@@ -162,7 +162,7 @@ const FORM_LABELS: Record<
   heatblast: {
     name: 'Heatblast',
     shortName: 'Heatblast',
-    perk: '2X Orb Coins · Flame Dash',
+    perk: '2X Orb Coins · Drone Burn Aura',
     accent: '#f97316',
   },
   ghostfreak: {
@@ -174,19 +174,19 @@ const FORM_LABELS: Record<
   fourarms: {
     name: 'Four Arms',
     shortName: 'Four Arms',
-    perk: 'Titan Smash (+250) · Train Bash',
+    perk: 'Titan Smash (+250) · Express Train Smash',
     accent: '#ef4444',
   },
   upgrade: {
     name: 'Upgrade',
     shortName: 'Upgrade',
-    perk: '3.8m Pull · 1.5x Orb Score',
+    perk: '3.8m Tech Pull · 1.5x Orb Score',
     accent: '#22d3ee',
   },
   wildmutt: {
     name: 'Wildmutt',
     shortName: 'Wildmutt',
-    perk: 'Feral Sprint · 2x Near-Miss',
+    perk: '1.24x Feral Sprint · 2x Near-Miss',
     accent: '#f59e0b',
   },
 };
@@ -432,6 +432,7 @@ export default function App() {
             setProgression(next);
             if (summary.score > 0 && !summary.aborted) {
               const today = getTodayDateKey();
+              const challengeDate = summary.dailyChallengeDate || today;
               void defaultLeaderboardProvider.submit({
                 playerName: 'Bellwood Runner',
                 score: summary.score,
@@ -439,7 +440,7 @@ export default function App() {
                 hero: summary.hero,
                 date: today,
                 mode: summary.dailyChallenge ? 'daily' : 'standard',
-                ...(summary.dailyChallenge ? { challengeDate: today } : {}),
+                ...(summary.dailyChallenge ? { challengeDate } : {}),
               });
             }
           },

@@ -30,6 +30,7 @@ export interface GameMaterialLibrary {
   buildingMat: THREE.MeshStandardMaterial;
   pylonBody: THREE.MeshStandardMaterial;
   omniGlow: THREE.MeshStandardMaterial;
+  heroAccentGlow: THREE.MeshStandardMaterial;
   headlightGlow: THREE.MeshStandardMaterial;
   taillightGlow: THREE.MeshStandardMaterial;
   hazardStripe: THREE.MeshStandardMaterial;
@@ -398,6 +399,16 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     })
   );
 
+  const heroAccentGlow = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x65ff2e,
+      emissive: 0x39e600,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+
   const headlightGlow = reg(
     new THREE.MeshStandardMaterial({
       color: 0xfef08a,
@@ -698,6 +709,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     buildingMat,
     pylonBody,
     omniGlow,
+    heroAccentGlow,
     headlightGlow,
     taillightGlow,
     hazardStripe,
@@ -754,8 +766,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): GameMateri
     },
     setHeroSkin: (colorHex: number) => {
       omnitrixDial.emissive.setHex(colorHex);
-      omniGlow.color.setHex(colorHex);
-      omniGlow.emissive.setHex(colorHex);
+      heroAccentGlow.color.setHex(colorHex);
+      heroAccentGlow.emissive.setHex(colorHex);
     },
     setTrainTheme: (theme) => {
       if (theme === 'train_plumber_red') {

@@ -242,7 +242,7 @@ function buildBenModel(
   watchCuff.castShadow = true;
   leftArm.add(watchCuff);
 
-  const watchGlowRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.138, 0.018, 8, 20)), mats.omniGlow);
+  const watchGlowRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.138, 0.018, 8, 20)), mats.heroAccentGlow);
   watchGlowRing.rotation.x = Math.PI / 2;
   watchGlowRing.position.y = -0.36;
   leftArm.add(watchGlowRing);
@@ -297,7 +297,7 @@ function buildBenModel(
     sole.position.set(0, -0.82, 0.07);
     leg.add(sole);
 
-    const heelTrim = new THREE.Mesh(heelTrimGeo, mats.omniGlow);
+    const heelTrim = new THREE.Mesh(heelTrimGeo, mats.heroAccentGlow);
     heelTrim.position.set(0, -0.76, -0.12);
     leg.add(heelTrim);
 
@@ -314,7 +314,7 @@ function buildBenModel(
   belt.position.y = 0.02;
   bodyPivot.add(belt);
 
-  const beltBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.11, 0.06)), mats.omniGlow);
+  const beltBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.11, 0.06)), mats.heroAccentGlow);
   beltBuckle.position.set(0, 0.02, 0.21);
   bodyPivot.add(beltBuckle);
 
@@ -1482,7 +1482,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     pod.position.set(px, 0, 0);
     jetpackRig.add(pod);
 
-    const cap = new THREE.Mesh(trackRigGeo(new THREE.SphereGeometry(0.11, 8, 8)), mats.omniGlow);
+    const cap = new THREE.Mesh(trackRigGeo(new THREE.SphereGeometry(0.11, 8, 8)), mats.heroAccentGlow);
     cap.position.set(px, 0.24, 0);
     jetpackRig.add(cap);
 

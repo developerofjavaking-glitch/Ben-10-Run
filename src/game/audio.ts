@@ -225,7 +225,6 @@ class SoundManager {
       subGain.gain.setValueAtTime(0.001, now);
       subGain.gain.exponentialRampToValueAtTime(subPeak, now + 0.015);
       subGain.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.95);
-      subOsc.connect(filter);
       subOsc.connect(subGain);
       subGain.connect(gain);
       subOsc.start(now);

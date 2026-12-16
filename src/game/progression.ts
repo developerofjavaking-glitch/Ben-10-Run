@@ -528,7 +528,7 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
   {
     id: 'boss_1',
     title: 'Sentry Buster',
-    desc: 'Survive 1 Sentry Drone Boss wave at 1,500m+',
+    desc: 'Survive 1 Boss wave at 1,500m+',
     target: 1,
     reward: 150,
     getProgress: (s) => s.bossesDefeated,
@@ -1296,6 +1296,7 @@ export interface PendingRunCheckpoint {
   sentryBossesDefeated: number;
   hero: HeroForm;
   dailyChallenge?: boolean;
+  dailyChallengeDate?: string;
 }
 
 export function savePendingRun(checkpoint: PendingRunCheckpoint): void {
@@ -1329,6 +1330,10 @@ export function loadPendingRun(): PendingRunCheckpoint | null {
       sentryBossesDefeated: toSafeNonNegInt(parsed.sentryBossesDefeated, 0),
       hero: VALID_HERO_FORMS.has(parsed.hero as HeroForm) ? (parsed.hero as HeroForm) : 'ben',
       dailyChallenge: Boolean(parsed.dailyChallenge),
+      ...(typeof parsed.dailyChallengeDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(parsed.dailyChallengeDate)
+        ? { dailyChallengeDate: parsed.dailyChallengeDate }
+        : {}),
     };
   } catch {
     return null;
@@ -1486,6 +1491,7 @@ export function recordRunCompletion(
     hero?: HeroForm;
     aborted?: boolean;
     dailyChallenge?: boolean;
+    dailyChallengeDate?: string;
   },
   now: Date = new Date()
 ): ProgressionState {
@@ -1567,7 +1573,9 @@ export function recordRunCompletion(
             hero: cleanHero,
             coins: runTotalCoins,
             date: today,
-            ...(run.dailyChallenge ? { mode: 'daily' as const, challengeDate: today } : {}),
+            ...(run.dailyChallenge
+              ? { mode: 'daily' as const, challengeDate: run.dailyChallengeDate || today }
+              : {}),
           },
         ]
           .sort((a, b) => b.score - a.score)

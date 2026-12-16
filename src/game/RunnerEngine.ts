@@ -81,6 +81,7 @@ export interface RunCompletionSummary {
   hero: HeroForm;
   aborted?: boolean;
   dailyChallenge?: boolean;
+  dailyChallengeDate?: string;
 }
 
 export interface HudNotice {
@@ -454,6 +455,7 @@ export class RunnerEngine {
   private previewForm: HeroForm = 'ben';
   private formTimer = 0;
   private formPermanent = false;
+  private glitchShiftActive = false;
 
   private upgradeLevels: Record<PowerUpUpgradeKind, number> = {
     jetpack: 0,
@@ -1273,6 +1275,9 @@ export class RunnerEngine {
       sentryBossesDefeated: this.sentryBossesDefeated,
       hero: this.equippedHero,
       dailyChallenge: this.isDailyChallenge,
+      ...(this.isDailyChallenge && this.dailyChallengeDate
+        ? { dailyChallengeDate: this.dailyChallengeDate }
+        : {}),
     };
     savePendingRun(checkpoint);
   }
@@ -1298,6 +1303,9 @@ export class RunnerEngine {
       hero: this.equippedHero,
       aborted,
       dailyChallenge: this.isDailyChallenge,
+      ...(this.isDailyChallenge && this.dailyChallengeDate
+        ? { dailyChallengeDate: this.dailyChallengeDate }
+        : {}),
     });
   }
 
@@ -1345,6 +1353,7 @@ export class RunnerEngine {
     this.formFlashTimer = 0;
     this.applyZoneImmediate(0);
     this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
     this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.rotation.y = 0;
     this.hero.resetDeathPose();
@@ -1418,6 +1427,7 @@ export class RunnerEngine {
     this.previewForm = this.equippedHero;
     this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
+    this.glitchShiftActive = false;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
@@ -1531,6 +1541,7 @@ export class RunnerEngine {
     this.formFlashTimer = 0;
     this.applyZoneImmediate(0);
     this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
     this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.rotation.y = 0;
     this.hero.resetDeathPose();
@@ -1552,6 +1563,7 @@ export class RunnerEngine {
     this.previewForm = this.equippedHero;
     this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
+    this.glitchShiftActive = false;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
@@ -1569,6 +1581,9 @@ export class RunnerEngine {
     this.orbRushSpawnAccum = 0;
     this.nextBossDist = TUNING.SENTRY_BOSS_INTERVAL_DIST;
     this.bossActive = false;
+    this.bossEncounterCount = 0;
+    this.bossKind = 'sentry';
+    this.bossName = 'SENTRY DRONE';
     this.bossPhase = 'idle';
     this.bossPhaseTimer = 0;
     this.bossSalvosRemaining = 0;
@@ -1578,7 +1593,7 @@ export class RunnerEngine {
     this.trainWarningLane = null;
     this.fourArmsTrainSmashUsed = false;
     this.slowMoTimer = 0;
-    this.bossRig.update(false, 0, this.bossWarningLanes, false);
+    this.bossRig.update(false, 0, this.bossWarningLanes, false, this.bossKind);
     this.recentPickup = null;
     this.recentPickupTimer = 0;
     this.pendingStartBoosters = [];
@@ -1675,7 +1690,11 @@ export class RunnerEngine {
     soundManager.triggerHaptic(16);
   }
 
-  private triggerTransform(duration: number = FORM_DURATION, customNotice?: string): void {
+  private triggerTransform(
+    duration: number = FORM_DURATION,
+    customNotice?: string,
+    isGlitchShift = false
+  ): void {
     const alienPool: HeroForm[] = [
       'xlr8',
       'diamondhead',
@@ -1692,6 +1711,7 @@ export class RunnerEngine {
     this.activeForm = nextForm;
     this.formPermanent = false;
     this.formTimer = duration;
+    this.glitchShiftActive = isGlitchShift;
     if (nextForm === 'fourarms') {
       this.fourArmsTrainSmashUsed = false;
     }
@@ -1718,13 +1738,14 @@ export class RunnerEngine {
   }
 
   private revertToBen(wasShieldBreak = false): void {
-    // Omnitrix Timeout Glitch Event: 28% chance of unstable form shift before reverting
-    if (!wasShieldBreak && this.activeForm !== 'ben' && this.runRng() < 0.28) {
+    // Omnitrix Timeout Glitch Event: 28% chance of one unstable form shift before reverting (never chains)
+    if (!wasShieldBreak && !this.glitchShiftActive && this.activeForm !== 'ben' && this.runRng() < 0.28) {
       this.score += 200 * (this.multiplierTimer > 0 ? 2 : 1);
-      this.triggerTransform(4.5, 'OMNITRIX TIMEOUT! GLITCH SHIFT +200');
+      this.triggerTransform(4.5, 'OMNITRIX TIMEOUT! GLITCH SHIFT +200', true);
       return;
     }
 
+    this.glitchShiftActive = false;
     if (!wasShieldBreak && this.equippedHero !== 'ben') {
       this.activeForm = this.equippedHero;
       this.formPermanent = true;
@@ -2227,6 +2248,7 @@ export class RunnerEngine {
     this.deathSparkAccum = 0;
     this.hero.resetDeathPose();
     this.mats.omniGlow.emissiveIntensity = 1.35;
+    this.mats.heroAccentGlow.emissiveIntensity = 1.35;
     this.mats.omnitrixDial.emissiveIntensity = 0.85;
     this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
     this.hero.wrapper.visible = true;
@@ -2387,7 +2409,7 @@ export class RunnerEngine {
                 : this.activeForm === 'fourarms'
                   ? 1.10
                   : 1.0;
-    const jetBoost = isFlying ? (this.upgradeLevels.jetpack >= 5 ? 1.52 : 1.35) : 1.0;
+    const jetBoost = isFlying ? (this.upgradeLevels.jetpack >= 5 ? 1.55 : 1.35) : 1.0;
     const surgeBoost = isSurging ? 1.14 : 1.0;
     const turboBoost = isTurbo ? 1.28 : 1.0;
     this.baseSpeed = rampSpeed;
@@ -2753,6 +2775,8 @@ export class RunnerEngine {
           const pushDir = this.playerX < o.x ? -1 : 1;
           const bounceLane = o.lane + pushDir;
           if (
+            this.invulnTimer <= 0 &&
+            this.postJetpackGrace <= 0 &&
             this.sideBounceCooldown <= 0 &&
             bounceLane >= 0 &&
             bounceLane <= 2 &&
@@ -2801,7 +2825,8 @@ export class RunnerEngine {
       this.airJumpsRemaining = 0;
       this.minAirJumpDelay = 0;
       this.velY = 0;
-      this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, 8, dt);
+      const climbDamp = this.upgradeLevels.jetpack >= 4 ? 15 : 8;
+      this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, climbDamp, dt);
       this.isGrounded = false;
     } else {
       if (this.isGrounded) {
@@ -2889,7 +2914,11 @@ export class RunnerEngine {
       this.velY -= gravRate * dt;
       this.playerY += this.velY * dt;
 
-      const steppingOntoRoof = supportY >= 3.0 && this.playerY >= 2.7 && this.velY <= 0.5;
+      const steppingOntoRoof =
+        supportY >= 3.0 &&
+        this.playerY >= 2.7 &&
+        this.playerY <= supportY + 0.36 &&
+        this.velY <= 0.5;
       if (
         this.playerY <= this.groundY ||
         (onRampNow && this.velY <= 3.5 && this.playerY < this.groundY + 0.48) ||
@@ -3193,9 +3222,11 @@ export class RunnerEngine {
     // Update collectibles & magnet pull with swept Z check + Upgrade Tree magnet milestones
     const baseMagnetRange =
       this.magnetTimer > 0
-        ? this.upgradeLevels.magnet >= 3
-          ? 12.0
-          : 9.5
+        ? this.upgradeLevels.magnet >= 5
+          ? 9.0
+          : this.upgradeLevels.magnet >= 3
+            ? 6.3
+            : 3.8
         : this.activeForm === 'xlr8'
           ? 4.4
           : this.activeForm === 'upgrade'
@@ -3726,6 +3757,7 @@ export class RunnerEngine {
       const dim = Math.max(0.18, 1 - (p - 0.32) / 0.68);
       const glitch = p < 0.72 && Math.sin(elapsed * 55) > 0.5 ? 0.55 : 0;
       this.mats.omniGlow.emissiveIntensity = 1.35 * dim + glitch;
+      this.mats.heroAccentGlow.emissiveIntensity = 1.35 * dim + glitch;
       this.mats.omnitrixDial.emissiveIntensity = 0.85 * dim + glitch;
     }
 
@@ -3928,10 +3960,15 @@ export class RunnerEngine {
       this.formFlashTimer = Math.max(0, this.formFlashTimer - dt);
       const pulse = Math.sin((this.formFlashTimer / 0.4) * Math.PI);
       this.mats.omniGlow.emissiveIntensity = 1.35 + pulse * 1.55;
+      this.mats.heroAccentGlow.emissiveIntensity = 1.35 + pulse * 1.55;
       this.mats.omnitrixDial.emissiveIntensity = 0.85 + pulse * 1.3;
-    } else if (this.mats.omniGlow.emissiveIntensity !== 1.35) {
+    } else if (
+      this.mats.omniGlow.emissiveIntensity !== 1.35 ||
+      this.mats.heroAccentGlow.emissiveIntensity !== 1.35
+    ) {
       this.formFlashTimer = 0;
       this.mats.omniGlow.emissiveIntensity = 1.35;
+      this.mats.heroAccentGlow.emissiveIntensity = 1.35;
       this.mats.omnitrixDial.emissiveIntensity = 0.85;
     }
 
