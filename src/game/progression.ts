@@ -79,7 +79,8 @@ export const HERO_CATALOG: HeroCatalogEntry[] = [
     shortName: 'Ghostfreak',
     price: 450,
     perk: 'Spectral Phase (+180)',
-    abilityDetail: 'Phases transparently through barriers, laser gates & drones without crashing.',
+    abilityDetail:
+      'Phases through barriers, laser gates & drones (1.5s burst, 6.5s recharge when equipped).',
     accent: '#c084fc',
     stats: { speed: 4, magnet: 3, shield: 5, special: 5 },
   },
@@ -594,8 +595,33 @@ export interface ProgressionState {
   welcomeLastClaimDate: string | null;
 }
 
-const STORAGE_KEY = 'ben10run_progression_v1';
+export const PROGRESSION_STORAGE_KEY = 'ben10run_progression_v1';
+const STORAGE_KEY = PROGRESSION_STORAGE_KEY;
 const PENDING_RUN_KEY = 'ben10run_pending_run_v1';
+const SETTLED_RUNS_KEY = 'ben10run_settled_runs_v1';
+const TAB_ID_SESSION_KEY = 'ben10run_tab_id_v1';
+export const PENDING_RUN_STALE_MS = 15_000;
+const MAX_SETTLED_RUN_IDS = 30;
+
+let fallbackTabId: string | null = null;
+
+export function getTabId(): string {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
+      if (existing) return existing;
+      const created = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(TAB_ID_SESSION_KEY, created);
+      return created;
+    }
+  } catch {
+    // sessionStorage unavailable (private mode / Node test)
+  }
+  if (!fallbackTabId) {
+    fallbackTabId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return fallbackTabId;
+}
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -1281,6 +1307,7 @@ export function equipCosmetic(
 
 export interface PendingRunCheckpoint {
   runId: string;
+  tabId?: string;
   timestamp: number;
   coinsEarned: number;
   orbs: number;
@@ -1299,6 +1326,36 @@ export interface PendingRunCheckpoint {
   dailyChallengeDate?: string;
 }
 
+function loadSettledRunIds(): string[] {
+  try {
+    const raw = safeGetItem(SETTLED_RUNS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isRunSettled(runId: string | undefined): boolean {
+  if (!runId) return false;
+  return loadSettledRunIds().includes(runId);
+}
+
+export function markRunSettled(runId: string | undefined): void {
+  if (!runId) return;
+  const ids = loadSettledRunIds();
+  if (ids.includes(runId)) return;
+  const next = [...ids, runId].slice(-MAX_SETTLED_RUN_IDS);
+  try {
+    safeSetItem(SETTLED_RUNS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function savePendingRun(checkpoint: PendingRunCheckpoint): void {
   try {
     safeSetItem(PENDING_RUN_KEY, JSON.stringify(checkpoint));
@@ -1315,6 +1372,9 @@ export function loadPendingRun(): PendingRunCheckpoint | null {
     if (!parsed || typeof parsed.runId !== 'string') return null;
     return {
       runId: parsed.runId,
+      ...(typeof parsed.tabId === 'string' && parsed.tabId.length > 0
+        ? { tabId: parsed.tabId }
+        : {}),
       timestamp: toSafeNonNegInt(parsed.timestamp, 0),
       coinsEarned: toSafeNonNegInt(parsed.coinsEarned, 0),
       orbs: toSafeNonNegInt(parsed.orbs, 0),
@@ -1340,13 +1400,20 @@ export function loadPendingRun(): PendingRunCheckpoint | null {
   }
 }
 
-export function clearPendingRun(): void {
+export function clearPendingRun(expectedRunId?: string): void {
+  if (expectedRunId) {
+    const pending = loadPendingRun();
+    if (pending && pending.runId !== expectedRunId) {
+      return;
+    }
+  }
   safeRemoveItem(PENDING_RUN_KEY);
 }
 
 export function recoverPendingRun(
   current: ProgressionState,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: { tabId?: string; staleMs?: number }
 ): {
   nextState: ProgressionState;
   recoveredCoins: number;
@@ -1355,7 +1422,22 @@ export function recoverPendingRun(
 } | null {
   const pending = loadPendingRun();
   if (!pending) return null;
-  clearPendingRun();
+
+  const currentTabId = options?.tabId;
+  const staleMs = options?.staleMs ?? PENDING_RUN_STALE_MS;
+  if (pending.tabId && currentTabId && pending.tabId !== currentTabId) {
+    const ageMs = now.getTime() - pending.timestamp;
+    if (ageMs >= 0 && ageMs < staleMs) {
+      return null;
+    }
+  }
+
+  if (isRunSettled(pending.runId)) {
+    clearPendingRun(pending.runId);
+    return null;
+  }
+
+  clearPendingRun(pending.runId);
   if (
     pending.coinsEarned <= 0 &&
     pending.orbs <= 0 &&
@@ -1475,6 +1557,7 @@ export function recordRevivePurchase(
 export function recordRunCompletion(
   current: ProgressionState,
   run: {
+    runId?: string;
     coinsEarned: number;
     distanceBonusCoins: number;
     orbs: number;
@@ -1495,7 +1578,11 @@ export function recordRunCompletion(
   },
   now: Date = new Date()
 ): ProgressionState {
-  clearPendingRun();
+  clearPendingRun(run.runId);
+  if (run.runId && isRunSettled(run.runId)) {
+    return current;
+  }
+  markRunSettled(run.runId);
   const aborted = Boolean(run.aborted);
   const today = getTodayDateKey(now);
   const prevLv = getLevelInfo(current.xp).level;

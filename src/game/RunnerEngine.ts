@@ -10,7 +10,9 @@ import {
   DISTANCE_BONUS_STEP_METERS,
   EquippedCosmetics,
   getPowerUpDuration,
+  getTabId,
   getTodayDateKey,
+  isRunSettled,
   PendingRunCheckpoint,
   PowerUpUpgradeKind,
   savePendingRun,
@@ -65,6 +67,7 @@ export type GamePhase =
 export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
 
 export interface RunCompletionSummary {
+  runId?: string;
   coinsEarned: number;
   distanceBonusCoins: number;
   orbs: number;
@@ -122,6 +125,11 @@ export interface HudSnapshot {
   formTimer: number;
   formDuration: number;
   formPermanent: boolean;
+  ghostPhaseActive: boolean;
+  ghostPhaseTimer: number;
+  ghostPhaseDuration: number;
+  ghostPhaseCooldown: number;
+  ghostPhaseCooldownDuration: number;
   speedKmh: number;
   smashedCount: number;
   jetpackTimer: number;
@@ -169,6 +177,9 @@ export const TUNING = {
   HIGH_SCORE_KEY: 'ben10run_best_score',
   HIGH_DIST_KEY: 'ben10run_best_dist',
   FORM_DURATION: 9.0,
+  FORM_REVERT_INVULN_DURATION: 0.75,
+  GHOSTFREAK_PHASE_DURATION: 1.5,
+  GHOSTFREAK_PHASE_COOLDOWN: 6.5,
   DEFAULT_JETPACK_DURATION: 6.5,
   DEFAULT_MAGNET_DURATION: 8.0,
   DEFAULT_MULTIPLIER_DURATION: 9.0,
@@ -456,6 +467,8 @@ export class RunnerEngine {
   private formTimer = 0;
   private formPermanent = false;
   private glitchShiftActive = false;
+  private ghostPhaseTimer = 0;
+  private ghostPhaseCooldown = 0;
 
   private upgradeLevels: Record<PowerUpUpgradeKind, number> = {
     jetpack: 0,
@@ -1255,11 +1268,15 @@ export class RunnerEngine {
     ) {
       return;
     }
+    if (this.runId && isRunSettled(this.runId)) {
+      return;
+    }
     if (this.distance < 5 && this.orbs <= 0 && this.coinsEarned <= 0 && this.score <= 0) {
       return;
     }
     const checkpoint: PendingRunCheckpoint = {
       runId: this.runId || 'run',
+      tabId: getTabId(),
       timestamp: Date.now(),
       coinsEarned: Math.floor(this.coinsEarned),
       orbs: Math.floor(this.orbs),
@@ -1283,10 +1300,11 @@ export class RunnerEngine {
   }
 
   private finishAndRecordRun(aborted = false): void {
-    clearPendingRun();
     if (this.runRecorded || this.phase === 'countdown') return;
     this.runRecorded = true;
+    clearPendingRun(this.runId);
     this.onRunComplete?.({
+      runId: this.runId,
       coinsEarned: this.coinsEarned,
       distanceBonusCoins: aborted ? 0 : this.getDistanceBonusCoins(),
       orbs: this.orbs,
@@ -1428,6 +1446,8 @@ export class RunnerEngine {
     this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
     this.glitchShiftActive = false;
+    this.ghostPhaseTimer = 0;
+    this.ghostPhaseCooldown = 0;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
@@ -1564,6 +1584,8 @@ export class RunnerEngine {
     this.formPermanent = this.equippedHero !== 'ben';
     this.formTimer = 0;
     this.glitchShiftActive = false;
+    this.ghostPhaseTimer = 0;
+    this.ghostPhaseCooldown = 0;
     this.jetpackTimer = 0;
     this.magnetTimer = 0;
     this.multiplierTimer = 0;
@@ -1705,6 +1727,7 @@ export class RunnerEngine {
       'upgrade',
       'wildmutt',
     ];
+    const prevForm = this.activeForm;
     const candidates = alienPool.filter((f) => f !== this.activeForm);
     const nextForm = candidates[Math.floor(this.runRng() * candidates.length)];
 
@@ -1712,6 +1735,11 @@ export class RunnerEngine {
     this.formPermanent = false;
     this.formTimer = duration;
     this.glitchShiftActive = isGlitchShift;
+    this.ghostPhaseTimer = 0;
+    this.ghostPhaseCooldown = 0;
+    if (isGlitchShift || prevForm === 'ghostfreak') {
+      this.invulnTimer = Math.max(this.invulnTimer, TUNING.FORM_REVERT_INVULN_DURATION);
+    }
     if (nextForm === 'fourarms') {
       this.fourArmsTrainSmashUsed = false;
     }
@@ -1738,6 +1766,11 @@ export class RunnerEngine {
   }
 
   private revertToBen(wasShieldBreak = false): void {
+    // Grant brief post-expiry invulnerability so phasing/timed forms or glitch shifts don't crash mid-obstacle
+    if (!wasShieldBreak) {
+      this.invulnTimer = Math.max(this.invulnTimer, TUNING.FORM_REVERT_INVULN_DURATION);
+    }
+
     // Omnitrix Timeout Glitch Event: 28% chance of one unstable form shift before reverting (never chains)
     if (!wasShieldBreak && !this.glitchShiftActive && this.activeForm !== 'ben' && this.runRng() < 0.28) {
       this.score += 200 * (this.multiplierTimer > 0 ? 2 : 1);
@@ -1746,6 +1779,8 @@ export class RunnerEngine {
     }
 
     this.glitchShiftActive = false;
+    this.ghostPhaseTimer = 0;
+    this.ghostPhaseCooldown = 0;
     if (!wasShieldBreak && this.equippedHero !== 'ben') {
       this.activeForm = this.equippedHero;
       this.formPermanent = true;
@@ -2142,6 +2177,11 @@ export class RunnerEngine {
       formTimer: this.formTimer,
       formDuration: FORM_DURATION,
       formPermanent: this.phase === 'title' ? shownForm !== 'ben' : this.formPermanent,
+      ghostPhaseActive: this.ghostPhaseTimer > 0,
+      ghostPhaseTimer: this.ghostPhaseTimer,
+      ghostPhaseDuration: TUNING.GHOSTFREAK_PHASE_DURATION,
+      ghostPhaseCooldown: this.ghostPhaseCooldown,
+      ghostPhaseCooldownDuration: TUNING.GHOSTFREAK_PHASE_COOLDOWN,
       speedKmh: Math.round(this.currentSpeed * 3.6),
       smashedCount: this.smashedCount,
       jetpackTimer: this.jetpackTimer,
@@ -2227,6 +2267,8 @@ export class RunnerEngine {
     this.swipeConsumed = false;
     this.turboTimer = 0;
     this.surgeTimer = 0;
+    this.ghostPhaseTimer = 0;
+    this.ghostPhaseCooldown = 0;
     this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
     this.minAirJumpDelay = 0;
     // Bug #5 fix: clamp lane & snap player squarely onto ground before clearing swept obstacles
@@ -2316,6 +2358,27 @@ export class RunnerEngine {
       if (this.formTimer <= 0) {
         this.revertToBen(false);
       }
+    }
+
+    if (this.activeForm === 'ghostfreak' && this.formPermanent) {
+      if (this.ghostPhaseTimer > 0) {
+        this.ghostPhaseTimer = Math.max(0, this.ghostPhaseTimer - dt);
+        if (this.ghostPhaseTimer === 0) {
+          this.ghostPhaseCooldown = TUNING.GHOSTFREAK_PHASE_COOLDOWN;
+          this.invulnTimer = Math.max(this.invulnTimer, 0.5);
+          this.emitHud();
+        }
+      } else if (this.ghostPhaseCooldown > 0) {
+        const prevCd = this.ghostPhaseCooldown;
+        this.ghostPhaseCooldown = Math.max(0, this.ghostPhaseCooldown - dt);
+        if (prevCd > 0 && this.ghostPhaseCooldown === 0) {
+          this.showNotice('SPECTRAL PHASE READY!', '#c084fc', 1.1);
+          this.emitHud();
+        }
+      }
+    } else {
+      this.ghostPhaseTimer = 0;
+      this.ghostPhaseCooldown = 0;
     }
 
     const wasFlying = this.jetpackTimer > 0;
@@ -3023,18 +3086,29 @@ export class RunnerEngine {
         }
 
         // Ghostfreak Passive: Spectral phase cleanly through barriers, laser gates & drones
+        // Temporary Omnitrix Core phases freely; permanent equipped Ghostfreak uses a timed burst + cooldown
         if (
           this.activeForm === 'ghostfreak' &&
           !isTrain &&
           o.kind !== 'rail_gap'
         ) {
-          if (!o.nearMissAwarded) {
-            o.nearMissAwarded = true;
-            this.smashedCount += 1;
-            this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
-            this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
+          const canPhase =
+            !this.formPermanent ||
+            this.ghostPhaseTimer > 0 ||
+            this.ghostPhaseCooldown <= 0;
+          if (canPhase) {
+            if (this.formPermanent && this.ghostPhaseTimer <= 0) {
+              this.ghostPhaseTimer = TUNING.GHOSTFREAK_PHASE_DURATION;
+              this.emitHud();
+            }
+            if (!o.nearMissAwarded) {
+              o.nearMissAwarded = true;
+              this.smashedCount += 1;
+              this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
+              this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
+            }
+            continue;
           }
-          continue;
         }
 
         // Four Arms Passive: Smash 1 oncoming Moving Train per Four Arms transformation

@@ -50,13 +50,16 @@ import {
   getClaimableAchievementsCount,
   getDailyStreakStatus,
   getLevelInfo,
+  getTabId,
   getTodayDateKey,
   getWelcomeBonusStatus,
   HERO_CATALOG,
+  isRunSettled,
   loadProgression,
   markTutorialCompleted,
   MAX_UPGRADE_LEVEL,
   PowerUpUpgradeKind,
+  PROGRESSION_STORAGE_KEY,
   ProgressionState,
   purchaseCosmetic,
   recordRevivePurchase,
@@ -88,6 +91,11 @@ const INITIAL_HUD: HudSnapshot = {
   formTimer: 0,
   formDuration: 9,
   formPermanent: false,
+  ghostPhaseActive: false,
+  ghostPhaseTimer: 0,
+  ghostPhaseDuration: 1.5,
+  ghostPhaseCooldown: 0,
+  ghostPhaseCooldownDuration: 6.5,
   speedKmh: 70,
   smashedCount: 0,
   jetpackTimer: 0,
@@ -390,17 +398,31 @@ export default function App() {
 
   // Recover any mid-run checkpoint from an unexpected tab close / mobile kill (Bug #2)
   useEffect(() => {
-    const recovered = recoverPendingRun(progressionRef.current);
+    const recovered = recoverPendingRun(progressionRef.current, new Date(), {
+      tabId: getTabId(),
+    });
     if (recovered) {
       progressionRef.current = recovered.nextState;
       setProgression(recovered.nextState);
       if (recovered.recoveredCoins > 0 || recovered.recoveredDistance >= 5) {
         setRecoveryToast(
-          `Recovered +${recovered.recoveredCoins} Orbs (${recovered.recoveredDistance}m) from interrupted run`
+          `Recovered +${recovered.recoveredCoins} Orbs (${recovered.recoveredDistance}m) from interrupted run · Distance bonus coins excluded`
         );
       }
     }
     soundManager.setHapticsEnabled(settingsRef.current.hapticsEnabled);
+
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === PROGRESSION_STORAGE_KEY) {
+        const latest = loadProgression();
+        progressionRef.current = latest;
+        setProgression(latest);
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => {
+      window.removeEventListener('storage', handleStorageSync);
+    };
   }, []);
 
   useEffect(() => {
@@ -427,7 +449,14 @@ export default function App() {
 
         engine.setRunCallbacks({
           onRunComplete: (summary) => {
-            const next = recordRunCompletion(progressionRef.current, summary);
+            if (summary.runId && isRunSettled(summary.runId)) {
+              const latest = loadProgression();
+              progressionRef.current = latest;
+              setProgression(latest);
+              return;
+            }
+            const latestBase = loadProgression();
+            const next = recordRunCompletion(latestBase, summary);
             progressionRef.current = next;
             setProgression(next);
             if (summary.score > 0 && !summary.aborted) {
@@ -986,11 +1015,34 @@ export default function App() {
 
   const formMeta = FORM_LABELS[hud.form];
   const equippedMeta = FORM_LABELS[progression.equippedHero];
-  const formProgressPct = hud.formPermanent
-    ? 100
-    : hud.form !== 'ben'
-      ? Math.max(0, Math.min(100, (hud.formTimer / hud.formDuration) * 100))
-      : 0;
+  const isPermGhostfreak = hud.form === 'ghostfreak' && hud.formPermanent;
+  const formProgressPct = isPermGhostfreak
+    ? hud.ghostPhaseActive
+      ? Math.max(0, Math.min(100, (hud.ghostPhaseTimer / hud.ghostPhaseDuration) * 100))
+      : hud.ghostPhaseCooldown > 0
+        ? Math.max(
+            0,
+            Math.min(100, (1 - hud.ghostPhaseCooldown / hud.ghostPhaseCooldownDuration) * 100)
+          )
+        : 100
+    : hud.formPermanent
+      ? 100
+      : hud.form !== 'ben'
+        ? Math.max(0, Math.min(100, (hud.formTimer / hud.formDuration) * 100))
+        : 0;
+  const formStatusLabel = isPermGhostfreak
+    ? hud.ghostPhaseActive
+      ? `Phase ${hud.ghostPhaseTimer.toFixed(1)}s`
+      : hud.ghostPhaseCooldown > 0
+        ? `Charge ${hud.ghostPhaseCooldown.toFixed(1)}s`
+        : 'Phase Ready'
+    : hud.formPermanent
+      ? 'Equipped'
+      : `${hud.formTimer.toFixed(1)}s`;
+  const formBarColor =
+    isPermGhostfreak && hud.ghostPhaseCooldown > 0 && !hud.ghostPhaseActive
+      ? '#64748b'
+      : formMeta.accent;
 
   const levelInfo = useMemo(() => getLevelInfo(progression.xp), [progression.xp]);
   const streakStatus = useMemo(() => getDailyStreakStatus(progression), [progression]);
@@ -2020,7 +2072,7 @@ export default function App() {
                       <span className="font-display tracking-wide truncate">{formMeta.shortName}</span>
                     </span>
                     <span className="text-slate-200 font-mono-num shrink-0">
-                      {hud.formPermanent ? 'Equipped' : `${hud.formTimer.toFixed(1)}s`}
+                      {formStatusLabel}
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
@@ -2028,7 +2080,7 @@ export default function App() {
                       className="h-full rounded-full transition-[width] duration-75"
                       style={{
                         width: `${formProgressPct}%`,
-                        backgroundColor: formMeta.accent,
+                        backgroundColor: formBarColor,
                       }}
                     />
                   </div>

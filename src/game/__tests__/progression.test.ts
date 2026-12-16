@@ -527,7 +527,72 @@ describe('mid-run recovery, aborted pause-quit exploit prevention, welcome pack 
     expect(completed.bestRuns[0]?.mode).toBe('daily');
     expect(completed.bestRuns[0]?.challengeDate).toBe('2026-12-15');
   });
+
+  it('prevents two-tab double-counting by respecting tabId staleness and runId settlement', () => {
+    const startMs = new Date('2026-12-15T12:00:00Z').getTime();
+    const initial = { ...defaultProgressionState(new Date(startMs)), coins: 100 };
+
+    savePendingRun({
+      runId: 'tab-a-run-1',
+      tabId: 'tab-a',
+      timestamp: startMs,
+      coinsEarned: 40,
+      orbs: 40,
+      distance: 450,
+      score: 3000,
+      pickups: 2,
+      smashedCount: 1,
+      nearMissesCount: 1,
+      maxCombo: 8,
+      slidesCount: 1,
+      distanceAsXlr8: 0,
+      orbsAsHeatblast: 0,
+      sentryBossesDefeated: 0,
+      hero: 'ben',
+    });
+
+    // Tab B opens 3 seconds later: must NOT steal or clear Tab A's active checkpoint
+    const tooFresh = recoverPendingRun(initial, new Date(startMs + 3_000), { tabId: 'tab-b' });
+    expect(tooFresh).toBeNull();
+    expect(loadPendingRun()?.runId).toBe('tab-a-run-1');
+
+    // clearPendingRun with a mismatched runId must leave Tab A's checkpoint intact
+    clearPendingRun('other-run-id');
+    expect(loadPendingRun()?.runId).toBe('tab-a-run-1');
+
+    // Tab B opens after >15s stale window: recovers once and marks runId settled
+    const staleRecovered = recoverPendingRun(initial, new Date(startMs + 16_000), {
+      tabId: 'tab-b',
+    });
+    expect(staleRecovered).not.toBeNull();
+    expect(staleRecovered!.recoveredCoins).toBe(40);
+    expect(staleRecovered!.nextState.coins).toBe(140);
+
+    // If Tab A later finishes the already-settled runId, coins must NOT be credited a second time
+    const afterLateFinish = recordRunCompletion(
+      staleRecovered!.nextState,
+      {
+        runId: 'tab-a-run-1',
+        coinsEarned: 40,
+        distanceBonusCoins: 20,
+        orbs: 40,
+        distance: 450,
+        score: 3000,
+        pickups: 2,
+        smashedCount: 1,
+        nearMissesCount: 1,
+        maxCombo: 8,
+        slidesCount: 1,
+        distanceAsXlr8: 0,
+        orbsAsHeatblast: 0,
+        hero: 'ben',
+      },
+      new Date(startMs + 20_000)
+    );
+    expect(afterLateFinish.coins).toBe(140);
+  });
 });
+
 
 
 

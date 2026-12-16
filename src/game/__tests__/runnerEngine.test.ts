@@ -744,5 +744,213 @@ describe('RunnerEngine bug fixes & seeded daily mode', () => {
 
     engine.dispose();
   });
+
+  it('grants post-expiry invulnerability when Ghostfreak expires mid-obstacle (normal revert & Glitch Shift)', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      activeForm: string;
+      formPermanent: boolean;
+      formTimer: number;
+      invulnTimer: number;
+      glitchShiftActive: boolean;
+      runRng: () => number;
+      lane: number;
+      playerX: number;
+      playerY: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: Record<string, unknown>;
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkBarrier = () => ({
+      kind: 'low_barrier',
+      lane: 1,
+      x: 0,
+      z: 0,
+      prevZ: 0,
+      halfW: 1.0,
+      halfZ: 0.6,
+      minY: 0,
+      maxY: 1.2,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    });
+
+    // Case 1: Ghostfreak timer expires cleanly to Ben while overlapping a barrier
+    internal.phase = 'playing';
+    internal.activeForm = 'ghostfreak';
+    internal.formPermanent = false;
+    internal.formTimer = 0.01;
+    internal.glitchShiftActive = false;
+    internal.runRng = () => 0.99; // skip Glitch Shift
+    internal.lane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.obstacles = [mkBarrier()];
+
+    internal.updatePlaying(0.02, 1.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.activeForm).toBe('ben');
+    expect(internal.invulnTimer).toBeGreaterThan(0.4);
+
+    // Case 2: Ghostfreak timer expires into Glitch Shift while overlapping a barrier
+    internal.phase = 'playing';
+    internal.activeForm = 'ghostfreak';
+    internal.formPermanent = false;
+    internal.formTimer = 0.01;
+    internal.invulnTimer = 0;
+    internal.glitchShiftActive = false;
+    internal.runRng = () => 0.05; // force Glitch Shift
+    internal.obstacles = [mkBarrier()];
+
+    internal.updatePlaying(0.02, 2.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.glitchShiftActive).toBe(true);
+    expect(internal.invulnTimer).toBeGreaterThan(0.4);
+
+    engine.dispose();
+  });
+
+  it('limits permanent Ghostfreak Spectral Phase to a burst + recharge cooldown', () => {
+    const container = installDomEnv();
+    let latestHud!: HudSnapshot;
+    const engine = new RunnerEngine(container, (snap) => {
+      latestHud = snap;
+    });
+    engine.syncLoadout({
+      equippedHero: 'ghostfreak',
+      upgrades: { jetpack: 0, magnet: 0, multiplier: 0, shield: 0, jump_shoes: 0 },
+      armedBoosters: { headstart: false, startShield: false },
+    });
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      activeForm: string;
+      formPermanent: boolean;
+      ghostPhaseTimer: number;
+      ghostPhaseCooldown: number;
+      invulnTimer: number;
+      lane: number;
+      playerX: number;
+      playerY: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: Record<string, unknown>;
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkBarrier = () => ({
+      kind: 'low_barrier',
+      lane: 1,
+      x: 0,
+      z: 0,
+      prevZ: 0,
+      halfW: 1.0,
+      halfZ: 0.6,
+      minY: 0,
+      maxY: 1.2,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    });
+
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.obstacles = [mkBarrier()];
+
+    // First hit activates Spectral Phase burst and phases safely
+    internal.updatePlaying(0.02, 1.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.activeForm).toBe('ghostfreak');
+    expect(internal.ghostPhaseTimer).toBeGreaterThan(0);
+    expect(latestHud.ghostPhaseActive).toBe(true);
+
+    // Exhaust the 1.5s burst and post-phase grace -> enters cooldown
+    internal.obstacles = [];
+    for (let i = 0; i < 45; i++) {
+      internal.updatePlaying(0.05, 1.1 + i * 0.05);
+    }
+    expect(internal.ghostPhaseTimer).toBe(0);
+    expect(internal.ghostPhaseCooldown).toBeGreaterThan(0);
+    expect(internal.invulnTimer).toBe(0);
+
+    // Hitting a barrier while Spectral Phase is recharging absorbs alien armor instead of infinite phasing
+    internal.obstacles = [mkBarrier()];
+    internal.updatePlaying(0.02, 4.0);
+    expect(internal.activeForm).toBe('ben');
+
+    engine.dispose();
+  });
+
+  it('does not clear pending run checkpoint when finishAndRecordRun is called during countdown', async () => {
+    const { savePendingRun, loadPendingRun } = await import('../progression');
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    savePendingRun({
+      runId: 'existing-pending-1',
+      timestamp: Date.now(),
+      coinsEarned: 25,
+      orbs: 25,
+      distance: 200,
+      score: 1200,
+      pickups: 1,
+      smashedCount: 0,
+      nearMissesCount: 0,
+      maxCombo: 4,
+      slidesCount: 1,
+      distanceAsXlr8: 0,
+      orbsAsHeatblast: 0,
+      sentryBossesDefeated: 0,
+      hero: 'ben',
+    });
+
+    const internal = engine as unknown as {
+      phase: string;
+      finishAndRecordRun: (aborted?: boolean) => void;
+    };
+    expect(internal.phase).toBe('countdown');
+    internal.finishAndRecordRun(true);
+
+    expect(loadPendingRun()?.runId).toBe('existing-pending-1');
+    engine.dispose();
+  });
 });
+
 
