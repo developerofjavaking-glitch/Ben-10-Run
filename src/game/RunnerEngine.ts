@@ -327,6 +327,57 @@ const DEFAULT_JUMP_SHOES_DURATION = TUNING.DEFAULT_JUMP_SHOES_DURATION;
 const _camTarget = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 
+const MAX_PHYSICS_SUBSTEPS = 4;
+const SUBSTEP_SINGLE_TOLERANCE = 1.1;
+
+export function computePhysicsSubsteps(
+  dt: number,
+  maxSubstepDt = 1 / 60
+): { count: number; stepDt: number } {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return { count: 0, stepDt: 0 };
+  }
+  const safeMax = maxSubstepDt > 0 ? maxSubstepDt : 1 / 60;
+  if (dt <= safeMax * SUBSTEP_SINGLE_TOLERANCE) {
+    return { count: 1, stepDt: dt };
+  }
+  const count = Math.min(MAX_PHYSICS_SUBSTEPS, Math.max(1, Math.ceil(dt / safeMax - 1e-6)));
+  return { count, stepDt: dt / count };
+}
+
+export function computeSweptXOverlap(
+  prevPlayerX: number,
+  playerX: number,
+  playerHalfW: number,
+  obsX: number,
+  obsHalfW: number
+): boolean {
+  const sweepMinX = Math.min(prevPlayerX, playerX) - playerHalfW;
+  const sweepMaxX = Math.max(prevPlayerX, playerX) + playerHalfW;
+  return sweepMaxX > obsX - obsHalfW && sweepMinX < obsX + obsHalfW;
+}
+
+export function computeSweptZOverlap(
+  prevZ: number,
+  z: number,
+  obsHalfZ: number,
+  playerHalfZ: number
+): boolean {
+  const sweepMinZ = Math.min(prevZ, z) - obsHalfZ;
+  const sweepMaxZ = Math.max(prevZ, z) + obsHalfZ;
+  return sweepMaxZ >= -playerHalfZ && sweepMinZ <= playerHalfZ;
+}
+
+export function resolveSidePushDir(
+  prevPlayerX: number,
+  playerX: number,
+  obsX: number
+): -1 | 1 {
+  if (playerX > prevPlayerX && prevPlayerX < obsX) return -1;
+  if (playerX < prevPlayerX && prevPlayerX > obsX) return 1;
+  return playerX < obsX ? -1 : 1;
+}
+
 export class RunnerEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -553,6 +604,7 @@ export class RunnerEngine {
   private shakeIntensity = 0;
   private hudSyncAccum = 0;
   private lastTickStamp = 0;
+  private devMinFrameMs = 0;
   private avgFrameMs = 16.7;
   private debugStats: EngineDebugStats = {
     fps: 60,
@@ -575,6 +627,17 @@ export class RunnerEngine {
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+    if (
+      typeof import.meta !== 'undefined' &&
+      import.meta.env?.DEV &&
+      typeof window !== 'undefined' &&
+      typeof window.location?.search === 'string'
+    ) {
+      const rawFpsCap = Number(new URLSearchParams(window.location.search).get('fpsCap'));
+      if (Number.isFinite(rawFpsCap) && rawFpsCap >= 5 && rawFpsCap < 60) {
+        this.devMinFrameMs = 1000 / rawFpsCap;
+      }
+    }
     const settings = loadSettings();
     this.quality = settings.quality;
     this.swipeEnabled = settings.controlMode !== 'arrows';
@@ -2551,14 +2614,6 @@ export class RunnerEngine {
       }
     }
 
-    // Exponential lane damping
-    const targetX = LANE_X[this.lane];
-    this.playerX = THREE.MathUtils.damp(this.playerX, targetX, 17, dt);
-    if (Math.abs(this.playerX - targetX) < 0.08) {
-      this.prevLane = this.lane;
-    }
-    this.leanX = THREE.MathUtils.damp(this.leanX, (this.playerX - targetX) * 0.25, 14, dt);
-
     // Scroll track chunks & starting subway station cleanly behind player
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
@@ -2732,571 +2787,10 @@ export class RunnerEngine {
       }
     }
 
-    // STEP 1: Advance all obstacles BEFORE computing ramp/train roof support & collisions
-    const prevTrainWarningLane = this.trainWarningLane;
-    let nextTrainWarningLane: number | null = null;
-    let bestTrainWarnTime = Infinity;
-    for (let i = this.obstacles.length - 1; i >= 0; i--) {
-      const o = this.obstacles[i];
-      o.prevZ = o.z;
-      const activeSpeedOffset =
-        o.kind === 'moving_train' && o.z < -56 ? 0 : o.speedOffset;
-      o.z += stepZ + activeSpeedOffset * dt;
-
-      // Runtime safety invariant: moving train never clips into any obstacle ahead in its lane
-      if (o.kind === 'moving_train' && !o.smashed && activeSpeedOffset > 0) {
-        for (let j = 0; j < this.obstacles.length; j++) {
-          if (j === i) continue;
-          const ahead = this.obstacles[j];
-          if (ahead.smashed || ahead.lane !== o.lane || ahead.z <= o.z) continue;
-          const maxFrontZ = ahead.z - ahead.halfZ - 0.8;
-          if (o.z + o.halfZ > maxFrontZ) {
-            o.z = maxFrontZ - o.halfZ;
-            o.speedOffset = 0;
-          }
-        }
-      }
-
-      o.mesh.position.z = o.z;
-
-      if (o.kind === 'drone') {
-        if (o.z > -80) {
-          const hover = Math.sin(elapsed * 3.8 + o.id) * 0.05;
-          o.mesh.position.y = hover;
-          o.minY = 1.24 + hover;
-          o.maxY = 1.82 + hover;
-          if (o.rotorA) o.rotorA.rotation.y += dt * 22;
-          if (o.rotorB) o.rotorB.rotation.y -= dt * 22;
-        }
-
-        // Heatblast Passive: Flame aura incinerates nearby drones automatically
-        if (
-          TUNING.HEATBLAST_FIRE_TRAIL &&
-          this.activeForm === 'heatblast' &&
-          !o.smashed &&
-          Math.abs(o.z) < 3.6 &&
-          Math.abs(this.playerX - o.x) < 1.35
-        ) {
-          const ox = o.x;
-          const oz = o.z;
-          this.removeObstacleAt(i);
-          this.smashedCount += 1;
-          this.score += 150 * scoreMult;
-          soundManager.play('smash');
-          this.particles.spawn(ox, 1.5, oz, 0xf97316, 16, 9);
-          continue;
-        }
-      } else if (o.kind === 'laser_gate' && o.beamMesh && o.z > -80) {
-        const pulse = 1 + Math.sin(elapsed * 16 + o.id) * 0.18;
-        o.beamMesh.scale.set(pulse, 1, pulse);
-      } else if (o.kind === 'moving_train' && !o.smashed) {
-        const closingSpeed = Math.max(1, this.currentSpeed + activeSpeedOffset);
-        const frontZ = o.z + o.halfZ;
-        const timeToImpact = -frontZ / closingSpeed;
-        if (o.z >= -58 && frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
-          if (!o.warningFired) {
-            o.warningFired = true;
-            if (elapsed - this.lastHornElapsed > 0.75) {
-              this.lastHornElapsed = elapsed;
-              soundManager.playHorn();
-            }
-          }
-          if (o.z - o.halfZ < 0.5 && timeToImpact < bestTrainWarnTime) {
-            bestTrainWarnTime = timeToImpact;
-            nextTrainWarningLane = o.lane;
-          }
-        }
-      }
-
-      if (o.z > 20) {
-        this.removeObstacleAt(i);
-      }
-    }
-    this.trainWarningLane = nextTrainWarningLane;
-    if (this.trainWarningLane !== prevTrainWarningLane) {
-      this.emitHud();
-    }
-
-    // Player horizontal/depth collision dimensions (shared across support & collision steps)
+    // Player horizontal/depth collision dimensions (shared across support & collision substeps)
     const playerHalfW = 0.28;
     const playerHalfZ = 0.30;
-
-    // STEP 2: Compute ground support height beneath player (check ramps first so train roof handoff is order-independent)
-    let supportY = 0;
-    let onRampNow = false;
-    let rampLane = -1;
-    for (let i = 0; i < this.obstacles.length; i++) {
-      const o = this.obstacles[i];
-      if (o.smashed || o.kind !== 'ramp') continue;
-      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
-        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
-        if (!onZ) continue;
-        const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
-        const rampH = t * 3.04;
-        if (this.playerY >= rampH - 1.35) {
-          supportY = Math.max(supportY, rampH);
-          onRampNow = true;
-          rampLane = o.lane;
-        } else {
-          const pushDir = this.playerX < o.x ? -1 : 1;
-          const bounceLane = o.lane + pushDir;
-          if (
-            this.invulnTimer <= 0 &&
-            this.postJetpackGrace <= 0 &&
-            this.sideBounceCooldown <= 0 &&
-            bounceLane >= 0 &&
-            bounceLane <= 2 &&
-            (this.lane !== this.prevLane || Math.abs(this.playerX - LANE_X[this.lane]) > 0.35) &&
-            rampH > 1.35 &&
-            Math.abs(this.playerX - o.x) < playerHalfW + o.halfW
-          ) {
-            // Side-glance bounce if switching sideways into the tall flank of a ramp
-            this.lane = bounceLane;
-            this.prevLane = bounceLane;
-            this.laneQueue = [];
-            this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
-            this.hero.wrapper.position.x = this.playerX;
-            this.triggerSideDizzy(pushDir, this.playerY + 0.8, 'ramp');
-          }
-        }
-      }
-    }
-    for (let i = 0; i < this.obstacles.length; i++) {
-      const o = this.obstacles[i];
-      if (o.smashed || (o.kind !== 'hover_train' && o.kind !== 'moving_train')) continue;
-      if (Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08) {
-        const onZ = o.z + o.halfZ >= -playerHalfZ - 0.18 && o.prevZ - o.halfZ <= playerHalfZ + 0.18;
-        if (!onZ) continue;
-        // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
-        const rampBridge =
-          o.kind === 'hover_train' && onRampNow && rampLane === o.lane && supportY >= 2.25;
-        if (this.playerY >= o.maxY - 0.36 || rampBridge) {
-          supportY = Math.max(supportY, o.maxY);
-        }
-      }
-    }
-    const prevGroundY = this.groundY;
-    this.groundY = supportY;
-    if (prevGroundY < 2.4 && supportY >= 2.95) {
-      this.awardStyle('ROOF TRANSFER!', 120, '#38bdf8', 5);
-    }
-
-    // Coyote time, Jump Shoes Super-Jump + Double-Jump & jump/slide buffers (suppressed while flying with jetpack)
     const hasJumpShoes = this.jumpShoesTimer > 0;
-    if (isFlying) {
-      this.jumpBuffer = 0;
-      this.slideBuffer = 0;
-      this.slideTimer = 0;
-      this.coyoteTimer = 0;
-      this.airJumpsRemaining = 0;
-      this.minAirJumpDelay = 0;
-      this.velY = 0;
-      const climbDamp = this.upgradeLevels.jetpack >= 4 ? 15 : 8;
-      this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, climbDamp, dt);
-      this.isGrounded = false;
-    } else {
-      if (this.isGrounded) {
-        this.coyoteTimer = 0.095;
-        this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
-        this.minAirJumpDelay = 0;
-      } else {
-        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
-        this.minAirJumpDelay = Math.max(0, this.minAirJumpDelay - dt);
-      }
-
-      if (this.jumpBuffer > 0) {
-        this.jumpBuffer -= dt;
-        if (this.coyoteTimer > 0) {
-          const jumpBase = this.activeForm === 'stinkfly' ? 16.5 : 14.5;
-          const shoeJump = this.upgradeLevels.jump_shoes >= 3 ? 19.0 : 17.5;
-          this.velY = hasJumpShoes ? shoeJump : jumpBase;
-          this.isGrounded = false;
-          this.coyoteTimer = 0;
-          this.jumpBuffer = 0;
-          if (elapsed - this.lastSlideElapsed < 0.65) {
-            this.awardStyle('VAULT COMBO!', 90, '#4ade80', 4);
-          }
-          this.slideTimer = 0;
-          this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
-          this.minAirJumpDelay = 0.1;
-          this.squashY = hasJumpShoes ? 1.32 : 1.26;
-          soundManager.play('jump');
-          if (hasJumpShoes && this.upgradeLevels.jump_shoes >= 4) {
-            this.score += 35 * scoreMult;
-          }
-          this.particles.spawn(
-            this.playerX,
-            this.playerY + 0.15,
-            0,
-            hasJumpShoes ? 0xa3ff33 : 0x86efac,
-            hasJumpShoes ? 12 : 8,
-            hasJumpShoes ? 6.5 : 5
-          );
-        } else if (
-          hasJumpShoes &&
-          this.airJumpsRemaining > 0 &&
-          this.minAirJumpDelay <= 0
-        ) {
-          this.velY = 14.4;
-          this.airJumpsRemaining = 0;
-          this.jumpBuffer = 0;
-          this.slideTimer = 0;
-          this.squashY = 1.28;
-          soundManager.play('jump');
-          this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
-          this.particles.spawn(this.playerX, this.playerY + 0.12, 0, 0xa3ff33, 8, 5.5);
-        }
-      }
-
-      // Slide / Fast-Fall buffer
-      if (this.slideBuffer > 0) {
-        this.slideBuffer -= dt;
-        if (this.isGrounded) {
-          this.slideTimer = 0.7;
-          this.slideBuffer = 0;
-          this.slidesCount += 1;
-          this.lastSlideElapsed = elapsed;
-          soundManager.play('slide');
-        } else {
-          this.velY = Math.min(this.velY, -25);
-          this.slideTimer = 0.52;
-          this.slideBuffer = 0;
-          this.slidesCount += 1;
-          this.lastSlideElapsed = elapsed;
-          soundManager.play('slide');
-          if (this.playerY > 1.8) {
-            this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
-          }
-        }
-      }
-
-      if (this.slideTimer > 0) {
-        this.slideTimer = Math.max(0, this.slideTimer - dt);
-      }
-
-      // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending)
-      const gravRate =
-        this.activeForm === 'stinkfly' && this.velY < 0 && this.slideTimer <= 0 ? 22 : 38;
-      this.velY -= gravRate * dt;
-      this.playerY += this.velY * dt;
-
-      const steppingOntoRoof =
-        supportY >= 3.0 &&
-        this.playerY >= 2.7 &&
-        this.playerY <= supportY + 0.36 &&
-        this.velY <= 0.5;
-      if (
-        this.playerY <= this.groundY ||
-        (onRampNow && this.velY <= 3.5 && this.playerY < this.groundY + 0.48) ||
-        steppingOntoRoof
-      ) {
-        if (!this.isGrounded && this.velY < -8) {
-          this.squashY = 0.76;
-          this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
-        }
-        this.playerY = this.groundY;
-        this.velY = 0;
-        this.isGrounded = true;
-        this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
-        this.minAirJumpDelay = 0;
-      } else {
-        this.isGrounded = false;
-      }
-    }
-
-    // Keep slide active while directly under an overhead laser_gate or drone to prevent last-millisecond standup clips
-    if (this.slideTimer > 0 && this.slideTimer < 0.08 && this.isGrounded && !isFlying) {
-      for (let i = 0; i < this.obstacles.length; i++) {
-        const o = this.obstacles[i];
-        if (o.smashed || (o.kind !== 'laser_gate' && o.kind !== 'drone')) continue;
-        if (
-          Math.abs(this.playerX - o.x) < playerHalfW + o.halfW &&
-          o.z + o.halfZ >= -playerHalfZ - 0.3 &&
-          o.prevZ - o.halfZ <= playerHalfZ + 0.2
-        ) {
-          this.slideTimer = 0.12;
-          break;
-        }
-      }
-    }
-
-    this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
-    this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
-
-    // STEP 4: Player collision bounds & swept collision checks
-    const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
-    const playerMinY = this.playerY;
-    const playerMaxY = this.playerY + (isSliding ? 0.80 : 1.72);
-
-    for (let i = this.obstacles.length - 1; i >= 0; i--) {
-      const o = this.obstacles[i];
-      if (o.smashed || o.kind === 'ramp') continue;
-
-      const isTrain = o.kind === 'hover_train' || o.kind === 'moving_train';
-      const roofClearance = isTrain
-        ? 0.36
-        : o.kind === 'drone'
-          ? 0.22
-          : o.kind === 'rail_gap'
-            ? 0.04
-            : 0.14;
-      const overlapX = Math.abs(this.playerX - o.x) < playerHalfW + o.halfW;
-      const overlapZ = o.z + o.halfZ >= -playerHalfZ && o.prevZ - o.halfZ <= playerHalfZ;
-      const overlapY =
-        o.kind === 'rail_gap'
-          ? playerMinY <= o.maxY - roofClearance
-          : playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
-
-      if (overlapX && overlapZ && overlapY) {
-        // Seamless ramp-top to train-roof transition at high speed
-        if (o.kind === 'hover_train' && onRampNow && rampLane === o.lane && this.playerY >= 2.25) {
-          this.playerY = o.maxY;
-          this.groundY = o.maxY;
-          this.velY = 0;
-          this.isGrounded = true;
-          this.hero.wrapper.position.y = this.playerY;
-          continue;
-        }
-
-        // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains/gaps
-        if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
-          if (isTrain) {
-            this.slideTimer = 0;
-            this.playerY = o.maxY + 0.08;
-            this.groundY = o.maxY;
-            this.velY = 5.0;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else if (o.kind === 'rail_gap') {
-            this.slideTimer = 0;
-            this.playerY = 0.35;
-            this.velY = 10.5;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else {
-            const ox = o.x;
-            const oz = o.z;
-            const oy = Math.max(1.0, o.minY + 0.5);
-            this.removeObstacleAt(i);
-            if (isSurging) {
-              this.smashedCount += 1;
-              this.score += 150 * scoreMult;
-              soundManager.play('smash');
-            }
-            this.particles.spawn(ox, oy, oz, isSurging ? 0xfacc15 : 0x65ff2e, 14, 8);
-          }
-          continue;
-        }
-
-        // Ghostfreak Passive: Spectral phase cleanly through barriers, laser gates & drones
-        // Temporary Omnitrix Core phases freely; permanent equipped Ghostfreak uses a timed burst + cooldown
-        if (
-          this.activeForm === 'ghostfreak' &&
-          !isTrain &&
-          o.kind !== 'rail_gap'
-        ) {
-          const canPhase =
-            !this.formPermanent ||
-            this.ghostPhaseTimer > 0 ||
-            this.ghostPhaseCooldown <= 0;
-          if (canPhase) {
-            if (this.formPermanent && this.ghostPhaseTimer <= 0) {
-              this.ghostPhaseTimer = TUNING.GHOSTFREAK_PHASE_DURATION;
-              this.emitHud();
-            }
-            if (!o.nearMissAwarded) {
-              o.nearMissAwarded = true;
-              this.smashedCount += 1;
-              this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
-              this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
-            }
-            continue;
-          }
-        }
-
-        // Four Arms Passive: Smash 1 oncoming Moving Train per Four Arms transformation
-        if (
-          TUNING.FOURARMS_TRAIN_SMASH &&
-          this.activeForm === 'fourarms' &&
-          !this.fourArmsTrainSmashUsed &&
-          o.kind === 'moving_train'
-        ) {
-          this.fourArmsTrainSmashUsed = true;
-          const ox = o.x;
-          const oz = o.z;
-          this.removeObstacleAt(i);
-          this.smashedCount += 1;
-          this.score += 350 * scoreMult;
-          this.hitstopTimer = 0.055;
-          this.shakeIntensity = 0.42;
-          soundManager.play('smash');
-          soundManager.triggerHaptic(32);
-          this.particles.spawn(ox, 1.4, oz, 0xef4444, 30, 12);
-          this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
-          this.emitHud();
-          continue;
-        }
-
-        // Diamondhead & Four Arms smash straight through barriers, laser gates, and drones (never rail_gap pits)
-        if (
-          (this.activeForm === 'diamondhead' || this.activeForm === 'fourarms') &&
-          !isTrain &&
-          o.kind !== 'rail_gap'
-        ) {
-          const ox = o.x;
-          const oz = o.z;
-          const oy = Math.max(0.8, o.minY + 0.5);
-          this.removeObstacleAt(i);
-          this.smashedCount += 1;
-          const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
-          this.score += smashBonus * scoreMult;
-          this.addSurgeCharge(5);
-          this.hitstopTimer = 0.04;
-          this.shakeIntensity = 0.28;
-          soundManager.play('smash');
-          soundManager.triggerHaptic(24);
-          const smashColor = this.activeForm === 'fourarms' ? 0xef4444 : 0x2dd4bf;
-          this.particles.spawn(ox, oy, oz, smashColor, 22, 11);
-          this.emitHud();
-          continue;
-        }
-
-        // Side-glance bounce if switching sideways into the flank of an active train
-        const pushDir = this.playerX < o.x ? -1 : 1;
-        const bounceLane = o.lane + pushDir;
-        if (
-          isTrain &&
-          this.sideBounceCooldown <= 0 &&
-          bounceLane >= 0 &&
-          bounceLane <= 2 &&
-          (this.lane !== this.prevLane || Math.abs(this.playerX - LANE_X[this.lane]) > 0.35) &&
-          o.prevZ + o.halfZ > -playerHalfZ + 0.35 &&
-          Math.abs(this.playerX - o.x) > o.halfW * 0.42
-        ) {
-          this.lane = bounceLane;
-          this.prevLane = bounceLane;
-          this.laneQueue = [];
-          this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
-          this.hero.wrapper.position.x = this.playerX;
-          this.triggerSideDizzy(pushDir, this.playerY + 1.05, 'train');
-          continue;
-        }
-
-        // Active Energy Shield absorbs 1 crash of any kind!
-        if (this.shieldTimer > 0) {
-          this.shieldTimer = 0;
-          this.invulnTimer = this.upgradeLevels.shield >= 4 ? 1.35 : 0.9;
-          this.slideTimer = 0;
-          if (isTrain) {
-            this.playerY = o.maxY + 0.1;
-            this.groundY = o.maxY;
-            this.velY = 5.5;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else if (o.kind === 'rail_gap') {
-            this.playerY = 0.35;
-            this.velY = 11.0;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else {
-            this.removeObstacleAt(i);
-          }
-          if (this.upgradeLevels.shield >= 3) {
-            for (let k = this.obstacles.length - 1; k >= 0; k--) {
-              const adj = this.obstacles[k];
-              if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
-                this.removeObstacleAt(k);
-              }
-            }
-          }
-          if (this.upgradeLevels.shield >= 5) {
-            this.score += 150 * scoreMult;
-          }
-          this.hitstopTimer = 0.045;
-          this.shakeIntensity = 0.36;
-          soundManager.play('smash');
-          soundManager.triggerHaptic([28, 16, 40]);
-          this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
-          this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
-          this.emitHud();
-          continue;
-        }
-
-        // Alien form absorbs impact as a shield!
-        if (this.activeForm !== 'ben') {
-          this.invulnTimer = 0.9;
-          this.slideTimer = 0;
-          if (isTrain) {
-            this.playerY = o.maxY + 0.1;
-            this.groundY = o.maxY;
-            this.velY = 5.5;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else if (o.kind === 'rail_gap') {
-            this.playerY = 0.35;
-            this.velY = 11.0;
-            this.isGrounded = false;
-            this.hero.wrapper.position.y = this.playerY;
-          } else {
-            this.removeObstacleAt(i);
-          }
-          this.revertToBen(true);
-          continue;
-        }
-
-        // Game Over crash!
-        this.triggerCrash(o.kind);
-        return;
-      }
-
-      // Near-miss check (Wildmutt widens dodge detection + doubles bonus)
-      if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
-        const horizPad = this.activeForm === 'wildmutt' ? 0.35 : 0;
-        const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
-        const closeHoriz =
-          !overlapX &&
-          horizGap >= 0 &&
-          horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN + horizPad &&
-          overlapY;
-        const closeAbove =
-          !isTrain &&
-          overlapX &&
-          !overlapY &&
-          playerMinY >= o.maxY - roofClearance &&
-          playerMinY - o.maxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
-        const closeUnder =
-          overlapX &&
-          !overlapY &&
-          o.minY > 0.5 &&
-          playerMaxY <= o.minY + 0.06 &&
-          o.minY - playerMaxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
-
-        if (closeHoriz || closeAbove || closeUnder) {
-          o.nearMissAwarded = true;
-          this.nearMissesCount += 1;
-          this.nearMissChain += 1;
-          this.nearMissChainTimer = 3.5;
-          const wildMult = this.activeForm === 'wildmutt' ? 2 : 1;
-          this.score += TUNING.NEAR_MISS_POINTS * scoreMult * wildMult;
-          this.addSurgeCharge(6 * wildMult);
-          this.closeCall = { id: this.closeSeq++ };
-          this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
-          if (this.nearMissChain >= 3) {
-            this.awardStyle('UNTOUCHABLE x3!', 240, '#facc15', 8);
-          } else if (this.nearMissChain === 2) {
-            this.awardStyle('PERFECT DODGE!', 140, '#38bdf8', 6);
-          } else {
-            soundManager.triggerHaptic(14);
-          }
-          if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
-            this.slowMoTimer = TUNING.XLR8_SLOWMO_DURATION;
-          }
-          this.particles.spawn(this.playerX, this.playerY + 0.9, 0, 0xfacc15, 8, 5.5);
-        }
-      }
-    }
-
-    // Update collectibles & magnet pull with swept Z check + Upgrade Tree magnet milestones
     const baseMagnetRange =
       this.magnetTimer > 0
         ? this.upgradeLevels.magnet >= 5
@@ -3323,135 +2817,753 @@ export class RunnerEngine {
           ? 6.5
           : 4.5;
     const magnetDamp = this.magnetTimer > 0 && this.upgradeLevels.magnet >= 4 ? 22 : 15;
-    for (let i = this.collectibles.length - 1; i >= 0; i--) {
-      const c = this.collectibles[i];
-      const prevZ = c.z;
-      c.z += stepZ;
 
-      if (
-        c.kind === 'orb' &&
-        c.z > -magnetZRange &&
-        c.z < 3.0 &&
-        Math.abs(this.playerX - c.x) < magnetRange
-      ) {
-        c.x = THREE.MathUtils.damp(c.x, this.playerX, magnetDamp, dt);
-        c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, magnetDamp, dt);
-        c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, dt);
+    // Fixed-step physics + swept collision substeps (<= 1/60s each; 1 substep at 60 FPS)
+    const { count: substeps, stepDt } = computePhysicsSubsteps(dt);
+    const subStepZ = this.currentSpeed * stepDt;
+    const subBaseElapsed = elapsed - dt;
+    const prevTrainWarningLane = this.trainWarningLane;
+    let nextTrainWarningLane: number | null = this.trainWarningLane;
+
+    for (let sub = 0; sub < substeps; sub++) {
+      if (this.phase !== 'playing') return;
+      if (this.hitstopTimer > 0) break;
+
+      const subElapsed = subBaseElapsed + (sub + 1) * stepDt;
+      nextTrainWarningLane = null;
+      let bestTrainWarnTime = Infinity;
+
+      // Capture player X before lane damping for swept X checks & approach-side push direction
+      const prevPlayerX = this.playerX;
+      const targetX = LANE_X[this.lane];
+      this.playerX = THREE.MathUtils.damp(this.playerX, targetX, 17, stepDt);
+      if (Math.abs(this.playerX - targetX) < 0.08) {
+        this.prevLane = this.lane;
       }
+      this.leanX = THREE.MathUtils.damp(this.leanX, (this.playerX - targetX) * 0.25, 14, stepDt);
 
-      if (c.kind === 'speed_pad' || c.z < -72) {
-        c.mesh.position.set(c.x, c.y, c.z);
-      } else {
-        c.mesh.position.set(c.x, c.y + Math.sin(elapsed * 4 + c.id) * 0.1, c.z);
-        c.mesh.rotation.y += dt * (c.kind === 'orb' ? 3.4 : 2.6);
-      }
+      // STEP 1: Advance all obstacles BEFORE computing ramp/train roof support & collisions
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const o = this.obstacles[i];
+        o.prevZ = o.z;
+        const activeSpeedOffset =
+          o.kind === 'moving_train' && o.z < -56 ? 0 : o.speedOffset;
+        o.z += subStepZ + activeSpeedOffset * stepDt;
 
-      if (c.z > 16) {
-        this.removeCollectibleAt(i);
-        continue;
-      }
+        // Runtime safety invariant: moving train never clips into any obstacle ahead in its lane
+        if (o.kind === 'moving_train' && !o.smashed && activeSpeedOffset > 0) {
+          for (let j = 0; j < this.obstacles.length; j++) {
+            if (j === i) continue;
+            const ahead = this.obstacles[j];
+            if (ahead.smashed || ahead.lane !== o.lane || ahead.z <= o.z) continue;
+            const maxFrontZ = ahead.z - ahead.halfZ - 0.8;
+            if (o.z + o.halfZ > maxFrontZ) {
+              o.z = maxFrontZ - o.halfZ;
+              o.speedOffset = 0;
+            }
+          }
+        }
 
-      const dx = Math.abs(this.playerX - c.x);
-      const inVerticalBody =
-        c.kind === 'speed_pad'
-          ? Math.abs(this.playerY - 0) < 0.85
-          : c.y >= playerMinY - 0.4 && c.y <= playerMaxY + 0.5;
-      const minZ = Math.min(prevZ, c.z);
-      const maxZ = Math.max(prevZ, c.z);
-      const zPad = c.kind === 'speed_pad' ? 1.55 : 0.65;
-      const sweptZ = maxZ + zPad >= -playerHalfZ && minZ - zPad <= playerHalfZ;
-      if (dx < 1.0 && inVerticalBody && sweptZ) {
-        const cx = c.x;
-        const cy = c.y;
-        const cz = c.z;
-        const kind = c.kind;
-        this.removeCollectibleAt(i);
+        o.mesh.position.z = o.z;
 
-        if (kind === 'orb') {
-          this.orbs += 1;
-          this.orbComboCount += 1;
-          if (this.orbComboCount > this.maxCombo) {
-            this.maxCombo = this.orbComboCount;
+        if (o.kind === 'drone') {
+          if (o.z > -80) {
+            const hover = Math.sin(subElapsed * 3.8 + o.id) * 0.05;
+            o.mesh.position.y = hover;
+            o.minY = 1.24 + hover;
+            o.maxY = 1.82 + hover;
+            if (o.rotorA) o.rotorA.rotation.y += stepDt * 22;
+            if (o.rotorB) o.rotorB.rotation.y -= stepDt * 22;
           }
-          if (this.activeForm === 'heatblast') {
-            this.orbsAsHeatblast += 1;
+
+          // Heatblast Passive: Flame aura incinerates nearby drones automatically
+          if (
+            TUNING.HEATBLAST_FIRE_TRAIL &&
+            this.activeForm === 'heatblast' &&
+            !o.smashed &&
+            Math.abs(o.z) < 3.6 &&
+            Math.abs(this.playerX - o.x) < 1.35
+          ) {
+            const ox = o.x;
+            const oz = o.z;
+            this.removeObstacleAt(i);
+            this.smashedCount += 1;
+            this.score += 150 * scoreMult;
+            soundManager.play('smash');
+            this.particles.spawn(ox, 1.5, oz, 0xf97316, 16, 9);
+            continue;
           }
-          this.orbComboTimer =
-            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 4
-              ? TUNING.COMBO_WINDOW + 0.5
-              : TUNING.COMBO_WINDOW;
-          const comboMult = this.getComboMultiplier();
-          this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
-          const upgradeScoreBoost = this.activeForm === 'upgrade' ? 1.5 : 1.0;
-          const multMastery =
-            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 5 ? 25 : 0;
-          this.score +=
-            Math.round((TUNING.ORB_BASE_SCORE * upgradeScoreBoost + multMastery) * scoreMult * comboMult);
-          const multSurge =
-            this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
-          this.addSurgeCharge(multSurge);
-          soundManager.play('orb');
-          if (this.orbComboCount % 10 === 0) {
-            soundManager.triggerHaptic(12);
+        } else if (o.kind === 'laser_gate' && o.beamMesh && o.z > -80) {
+          const pulse = 1 + Math.sin(subElapsed * 16 + o.id) * 0.18;
+          o.beamMesh.scale.set(pulse, 1, pulse);
+        } else if (o.kind === 'moving_train' && !o.smashed) {
+          const closingSpeed = Math.max(1, this.currentSpeed + activeSpeedOffset);
+          const frontZ = o.z + o.halfZ;
+          const timeToImpact = -frontZ / closingSpeed;
+          if (o.z >= -58 && frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
+            if (!o.warningFired) {
+              o.warningFired = true;
+              if (subElapsed - this.lastHornElapsed > 0.75) {
+                this.lastHornElapsed = subElapsed;
+                soundManager.playHorn();
+              }
+            }
+            if (o.z - o.halfZ < 0.5 && timeToImpact < bestTrainWarnTime) {
+              bestTrainWarnTime = timeToImpact;
+              nextTrainWarningLane = o.lane;
+            }
           }
-          this.particles.spawn(
-            cx,
-            cy,
-            cz,
-            this.activeForm === 'heatblast' ? 0xf97316 : 0x65ff2e,
-            8,
-            5.5
-          );
-        } else if (kind === 'speed_pad') {
-          this.turboTimer = 2.2;
-          this.score += 100 * scoreMult;
-          this.addSurgeCharge(8);
-          soundManager.play('transform');
-          soundManager.triggerHaptic(18);
-          this.showNotice('TURBO BOOST!', '#39e600', 1.15);
-          this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
-        } else if (kind === 'core') {
-          this.pickupsCount += 1;
-          this.score += 150 * scoreMult;
-          this.addSurgeCharge(6);
-          this.triggerTransform();
-        } else if (kind === 'mystery_box') {
-          this.pickupsCount += 1;
-          soundManager.play('transform');
-          soundManager.triggerHaptic([18, 16, 26]);
-          const boxRoll = this.runRng();
-          if (boxRoll < 0.30) {
-            this.coinsEarned += 45;
-            this.showNotice('MYSTERY BOX! +45 ORB COINS', '#facc15', 1.8);
-          } else if (boxRoll < 0.56) {
-            const puList: readonly PowerUpKind[] = [
-              'jetpack',
-              'magnet',
-              'multiplier',
-              'shield',
-              'jump_shoes',
-            ];
-            const pu = puList[Math.floor(this.runRng() * puList.length)];
-            this.activatePowerUp(pu, false);
-            this.showNotice('MYSTERY BOX! GEAR DROP', '#c084fc', 1.6);
-          } else if (boxRoll < 0.82) {
-            this.addSurgeCharge(50);
-            this.triggerTransform(FORM_DURATION, 'MYSTERY CORE! ALIEN SHIFT');
-          } else {
-            this.coinsEarned += 25;
-            this.score += 500 * scoreMult;
-            this.showNotice('MYSTERY JACKPOT! +500 PTS · +25 ORBS', '#38bdf8', 1.8);
-          }
-          this.particles.spawn(cx, cy, cz, 0xc084fc, 22, 10);
-        } else {
-          this.pickupsCount += 1;
-          this.addSurgeCharge(6);
-          this.activatePowerUp(kind);
+        }
+
+        if (o.z > 20) {
+          this.removeObstacleAt(i);
         }
       }
+
+      // STEP 2: Compute ground support height beneath player (check ramps first so train roof handoff is order-independent)
+      let supportY = 0;
+      let onRampNow = false;
+      let rampLane = -1;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (o.smashed || o.kind !== 'ramp') continue;
+        const inRampSupportX =
+          Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08 ||
+          computeSweptXOverlap(prevPlayerX, this.playerX, playerHalfW, o.x, o.halfW);
+        if (inRampSupportX) {
+          const onZ = o.z + o.halfZ >= -playerHalfZ - 0.16 && o.prevZ - o.halfZ <= playerHalfZ + 0.16;
+          if (!onZ) continue;
+          const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
+          const rampH = t * 3.04;
+          if (this.playerY >= rampH - 1.35) {
+            supportY = Math.max(supportY, rampH);
+            onRampNow = true;
+            rampLane = o.lane;
+          } else if (
+            rampH > 1.35 &&
+            computeSweptXOverlap(prevPlayerX, this.playerX, playerHalfW, o.x, o.halfW) &&
+            computeSweptZOverlap(o.prevZ, o.z, o.halfZ, playerHalfZ)
+          ) {
+            const pushDir = resolveSidePushDir(prevPlayerX, this.playerX, o.x);
+            const bounceLane = o.lane + pushDir;
+            const isSwitchingLanes =
+              this.lane !== this.prevLane ||
+              Math.abs(this.playerX - LANE_X[this.lane]) > 0.35 ||
+              Math.abs(prevPlayerX - LANE_X[this.lane]) > 0.35;
+            if (
+              this.invulnTimer <= 0 &&
+              this.postJetpackGrace <= 0 &&
+              this.sideBounceCooldown <= 0 &&
+              bounceLane >= 0 &&
+              bounceLane <= 2 &&
+              isSwitchingLanes
+            ) {
+              // Side-glance bounce if switching sideways into the tall flank of a ramp
+              this.lane = bounceLane;
+              this.prevLane = bounceLane;
+              this.laneQueue = [];
+              this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.1);
+              this.hero.wrapper.position.x = this.playerX;
+              this.triggerSideDizzy(pushDir, this.playerY + 0.8, 'ramp');
+            } else {
+              // Option (a): While invulnerable, in grace/cooldown, or overlapping the tall ramp
+              // flank without dizzy bounce, push sideways to the nearest valid ramp edge so the
+              // hero never visually clips through the ramp mesh (avoids jarring upward teleports).
+              const validPushDir: -1 | 1 =
+                bounceLane >= 0 && bounceLane <= 2 ? pushDir : ((-pushDir) as -1 | 1);
+              const validBounceLane = o.lane + validPushDir;
+              this.lane = validBounceLane;
+              this.prevLane = validBounceLane;
+              this.laneQueue = [];
+              this.playerX = o.x + validPushDir * (o.halfW + playerHalfW + 0.08);
+              this.hero.wrapper.position.x = this.playerX;
+            }
+          }
+        }
+      }
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (o.smashed || (o.kind !== 'hover_train' && o.kind !== 'moving_train')) continue;
+        const inTrainSupportX =
+          Math.abs(this.playerX - o.x) < o.halfW + playerHalfW + 0.08 ||
+          computeSweptXOverlap(prevPlayerX, this.playerX, playerHalfW, o.x, o.halfW);
+        if (inTrainSupportX) {
+          const onZ = o.z + o.halfZ >= -playerHalfZ - 0.18 && o.prevZ - o.halfZ <= playerHalfZ + 0.18;
+          if (!onZ) continue;
+          // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
+          const rampBridge =
+            o.kind === 'hover_train' && onRampNow && rampLane === o.lane && supportY >= 2.25;
+          if (this.playerY >= o.maxY - 0.36 || rampBridge) {
+            supportY = Math.max(supportY, o.maxY);
+          }
+        }
+      }
+      const prevGroundY = this.groundY;
+      this.groundY = supportY;
+      if (prevGroundY < 2.4 && supportY >= 2.95) {
+        this.awardStyle('ROOF TRANSFER!', 120, '#38bdf8', 5);
+      }
+
+      // Coyote time, Jump Shoes Super-Jump + Double-Jump & jump/slide buffers (suppressed while flying with jetpack)
+      if (isFlying) {
+        this.jumpBuffer = 0;
+        this.slideBuffer = 0;
+        this.slideTimer = 0;
+        this.coyoteTimer = 0;
+        this.airJumpsRemaining = 0;
+        this.minAirJumpDelay = 0;
+        this.velY = 0;
+        const climbDamp = this.upgradeLevels.jetpack >= 4 ? 15 : 8;
+        this.playerY = THREE.MathUtils.damp(this.playerY, 4.6, climbDamp, stepDt);
+        this.isGrounded = false;
+      } else {
+        if (this.isGrounded) {
+          this.coyoteTimer = 0.095;
+          this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+          this.minAirJumpDelay = 0;
+        } else {
+          this.coyoteTimer = Math.max(0, this.coyoteTimer - stepDt);
+          this.minAirJumpDelay = Math.max(0, this.minAirJumpDelay - stepDt);
+        }
+
+        if (this.jumpBuffer > 0) {
+          this.jumpBuffer -= stepDt;
+          if (this.coyoteTimer > 0) {
+            const jumpBase = this.activeForm === 'stinkfly' ? 16.5 : 14.5;
+            const shoeJump = this.upgradeLevels.jump_shoes >= 3 ? 19.0 : 17.5;
+            this.velY = hasJumpShoes ? shoeJump : jumpBase;
+            this.isGrounded = false;
+            this.coyoteTimer = 0;
+            this.jumpBuffer = 0;
+            if (subElapsed - this.lastSlideElapsed < 0.65) {
+              this.awardStyle('VAULT COMBO!', 90, '#4ade80', 4);
+            }
+            this.slideTimer = 0;
+            this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+            this.minAirJumpDelay = 0.1;
+            this.squashY = hasJumpShoes ? 1.32 : 1.26;
+            soundManager.play('jump');
+            if (hasJumpShoes && this.upgradeLevels.jump_shoes >= 4) {
+              this.score += 35 * scoreMult;
+            }
+            this.particles.spawn(
+              this.playerX,
+              this.playerY + 0.15,
+              0,
+              hasJumpShoes ? 0xa3ff33 : 0x86efac,
+              hasJumpShoes ? 12 : 8,
+              hasJumpShoes ? 6.5 : 5
+            );
+          } else if (
+            hasJumpShoes &&
+            this.airJumpsRemaining > 0 &&
+            this.minAirJumpDelay <= 0
+          ) {
+            this.velY = 14.4;
+            this.airJumpsRemaining = 0;
+            this.jumpBuffer = 0;
+            this.slideTimer = 0;
+            this.squashY = 1.28;
+            soundManager.play('jump');
+            this.particles.spawn(this.playerX, this.playerY + 0.1, 0, 0x38bdf8, 12, 6.5);
+            this.particles.spawn(this.playerX, this.playerY + 0.12, 0, 0xa3ff33, 8, 5.5);
+          }
+        }
+
+        // Slide / Fast-Fall buffer
+        if (this.slideBuffer > 0) {
+          this.slideBuffer -= stepDt;
+          if (this.isGrounded) {
+            this.slideTimer = 0.7;
+            this.slideBuffer = 0;
+            this.slidesCount += 1;
+            this.lastSlideElapsed = subElapsed;
+            soundManager.play('slide');
+          } else {
+            this.velY = Math.min(this.velY, -25);
+            this.slideTimer = 0.52;
+            this.slideBuffer = 0;
+            this.slidesCount += 1;
+            this.lastSlideElapsed = subElapsed;
+            soundManager.play('slide');
+            if (this.playerY > 1.8) {
+              this.awardStyle('FAST-FALL SLAM!', 80, '#facc15', 4);
+            }
+          }
+        }
+
+        if (this.slideTimer > 0) {
+          this.slideTimer = Math.max(0, this.slideTimer - stepDt);
+        }
+
+        // STEP 3: Vertical gravity integration (Stinkfly glides gently while descending)
+        const gravRate =
+          this.activeForm === 'stinkfly' && this.velY < 0 && this.slideTimer <= 0 ? 22 : 38;
+        this.velY -= gravRate * stepDt;
+        this.playerY += this.velY * stepDt;
+
+        const steppingOntoRoof =
+          supportY >= 3.0 &&
+          this.playerY >= 2.7 &&
+          this.playerY <= supportY + 0.36 &&
+          this.velY <= 0.5;
+        if (
+          this.playerY <= this.groundY ||
+          (onRampNow && this.velY <= 3.5 && this.playerY < this.groundY + 0.48) ||
+          steppingOntoRoof
+        ) {
+          if (!this.isGrounded && this.velY < -8) {
+            this.squashY = 0.76;
+            this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
+          }
+          this.playerY = this.groundY;
+          this.velY = 0;
+          this.isGrounded = true;
+          this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
+          this.minAirJumpDelay = 0;
+        } else {
+          this.isGrounded = false;
+        }
+      }
+
+      // Keep slide active while directly under an overhead laser_gate or drone to prevent last-millisecond standup clips
+      if (this.slideTimer > 0 && this.slideTimer < 0.08 && this.isGrounded && !isFlying) {
+        for (let i = 0; i < this.obstacles.length; i++) {
+          const o = this.obstacles[i];
+          if (o.smashed || (o.kind !== 'laser_gate' && o.kind !== 'drone')) continue;
+          if (
+            computeSweptXOverlap(prevPlayerX, this.playerX, playerHalfW, o.x, o.halfW) &&
+            o.z + o.halfZ >= -playerHalfZ - 0.3 &&
+            o.prevZ - o.halfZ <= playerHalfZ + 0.2
+          ) {
+            this.slideTimer = 0.12;
+            break;
+          }
+        }
+      }
+
+      this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, stepDt);
+      this.hero.wrapper.position.set(this.playerX, this.playerY, 0);
+
+      // STEP 4: Player collision bounds & swept collision checks (X, Y at this substep, and Z)
+      const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
+      const playerMinY = this.playerY;
+      const playerMaxY = this.playerY + (isSliding ? 0.80 : 1.72);
+
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        if (i >= this.obstacles.length) continue;
+        const o = this.obstacles[i];
+        if (!o || o.smashed || o.kind === 'ramp') continue;
+
+        const isTrain = o.kind === 'hover_train' || o.kind === 'moving_train';
+        const roofClearance = isTrain
+          ? 0.36
+          : o.kind === 'drone'
+            ? 0.22
+            : o.kind === 'rail_gap'
+              ? 0.04
+              : 0.14;
+        const overlapX = computeSweptXOverlap(prevPlayerX, this.playerX, playerHalfW, o.x, o.halfW);
+        const overlapZ = computeSweptZOverlap(o.prevZ, o.z, o.halfZ, playerHalfZ);
+        const overlapY =
+          o.kind === 'rail_gap'
+            ? playerMinY <= o.maxY - roofClearance
+            : playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
+
+        if (overlapX && overlapZ && overlapY) {
+          // Seamless ramp-top to train-roof transition at high speed
+          if (o.kind === 'hover_train' && onRampNow && rampLane === o.lane && this.playerY >= 2.25) {
+            this.playerY = o.maxY;
+            this.groundY = o.maxY;
+            this.velY = 0;
+            this.isGrounded = true;
+            this.hero.wrapper.position.y = this.playerY;
+            continue;
+          }
+
+          // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains/gaps
+          if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
+            if (isTrain) {
+              this.slideTimer = 0;
+              this.playerY = o.maxY + 0.08;
+              this.groundY = o.maxY;
+              this.velY = 5.0;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else if (o.kind === 'rail_gap') {
+              this.slideTimer = 0;
+              this.playerY = 0.35;
+              this.velY = 10.5;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else {
+              const ox = o.x;
+              const oz = o.z;
+              const oy = Math.max(1.0, o.minY + 0.5);
+              this.removeObstacleAt(i);
+              if (isSurging) {
+                this.smashedCount += 1;
+                this.score += 150 * scoreMult;
+                soundManager.play('smash');
+              }
+              this.particles.spawn(ox, oy, oz, isSurging ? 0xfacc15 : 0x65ff2e, 14, 8);
+            }
+            continue;
+          }
+
+          // Ghostfreak Passive: Spectral phase cleanly through barriers, laser gates & drones
+          // Temporary Omnitrix Core phases freely; permanent equipped Ghostfreak uses a timed burst + cooldown
+          if (
+            this.activeForm === 'ghostfreak' &&
+            !isTrain &&
+            o.kind !== 'rail_gap'
+          ) {
+            const canPhase =
+              !this.formPermanent ||
+              this.ghostPhaseTimer > 0 ||
+              this.ghostPhaseCooldown <= 0;
+            if (canPhase) {
+              if (this.formPermanent && this.ghostPhaseTimer <= 0) {
+                this.ghostPhaseTimer = TUNING.GHOSTFREAK_PHASE_DURATION;
+                this.emitHud();
+              }
+              if (!o.nearMissAwarded) {
+                o.nearMissAwarded = true;
+                this.smashedCount += 1;
+                this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
+                this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
+              }
+              continue;
+            }
+          }
+
+          // Four Arms Passive: Smash 1 oncoming Moving Train per Four Arms transformation
+          if (
+            TUNING.FOURARMS_TRAIN_SMASH &&
+            this.activeForm === 'fourarms' &&
+            !this.fourArmsTrainSmashUsed &&
+            o.kind === 'moving_train'
+          ) {
+            this.fourArmsTrainSmashUsed = true;
+            const ox = o.x;
+            const oz = o.z;
+            this.removeObstacleAt(i);
+            this.smashedCount += 1;
+            this.score += 350 * scoreMult;
+            this.hitstopTimer = 0.055;
+            this.shakeIntensity = 0.42;
+            soundManager.play('smash');
+            soundManager.triggerHaptic(32);
+            this.particles.spawn(ox, 1.4, oz, 0xef4444, 30, 12);
+            this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
+            this.emitHud();
+            continue;
+          }
+
+          // Diamondhead & Four Arms smash straight through barriers, laser gates, and drones (never rail_gap pits)
+          if (
+            (this.activeForm === 'diamondhead' || this.activeForm === 'fourarms') &&
+            !isTrain &&
+            o.kind !== 'rail_gap'
+          ) {
+            const ox = o.x;
+            const oz = o.z;
+            const oy = Math.max(0.8, o.minY + 0.5);
+            this.removeObstacleAt(i);
+            this.smashedCount += 1;
+            const smashBonus = this.activeForm === 'fourarms' ? 250 : 200;
+            this.score += smashBonus * scoreMult;
+            this.addSurgeCharge(5);
+            this.hitstopTimer = 0.04;
+            this.shakeIntensity = 0.28;
+            soundManager.play('smash');
+            soundManager.triggerHaptic(24);
+            const smashColor = this.activeForm === 'fourarms' ? 0xef4444 : 0x2dd4bf;
+            this.particles.spawn(ox, oy, oz, smashColor, 22, 11);
+            this.emitHud();
+            continue;
+          }
+
+          // Side-glance bounce if switching sideways into the flank of an active train
+          const pushDir = resolveSidePushDir(prevPlayerX, this.playerX, o.x);
+          const bounceLane = o.lane + pushDir;
+          const isSwitchingLanes =
+            this.lane !== this.prevLane ||
+            Math.abs(this.playerX - LANE_X[this.lane]) > 0.35 ||
+            Math.abs(prevPlayerX - LANE_X[this.lane]) > 0.35;
+          const enteredFromFlank =
+            Math.abs(prevPlayerX - o.x) >= o.halfW + playerHalfW ||
+            Math.abs(this.playerX - o.x) > o.halfW * 0.42;
+          if (
+            isTrain &&
+            this.sideBounceCooldown <= 0 &&
+            bounceLane >= 0 &&
+            bounceLane <= 2 &&
+            isSwitchingLanes &&
+            o.prevZ + o.halfZ > -playerHalfZ + 0.35 &&
+            enteredFromFlank
+          ) {
+            this.lane = bounceLane;
+            this.prevLane = bounceLane;
+            this.laneQueue = [];
+            this.playerX = o.x + pushDir * (o.halfW + playerHalfW + 0.10);
+            this.hero.wrapper.position.x = this.playerX;
+            this.triggerSideDizzy(pushDir, this.playerY + 1.05, 'train');
+            continue;
+          }
+
+          // Active Energy Shield absorbs 1 crash of any kind!
+          if (this.shieldTimer > 0) {
+            this.shieldTimer = 0;
+            this.invulnTimer = this.upgradeLevels.shield >= 4 ? 1.35 : 0.9;
+            this.slideTimer = 0;
+            if (isTrain) {
+              this.playerY = o.maxY + 0.1;
+              this.groundY = o.maxY;
+              this.velY = 5.5;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else if (o.kind === 'rail_gap') {
+              this.playerY = 0.35;
+              this.velY = 11.0;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else {
+              this.removeObstacleAt(i);
+            }
+            if (this.upgradeLevels.shield >= 3) {
+              for (let k = this.obstacles.length - 1; k >= 0; k--) {
+                const adj = this.obstacles[k];
+                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                  this.removeObstacleAt(k);
+                }
+              }
+            }
+            if (this.upgradeLevels.shield >= 5) {
+              this.score += 150 * scoreMult;
+            }
+            this.hitstopTimer = 0.045;
+            this.shakeIntensity = 0.36;
+            soundManager.play('smash');
+            soundManager.triggerHaptic([28, 16, 40]);
+            this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
+            this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
+            this.emitHud();
+            continue;
+          }
+
+          // Alien form absorbs impact as a shield!
+          if (this.activeForm !== 'ben') {
+            this.invulnTimer = 0.9;
+            this.slideTimer = 0;
+            if (isTrain) {
+              this.playerY = o.maxY + 0.1;
+              this.groundY = o.maxY;
+              this.velY = 5.5;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else if (o.kind === 'rail_gap') {
+              this.playerY = 0.35;
+              this.velY = 11.0;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else {
+              this.removeObstacleAt(i);
+            }
+            this.revertToBen(true);
+            continue;
+          }
+
+          // Game Over crash! Stop any further physics substeps this frame.
+          this.triggerCrash(o.kind);
+          return;
+        }
+
+        // Near-miss check (Wildmutt widens dodge detection + doubles bonus)
+        if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
+          const horizPad = this.activeForm === 'wildmutt' ? 0.35 : 0;
+          const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
+          const closeHoriz =
+            !overlapX &&
+            horizGap >= 0 &&
+            horizGap < TUNING.NEAR_MISS_HORIZ_MARGIN + horizPad &&
+            overlapY;
+          const closeAbove =
+            !isTrain &&
+            overlapX &&
+            !overlapY &&
+            playerMinY >= o.maxY - roofClearance &&
+            playerMinY - o.maxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
+          const closeUnder =
+            overlapX &&
+            !overlapY &&
+            o.minY > 0.5 &&
+            playerMaxY <= o.minY + 0.06 &&
+            o.minY - playerMaxY < TUNING.NEAR_MISS_VERT_MARGIN + horizPad * 0.5;
+
+          if (closeHoriz || closeAbove || closeUnder) {
+            o.nearMissAwarded = true;
+            this.nearMissesCount += 1;
+            this.nearMissChain += 1;
+            this.nearMissChainTimer = 3.5;
+            const wildMult = this.activeForm === 'wildmutt' ? 2 : 1;
+            this.score += TUNING.NEAR_MISS_POINTS * scoreMult * wildMult;
+            this.addSurgeCharge(6 * wildMult);
+            this.closeCall = { id: this.closeSeq++ };
+            this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
+            if (this.nearMissChain >= 3) {
+              this.awardStyle('UNTOUCHABLE x3!', 240, '#facc15', 8);
+            } else if (this.nearMissChain === 2) {
+              this.awardStyle('PERFECT DODGE!', 140, '#38bdf8', 6);
+            } else {
+              soundManager.triggerHaptic(14);
+            }
+            if (TUNING.XLR8_DODGE_SLOWMO && this.activeForm === 'xlr8') {
+              this.slowMoTimer = TUNING.XLR8_SLOWMO_DURATION;
+            }
+            this.particles.spawn(this.playerX, this.playerY + 0.9, 0, 0xfacc15, 8, 5.5);
+          }
+        }
+      }
+
+      // Update collectibles & magnet pull with swept X/Z check + Upgrade Tree magnet milestones
+      for (let i = this.collectibles.length - 1; i >= 0; i--) {
+        const c = this.collectibles[i];
+        const prevZ = c.z;
+        c.z += subStepZ;
+
+        if (
+          c.kind === 'orb' &&
+          c.z > -magnetZRange &&
+          c.z < 3.0 &&
+          Math.abs(this.playerX - c.x) < magnetRange
+        ) {
+          c.x = THREE.MathUtils.damp(c.x, this.playerX, magnetDamp, stepDt);
+          c.y = THREE.MathUtils.damp(c.y, this.playerY + 1.0, magnetDamp, stepDt);
+          c.z = THREE.MathUtils.damp(c.z, 0, magnetDamp, stepDt);
+        }
+
+        if (c.kind === 'speed_pad' || c.z < -72) {
+          c.mesh.position.set(c.x, c.y, c.z);
+        } else {
+          c.mesh.position.set(c.x, c.y + Math.sin(subElapsed * 4 + c.id) * 0.1, c.z);
+          c.mesh.rotation.y += stepDt * (c.kind === 'orb' ? 3.4 : 2.6);
+        }
+
+        if (c.z > 16) {
+          this.removeCollectibleAt(i);
+          continue;
+        }
+
+        const inCollectX = computeSweptXOverlap(prevPlayerX, this.playerX, 0.5, c.x, 0.5);
+        const inVerticalBody =
+          c.kind === 'speed_pad'
+            ? Math.abs(this.playerY - 0) < 0.85
+            : c.y >= playerMinY - 0.4 && c.y <= playerMaxY + 0.5;
+        const zPad = c.kind === 'speed_pad' ? 1.55 : 0.65;
+        const sweptZ = computeSweptZOverlap(prevZ, c.z, zPad, playerHalfZ);
+        if (inCollectX && inVerticalBody && sweptZ) {
+          const cx = c.x;
+          const cy = c.y;
+          const cz = c.z;
+          const kind = c.kind;
+          this.removeCollectibleAt(i);
+
+          if (kind === 'orb') {
+            this.orbs += 1;
+            this.orbComboCount += 1;
+            if (this.orbComboCount > this.maxCombo) {
+              this.maxCombo = this.orbComboCount;
+            }
+            if (this.activeForm === 'heatblast') {
+              this.orbsAsHeatblast += 1;
+            }
+            this.orbComboTimer =
+              this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 4
+                ? TUNING.COMBO_WINDOW + 0.5
+                : TUNING.COMBO_WINDOW;
+            const comboMult = this.getComboMultiplier();
+            this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
+            const upgradeScoreBoost = this.activeForm === 'upgrade' ? 1.5 : 1.0;
+            const multMastery =
+              this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 5 ? 25 : 0;
+            this.score +=
+              Math.round((TUNING.ORB_BASE_SCORE * upgradeScoreBoost + multMastery) * scoreMult * comboMult);
+            const multSurge =
+              this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
+            this.addSurgeCharge(multSurge);
+            soundManager.play('orb');
+            if (this.orbComboCount % 10 === 0) {
+              soundManager.triggerHaptic(12);
+            }
+            this.particles.spawn(
+              cx,
+              cy,
+              cz,
+              this.activeForm === 'heatblast' ? 0xf97316 : 0x65ff2e,
+              8,
+              5.5
+            );
+          } else if (kind === 'speed_pad') {
+            this.turboTimer = 2.2;
+            this.score += 100 * scoreMult;
+            this.addSurgeCharge(8);
+            soundManager.play('transform');
+            soundManager.triggerHaptic(18);
+            this.showNotice('TURBO BOOST!', '#39e600', 1.15);
+            this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
+          } else if (kind === 'core') {
+            this.pickupsCount += 1;
+            this.score += 150 * scoreMult;
+            this.addSurgeCharge(6);
+            this.triggerTransform();
+          } else if (kind === 'mystery_box') {
+            this.pickupsCount += 1;
+            soundManager.play('transform');
+            soundManager.triggerHaptic([18, 16, 26]);
+            const boxRoll = this.runRng();
+            if (boxRoll < 0.30) {
+              this.coinsEarned += 45;
+              this.showNotice('MYSTERY BOX! +45 ORB COINS', '#facc15', 1.8);
+            } else if (boxRoll < 0.56) {
+              const puList: readonly PowerUpKind[] = [
+                'jetpack',
+                'magnet',
+                'multiplier',
+                'shield',
+                'jump_shoes',
+              ];
+              const pu = puList[Math.floor(this.runRng() * puList.length)];
+              this.activatePowerUp(pu, false);
+              this.showNotice('MYSTERY BOX! GEAR DROP', '#c084fc', 1.6);
+            } else if (boxRoll < 0.82) {
+              this.addSurgeCharge(50);
+              this.triggerTransform(FORM_DURATION, 'MYSTERY CORE! ALIEN SHIFT');
+            } else {
+              this.coinsEarned += 25;
+              this.score += 500 * scoreMult;
+              this.showNotice('MYSTERY JACKPOT! +500 PTS · +25 ORBS', '#38bdf8', 1.8);
+            }
+            this.particles.spawn(cx, cy, cz, 0xc084fc, 22, 10);
+          } else {
+            this.pickupsCount += 1;
+            this.addSurgeCharge(6);
+            this.activatePowerUp(kind);
+          }
+        }
+      }
+
+      if (this.phase !== 'playing') return;
+      if (this.hitstopTimer > 0) break;
     }
 
-    // Hero animation, active 3D power-up rigs, hero accent light, speed lines & particle trails
+    this.trainWarningLane = nextTrainWarningLane;
+    if (this.trainWarningLane !== prevTrainWarningLane) {
+      this.emitHud();
+    }
+
+    // Hero animation, active 3D power-up rigs, hero accent light, speed lines & particle trails (once per frame)
+    const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
     this.hero.setPowerVisuals(
       {
         jetpack: isFlying,
@@ -4123,6 +4235,18 @@ export class RunnerEngine {
       return;
     }
     const nowMs = performance.now();
+    if (
+      this.devMinFrameMs > 0 &&
+      this.lastTickStamp > 0 &&
+      nowMs - this.lastTickStamp < this.devMinFrameMs - 1.5
+    ) {
+      if (this.isSoftwareGl) {
+        this.afterDraw(this.tick);
+      } else {
+        this.rafId = requestAnimationFrame(this.tick);
+      }
+      return;
+    }
     const frameMs = this.lastTickStamp > 0 ? Math.min(250, nowMs - this.lastTickStamp) : 16.7;
     this.lastTickStamp = nowMs;
     this.avgFrameMs = this.avgFrameMs * 0.92 + frameMs * 0.08;

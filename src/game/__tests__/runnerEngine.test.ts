@@ -327,7 +327,13 @@ vi.mock('../worldBuilder', () => {
 });
 
 import type { HudSnapshot, RunCompletionSummary } from '../RunnerEngine';
-import { RunnerEngine } from '../RunnerEngine';
+import {
+  computePhysicsSubsteps,
+  computeSweptXOverlap,
+  computeSweptZOverlap,
+  resolveSidePushDir,
+  RunnerEngine,
+} from '../RunnerEngine';
 
 const originalWindow = globalThis.window;
 const originalDocument = globalThis.document;
@@ -958,5 +964,407 @@ describe('RunnerEngine bug fixes & seeded daily mode', () => {
     engine.dispose();
   });
 });
+
+describe('RunnerEngine collision & substepping fixes', () => {
+  it('computes fixed physics substeps, swept X/Z overlaps, and approach-side push direction accurately', () => {
+    expect(computePhysicsSubsteps(0)).toEqual({ count: 0, stepDt: 0 });
+    expect(computePhysicsSubsteps(-0.01)).toEqual({ count: 0, stepDt: 0 });
+
+    // 60 FPS stays strictly 1 substep (including slight vsync jitter)
+    expect(computePhysicsSubsteps(0.016)).toEqual({ count: 1, stepDt: 0.016 });
+    expect(computePhysicsSubsteps(1 / 60)).toEqual({ count: 1, stepDt: 1 / 60 });
+    expect(computePhysicsSubsteps(0.0175)).toEqual({ count: 1, stepDt: 0.0175 });
+
+    // 30 FPS -> 2 substeps; 20 FPS (0.05s) -> 3 substeps (<= 1/60s each)
+    const fps30 = computePhysicsSubsteps(0.0333);
+    expect(fps30.count).toBe(2);
+    expect(fps30.stepDt).toBeCloseTo(0.0333 / 2, 6);
+
+    const fps20 = computePhysicsSubsteps(0.05);
+    expect(fps20.count).toBe(3);
+    expect(fps20.stepDt).toBeCloseTo(0.05 / 3, 6);
+    expect(fps20.stepDt).toBeLessThanOrEqual(1 / 60 + 1e-9);
+
+    // Swept X catches crossing across an obstacle even if neither endpoint is centered
+    expect(computeSweptXOverlap(-2.7, 2.7, 0.28, 0, 0.94)).toBe(true);
+    expect(computeSweptXOverlap(-2.7, -2.7, 0.28, 0, 0.94)).toBe(false);
+    expect(computeSweptXOverlap(0.5, 0.5, 0.28, 0, 0.94)).toBe(true);
+
+    // Swept Z catches crossing through thin obstacles
+    expect(computeSweptZOverlap(-1.0, 0.8, 0.26, 0.3)).toBe(true);
+    expect(computeSweptZOverlap(-2.0, -0.8, 0.26, 0.3)).toBe(false);
+
+    // Approach-side push direction stays on the entry flank even after overshooting obsX
+    expect(resolveSidePushDir(-1.6, 0.35, 0)).toBe(-1);
+    expect(resolveSidePushDir(1.6, -0.35, 0)).toBe(1);
+    expect(resolveSidePushDir(-0.5, -0.5, 0)).toBe(-1);
+    expect(resolveSidePushDir(0.5, 0.5, 0)).toBe(1);
+  });
+
+  it('substeps physics/collisions at 20 FPS without double-ticking timers and halts on crash (Problem 1)', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      velY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      activeForm: string;
+      formPermanent: boolean;
+      formTimer: number;
+      invulnTimer: number;
+      slideTimer: number;
+      jumpBuffer: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    // 1. Verify one-per-frame and physics timers only advance by dt (0.05s), not 3x dt
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.isGrounded = true;
+    internal.activeForm = 'xlr8';
+    internal.formPermanent = false;
+    internal.formTimer = 5.0;
+    internal.invulnTimer = 1.0;
+    internal.slideTimer = 0.5;
+    internal.obstacles = [];
+
+    internal.updatePlaying(0.05, 1.0);
+    expect(internal.invulnTimer).toBeCloseTo(0.95, 5);
+    expect(internal.formTimer).toBeCloseTo(4.95, 5);
+    expect(internal.slideTimer).toBeCloseTo(0.45, 5);
+
+    // 2. Late jump at 20 FPS: thin barrier starts at z = -0.35 and sweeps across player at substep 0
+    // before a buffered Jump Shoes jump could clear it at the end of a single 0.05s frame.
+    // With 3 substeps (~0.0167s), substep 0 catches the hit while playerY is still low (~0.29m < 1.04m)
+    // and halts remaining substeps immediately upon crash!
+    internal.activeForm = 'ben';
+    internal.invulnTimer = 0;
+    internal.slideTimer = 0;
+    internal.playerY = 0;
+    internal.velY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 24; // subStepZ = 0.40m per substep; full frame = 1.2m
+    internal.jumpBuffer = 0.1;
+    const barrier = {
+      kind: 'low_barrier',
+      lane: 1,
+      x: 0,
+      z: -0.35,
+      prevZ: -0.35,
+      halfW: 0.94,
+      halfZ: 0.26,
+      minY: 0,
+      maxY: 1.18,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    };
+    internal.obstacles = [barrier];
+
+    internal.updatePlaying(0.05, 2.0);
+    expect(internal.phase).toBe('dying');
+    // Crash occurred in substep 0 -> remaining 2 substeps stopped, so barrier didn't advance all 1.2m
+    expect(barrier.z).toBeLessThan(0.5);
+
+    engine.dispose();
+  });
+
+  it('prevents clipping into tall ramp flanks while invulnerable/in grace without breaking dizzy or roof handoff (Problem 2)', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      groundY: number;
+      velY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      invulnTimer: number;
+      postJetpackGrace: number;
+      sideBounceCooldown: number;
+      dizzyTimer: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkRamp = () => ({
+      kind: 'ramp',
+      lane: 1,
+      x: 0,
+      z: 0.6, // (0.6 + 2.02) / 4.04 ~= 0.648 => rampH ~= 1.97 (> 1.35)
+      prevZ: 0.5,
+      halfW: 0.95,
+      halfZ: 2.02,
+      minY: 0,
+      maxY: 3.04,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    });
+
+    // Case A: Invulnerable player switching from lane 0 into lane 1 ramp flank is pushed cleanly out
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 0;
+    internal.playerX = -0.5;
+    internal.playerY = 0;
+    internal.invulnTimer = 0.7;
+    internal.postJetpackGrace = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.currentSpeed = 10;
+    internal.obstacles = [mkRamp()];
+
+    internal.updatePlaying(1 / 60, 1.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.lane).toBe(0);
+    expect(internal.playerX).toBeLessThanOrEqual(-(0.95 + 0.28));
+    expect(internal.dizzyTimer).toBe(0);
+
+    // Case B: postJetpackGrace also pushes out cleanly without visual clipping or dizzy
+    internal.lane = 1;
+    internal.prevLane = 0;
+    internal.playerX = -0.4;
+    internal.playerY = 0;
+    internal.invulnTimer = 0;
+    internal.postJetpackGrace = 0.6;
+    internal.dizzyTimer = 0;
+    internal.obstacles = [mkRamp()];
+
+    internal.updatePlaying(1 / 60, 1.1);
+    expect(internal.lane).toBe(0);
+    expect(internal.playerX).toBeLessThanOrEqual(-(0.95 + 0.28));
+    expect(internal.dizzyTimer).toBe(0);
+
+    // Case C: Non-invulnerable player switching into tall ramp flank still triggers dizzy bounce
+    internal.lane = 1;
+    internal.prevLane = 0;
+    internal.playerX = -0.6;
+    internal.playerY = 0;
+    internal.invulnTimer = 0;
+    internal.postJetpackGrace = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.obstacles = [mkRamp()];
+
+    internal.updatePlaying(1 / 60, 1.2);
+    expect(internal.lane).toBe(0);
+    expect(internal.dizzyTimer).toBeGreaterThan(0);
+
+    // Case D: Ramp-to-train-roof handoff still locks cleanly onto train roof
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 2.4;
+    internal.velY = 0;
+    internal.invulnTimer = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.obstacles = [
+      {
+        kind: 'ramp',
+        lane: 1,
+        x: 0,
+        z: 1.5, // rampH ~= 2.65 >= 2.25
+        prevZ: 1.3,
+        halfW: 0.95,
+        halfZ: 2.02,
+        minY: 0,
+        maxY: 3.04,
+        smashed: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+      {
+        kind: 'hover_train',
+        lane: 1,
+        x: 0,
+        z: -5.0,
+        prevZ: -5.2,
+        halfW: 0.94,
+        halfZ: 5.28,
+        minY: 0,
+        maxY: 3.04,
+        smashed: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+    ];
+
+    internal.updatePlaying(1 / 60, 1.3);
+    expect(internal.phase).toBe('playing');
+    expect(internal.groundY).toBeCloseTo(3.04, 2);
+    expect(internal.playerY).toBeCloseTo(3.04, 2);
+
+    engine.dispose();
+  });
+
+  it('catches swept X lane-cross collisions, preserves approach-side train bounce, and stays clean in free lanes (Problem 3)', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      dizzyTimer: number;
+      sideBounceCooldown: number;
+      invulnTimer: number;
+      currentSpeed: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkTrain = () => ({
+      kind: 'hover_train',
+      lane: 1,
+      x: 0,
+      z: -0.2,
+      prevZ: -0.5,
+      halfW: 0.94,
+      halfZ: 5.28,
+      minY: 0,
+      maxY: 3.04,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {} }, visible: true },
+    });
+
+    // 1. Free lane next to a train at 60 FPS produces zero false bounce/crash
+    internal.phase = 'playing';
+    internal.lane = 0;
+    internal.prevLane = 0;
+    internal.playerX = -2.7;
+    internal.playerY = 0;
+    internal.invulnTimer = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.currentSpeed = 20;
+    internal.obstacles = [mkTrain()];
+
+    internal.updatePlaying(1 / 60, 1.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.dizzyTimer).toBe(0);
+    expect(internal.lane).toBe(0);
+
+    // 2. Switching from lane 0 into lane 1 while sweeping right past center x=0 bounces BACK to lane 0 (left flank), not lane 2
+    internal.lane = 1;
+    internal.prevLane = 0;
+    internal.playerX = -1.25; // outside train left edge (-1.22), damps rapidly past/toward 0
+    // Set target LANE_X[1] = 0; after 1 substep (dt=1/60, damp 17), playerX ~= -1.25 * e^(-17/60) ~= -0.94 (or test larger dt=0.05 where x sweeps past/deep inside)
+    // To specifically verify approach-side direction when crossing obsX=0, test with prevLane=0, lane=2 -> target +2.7
+    internal.lane = 2;
+    internal.prevLane = 0;
+    internal.playerX = -1.25;
+    internal.invulnTimer = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.obstacles = [mkTrain()];
+
+    // Wait: during 1/60s toward +2.7: playerX = -1.25 + (2.7 - -1.25)*(1-e^(-17/60)) = -0.27.
+    // What if starting at -1.25 toward +2.7 over 0.05s? First substep enters [-1.22, +1.22] from left (-1.25 < 0)!
+    internal.updatePlaying(0.05, 2.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.lane).toBe(0);
+    expect(internal.dizzyTimer).toBeGreaterThan(0);
+
+    // 3. Swept X catches crossing cleanly through a barrier in lane 1 when double-swiping lane 0 -> lane 2
+    internal.phase = 'playing';
+    internal.lane = 2;
+    internal.prevLane = 0;
+    internal.playerX = -1.3;
+    internal.playerY = 0;
+    internal.invulnTimer = 0;
+    internal.sideBounceCooldown = 0;
+    internal.dizzyTimer = 0;
+    internal.currentSpeed = 20;
+    internal.obstacles = [
+      {
+        kind: 'low_barrier',
+        lane: 1,
+        x: 0,
+        z: -0.2,
+        prevZ: -0.4,
+        halfW: 0.94,
+        halfZ: 0.26,
+        minY: 0,
+        maxY: 1.18,
+        smashed: false,
+        nearMissAwarded: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+    ];
+    internal.updatePlaying(0.05, 3.0);
+    expect(internal.phase).toBe('dying');
+
+    engine.dispose();
+  });
+});
+
 
 

@@ -1511,57 +1511,141 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   shieldRig.visible = false;
   wrapper.add(shieldRig);
 
-  // 3) Magnet Induction Ring
-  const magnetRingMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
-  );
-  const magnetRig = new THREE.Mesh(
-    trackRigGeo(new THREE.TorusGeometry(0.76, 0.04, 8, 28)),
-    magnetRingMat
-  );
-  magnetRig.rotation.x = Math.PI / 2;
-  magnetRig.position.set(0, 1.0, 0);
+  // 3) Magnet Induction Pods (twin hovering horseshoe magnets + inward-pulling magnetic spark darts — no spinning ring)
+  const magnetRig = new THREE.Group();
   magnetRig.visible = false;
+  const magnetBodyMat = trackRigMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      roughness: 0.3,
+      metalness: 0.45,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.35,
+    })
+  );
+  const magnetTipMat = trackRigMat(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 })
+  );
+  const magnetArcMat = trackRigMat(
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 })
+  );
+  const magnetArcGeo = trackRigGeo(new THREE.TorusGeometry(0.145, 0.042, 8, 16, Math.PI));
+  const magnetTipGeo = trackRigGeo(new THREE.BoxGeometry(0.088, 0.088, 0.11));
+  const magnetGlowGeo = trackRigGeo(new THREE.SphereGeometry(0.052, 8, 8));
+  const magnetPods: THREE.Group[] = [];
+  [-0.74, 0.74].forEach((px, idx) => {
+    const pod = new THREE.Group();
+    pod.position.set(px, 1.24, -0.04);
+    const uArc = new THREE.Mesh(magnetArcGeo, magnetBodyMat);
+    uArc.rotation.x = Math.PI / 2;
+    uArc.rotation.z = idx === 0 ? -0.18 : 0.18;
+    pod.add(uArc);
+    [-0.145, 0.145].forEach((tx) => {
+      const tip = new THREE.Mesh(magnetTipGeo, magnetTipMat);
+      tip.position.set(tx, 0, -0.055);
+      pod.add(tip);
+      const glow = new THREE.Mesh(magnetGlowGeo, magnetArcMat);
+      glow.position.set(tx, 0, -0.12);
+      pod.add(glow);
+    });
+    magnetRig.add(pod);
+    magnetPods.push(pod);
+  });
+  const magnetSparkGeo = trackRigGeo(new THREE.OctahedronGeometry(0.068, 0));
+  const magnetSparks: { mesh: THREE.Mesh; angle: number; baseY: number; phase: number }[] = [];
+  const sparkAngles = [-0.45, 0.45, -1.05, 1.05, -2.25, 2.25];
+  for (let i = 0; i < sparkAngles.length; i++) {
+    const spark = new THREE.Mesh(magnetSparkGeo, magnetArcMat);
+    spark.scale.set(0.75, 0.75, 1.85);
+    magnetRig.add(spark);
+    magnetSparks.push({
+      mesh: spark,
+      angle: sparkAngles[i],
+      baseY: 0.75 + (i % 3) * 0.34,
+      phase: i / sparkAngles.length,
+    });
+  }
   wrapper.add(magnetRig);
 
-  // 4) 2X Multiplier Golden Aura Ring
+  // 4) 2X Multiplier Ascending Golden Chevrons + Shoulder Star Gems (no spinning ring)
   const multAuraMat = trackRigMat(
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78 })
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
   );
-  const multRig = new THREE.Mesh(
-    trackRigGeo(new THREE.TorusGeometry(0.64, 0.038, 8, 24)),
-    multAuraMat
+  const multCoreMat = trackRigMat(
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 })
   );
-  multRig.rotation.x = Math.PI / 2;
-  multRig.position.set(0, 0.18, 0);
+  const multRig = new THREE.Group();
   multRig.visible = false;
+  const multBladeGeo = trackRigGeo(new THREE.BoxGeometry(0.18, 0.055, 0.06));
+  const multChevrons: { group: THREE.Group; side: -1 | 1; tier: number }[] = [];
+  ([-1, 1] as const).forEach((side) => {
+    for (let tier = 0; tier < 2; tier++) {
+      const chev = new THREE.Group();
+      const leftBlade = new THREE.Mesh(multBladeGeo, multAuraMat);
+      leftBlade.position.set(-0.065, 0, 0);
+      leftBlade.rotation.z = 0.52;
+      const rightBlade = new THREE.Mesh(multBladeGeo, multAuraMat);
+      rightBlade.position.set(0.065, 0, 0);
+      rightBlade.rotation.z = -0.52;
+      chev.add(leftBlade, rightBlade);
+      chev.position.set(side * 0.68, 0.5, 0.04);
+      multRig.add(chev);
+      multChevrons.push({ group: chev, side, tier });
+    }
+  });
+  const multStarGeo = trackRigGeo(new THREE.OctahedronGeometry(0.11, 0));
+  const multStars: THREE.Mesh[] = [];
+  [-0.7, 0.7].forEach((sx) => {
+    const star = new THREE.Mesh(multStarGeo, multCoreMat);
+    star.position.set(sx, 1.66, 0.05);
+    multRig.add(star);
+    multStars.push(star);
+  });
   wrapper.add(multRig);
 
-  // 5) Omnitrix Surge Overdrive Aura Ring + Core Orbiters
-  const overdriveMat = trackRigMat(
+  // 5) Omnitrix Surge Erupting Vertical Plasma Aura Column + Rising Flame Spires (no spinning ring)
+  const overdriveColumnMat = trackRigMat(
     new THREE.MeshBasicMaterial({
       color: 0x84ff4d,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
+  const overdriveSpireMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    })
+  );
   const overdriveRig = new THREE.Group();
-  overdriveRig.position.set(0, 1.0, 0);
   overdriveRig.visible = false;
-  const overdriveHalo = new THREE.Mesh(
-    trackRigGeo(new THREE.TorusGeometry(0.96, 0.055, 8, 32)),
-    overdriveMat
+  const overdriveColumn = new THREE.Mesh(
+    trackRigGeo(new THREE.CylinderGeometry(0.68, 0.5, 1.9, 18, 1, true)),
+    overdriveColumnMat
   );
-  overdriveHalo.rotation.x = Math.PI / 2;
-  overdriveRig.add(overdriveHalo);
-  const overdriveRingTilt = new THREE.Mesh(
-    trackRigGeo(new THREE.TorusGeometry(0.84, 0.038, 8, 28)),
-    multAuraMat
-  );
-  overdriveRingTilt.rotation.set(0.55, 0.3, 0);
-  overdriveRig.add(overdriveRingTilt);
+  overdriveColumn.position.set(0, 1.0, 0);
+  overdriveRig.add(overdriveColumn);
+  const overdriveSpireGeo = trackRigGeo(new THREE.ConeGeometry(0.115, 0.62, 6));
+  const overdriveSpires: { mesh: THREE.Mesh; x: number; z: number; phase: number }[] = [];
+  const spireCoords: [number, number][] = [
+    [-0.68, 0.14],
+    [0.68, 0.14],
+    [-0.56, -0.34],
+    [0.56, -0.34],
+    [-0.36, 0.48],
+    [0.36, 0.48],
+  ];
+  for (let i = 0; i < spireCoords.length; i++) {
+    const [sx, sz] = spireCoords[i];
+    const spire = new THREE.Mesh(overdriveSpireGeo, i % 2 === 0 ? overdriveSpireMat : multCoreMat);
+    spire.position.set(sx, 0.6, sz);
+    overdriveRig.add(spire);
+    overdriveSpires.push({ mesh: spire, x: sx, z: sz, phase: i / spireCoords.length });
+  }
   wrapper.add(overdriveRig);
 
   // 5b) Worn Cyber Jump Shoes attached to every hero form's feet
@@ -1750,15 +1834,47 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
     magnetRig.visible = opts.magnet;
     if (opts.magnet) {
-      magnetRig.rotation.z = elapsed * 4.5;
-      magnetRig.position.y = 0.96 + Math.sin(elapsed * 5) * 0.14;
+      for (let i = 0; i < magnetPods.length; i++) {
+        const side = i === 0 ? -1 : 1;
+        const bob = Math.sin(elapsed * 5.8 + i * Math.PI * 0.65);
+        magnetPods[i].position.set(side * (0.72 + bob * 0.05), 1.24 + bob * 0.11, -0.04);
+        magnetPods[i].rotation.set(Math.sin(elapsed * 4.5 + i) * 0.16, side * -0.22, bob * 0.12);
+      }
+      for (let i = 0; i < magnetSparks.length; i++) {
+        const sp = magnetSparks[i];
+        const t = (elapsed * 2.15 + sp.phase) % 1;
+        const radius = 1.42 * (1 - t) + 0.32;
+        const sx = Math.sin(sp.angle) * radius;
+        const sz = -Math.cos(sp.angle) * radius * 0.55;
+        const sy = sp.baseY + Math.sin(t * Math.PI) * 0.22;
+        const sScale = Math.sin(t * Math.PI) * 1.15;
+        sp.mesh.position.set(sx, sy, sz);
+        sp.mesh.rotation.set(0, Math.atan2(-sx, -sz), 0);
+        sp.mesh.scale.set(0.75 * sScale, 0.75 * sScale, 1.9 * sScale);
+      }
     }
 
     multRig.visible = opts.multiplier;
     if (opts.multiplier) {
-      multRig.rotation.z = -elapsed * 3.8;
-      const pulse = 1 + Math.sin(elapsed * 7) * 0.08;
-      multRig.scale.setScalar(pulse);
+      for (let i = 0; i < multChevrons.length; i++) {
+        const ch = multChevrons[i];
+        const offset = (ch.side < 0 ? 0 : 0.25) + ch.tier * 0.5;
+        const t = (elapsed * 1.85 + offset) % 1;
+        const riseY = 0.28 + t * 1.38;
+        const popScale = Math.sin(t * Math.PI) * 1.12;
+        ch.group.position.set(ch.side * 0.68, riseY, 0.04);
+        ch.group.scale.setScalar(Math.max(0.05, popScale));
+      }
+      for (let i = 0; i < multStars.length; i++) {
+        const side = i === 0 ? -1 : 1;
+        multStars[i].position.set(
+          side * 0.7,
+          1.66 + Math.sin(elapsed * 5.2 + i * 1.8) * 0.11,
+          0.05
+        );
+        multStars[i].rotation.y = elapsed * 2.8 * side;
+        multStars[i].scale.setScalar(0.92 + Math.sin(elapsed * 8 + i) * 0.16);
+      }
     }
 
     const shoesActive = Boolean(opts.jumpShoes);
@@ -1775,10 +1891,15 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     const over = Boolean(opts.overdrive);
     overdriveRig.visible = over;
     if (over) {
-      overdriveRig.rotation.y = elapsed * 5.2;
-      overdriveHalo.scale.setScalar(1 + Math.sin(elapsed * 12) * 0.08);
-      overdriveRingTilt.rotation.x = 0.55 + Math.sin(elapsed * 4) * 0.25;
-      overdriveRingTilt.rotation.z = elapsed * 3.5;
+      const auraBreath = 1 + Math.sin(elapsed * 14) * 0.08;
+      overdriveColumn.scale.set(auraBreath, 1 + Math.cos(elapsed * 10) * 0.06, auraBreath);
+      for (let i = 0; i < overdriveSpires.length; i++) {
+        const sp = overdriveSpires[i];
+        const t = (elapsed * 2.8 + sp.phase) % 1;
+        const flare = Math.sin(t * Math.PI) * 1.25;
+        sp.mesh.position.set(sp.x, 0.25 + t * 1.75, sp.z);
+        sp.mesh.scale.set(Math.max(0.08, flare * 0.85), Math.max(0.1, flare * 1.35), Math.max(0.08, flare * 0.85));
+      }
     }
   };
 
