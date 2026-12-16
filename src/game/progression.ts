@@ -1,7 +1,15 @@
 import { HeroForm } from './characterModels';
 import { safeGetItem, safeRemoveItem, safeSetItem } from './storage';
 
-export type PowerUpUpgradeKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
+export type PowerUpUpgradeKind =
+  | 'jetpack'
+  | 'magnet'
+  | 'multiplier'
+  | 'shield'
+  | 'jump_shoes'
+  | 'time_slow'
+  | 'hoverboard'
+  | 'laser_blaster';
 export type BoosterKind = 'headstart' | 'startShield';
 
 export interface HeroStats {
@@ -174,6 +182,33 @@ export const UPGRADE_TREE_PERKS: Record<
       { tier: 3, title: 'Shockwave Burst (Milestone)', effect: '21.5s + wider crash blast clear' },
       { tier: 4, title: 'Phase Buffer', effect: '24.0s + extended post-hit grace' },
       { tier: 5, title: 'Plumber Aegis (Mastery)', effect: '26.5s + +150 pts on shield absorb' },
+    ],
+  },
+  time_slow: {
+    tiers: [
+      { tier: 1, title: 'Quartz Escapement', effect: '8.2s slow-motion field' },
+      { tier: 2, title: 'Temporal Dampener', effect: '9.4s slow-motion field' },
+      { tier: 3, title: 'Reflex Horizon (Milestone)', effect: '10.6s + wider near-miss dodge window' },
+      { tier: 4, title: 'Phase Chronometer', effect: '11.8s + sharper lane snap control' },
+      { tier: 5, title: 'Maltruant Lock (Mastery)', effect: '13.0s + +30% orb score during slow-mo' },
+    ],
+  },
+  hoverboard: {
+    tiers: [
+      { tier: 1, title: 'Mag-Lev Deck', effect: '11.6s pit glide & 1 crash save' },
+      { tier: 2, title: 'Ion Thrusters', effect: '13.2s pit glide & 1 crash save' },
+      { tier: 3, title: 'Sonic Wake (Milestone)', effect: '14.8s + clears hazards on crash save' },
+      { tier: 4, title: 'Turbo Rails', effect: '16.4s + +15% faster board sprint' },
+      { tier: 5, title: 'Galvan Skimmer (Mastery)', effect: '18.0s + 1.22x speed & +120 save bonus' },
+    ],
+  },
+  laser_blaster: {
+    tiers: [
+      { tier: 1, title: 'Pulse Emitter', effect: '9.2s auto-zapping shoulder cannons' },
+      { tier: 2, title: 'Twin Capacitors', effect: '10.4s auto-zapping shoulder cannons' },
+      { tier: 3, title: 'Rapid Cycling (Milestone)', effect: '11.6s + 30% faster fire rate & range' },
+      { tier: 4, title: 'Overcharge Coils', effect: '12.8s + +150 pts per zapped trap' },
+      { tier: 5, title: 'Magister Battery (Mastery)', effect: '14.0s + +4 Surge charge per trap zap' },
     ],
   },
 };
@@ -832,6 +867,9 @@ export function defaultProgressionState(now: Date = new Date()): ProgressionStat
       multiplier: 0,
       shield: 0,
       jump_shoes: 0,
+      time_slow: 0,
+      hoverboard: 0,
+      laser_blaster: 0,
     },
     boosters: {
       headstart: 1,
@@ -1034,6 +1072,9 @@ export function loadProgression(now: Date = new Date()): ProgressionState {
         multiplier: clampUpgrade(parsed.upgrades?.multiplier),
         shield: clampUpgrade(parsed.upgrades?.shield),
         jump_shoes: clampUpgrade(parsed.upgrades?.jump_shoes),
+        time_slow: clampUpgrade(parsed.upgrades?.time_slow),
+        hoverboard: clampUpgrade(parsed.upgrades?.hoverboard),
+        laser_blaster: clampUpgrade(parsed.upgrades?.laser_blaster),
       },
       boosters: {
         headstart: headstartCount,
@@ -1144,6 +1185,12 @@ export function getPowerUpDuration(kind: PowerUpUpgradeKind, level: number): num
       return 14.0 + lv * 2.5;
     case 'jump_shoes':
       return 9.5 + lv * 1.8;
+    case 'time_slow':
+      return 7.0 + lv * 1.2;
+    case 'hoverboard':
+      return 10.0 + lv * 1.6;
+    case 'laser_blaster':
+      return 8.0 + lv * 1.2;
   }
 }
 

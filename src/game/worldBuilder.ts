@@ -13,7 +13,10 @@ export type ObstacleKind =
   | 'moving_train'
   | 'ramp'
   | 'drone'
-  | 'rail_gap';
+  | 'rail_gap'
+  | 'saw_blade'
+  | 'spike_pit'
+  | 'shock_pylon';
 
 export type TrainVariant =
   | 'metro_classic'
@@ -47,6 +50,10 @@ export interface ActiveObstacle {
   rotorB?: THREE.Object3D;
   beamMesh?: THREE.Mesh;
   headlightBeam?: THREE.Mesh;
+  sawDisc?: THREE.Object3D;
+  sawCarriage?: THREE.Group;
+  spikeArray?: THREE.Group;
+  pylonArcs?: THREE.Mesh[];
   smashed: boolean;
   nearMissAwarded?: boolean;
   warningFired?: boolean;
@@ -60,6 +67,9 @@ export type CollectibleKind =
   | 'multiplier'
   | 'shield'
   | 'jump_shoes'
+  | 'time_slow'
+  | 'hoverboard'
+  | 'laser_blaster'
   | 'speed_pad'
   | 'mystery_box';
 
@@ -638,6 +648,33 @@ export class WorldEntityBuilder {
   private mysteryBoxGeo: THREE.BoxGeometry;
   private mysteryBoxGemGeo: THREE.OctahedronGeometry;
 
+  // 3 new death trap geometries & materials
+  private sawRailGeo: THREE.BoxGeometry;
+  private sawSlotGeo: THREE.BoxGeometry;
+  private sawCapGeo: THREE.BoxGeometry;
+  private sawCoreGeo: THREE.CylinderGeometry;
+  private sawRimGeo: THREE.TorusGeometry;
+  private sawToothGeo: THREE.ConeGeometry;
+  private spikeBaseGeo: THREE.BoxGeometry;
+  private spikeRimGeo: THREE.BoxGeometry;
+  private spikeSideGeo: THREE.BoxGeometry;
+  private spikeConeGeo: THREE.ConeGeometry;
+  private pylonColumnGeo: THREE.CylinderGeometry;
+  private pylonCapGeo: THREE.SphereGeometry;
+  private pylonArcGeo: THREE.CylinderGeometry;
+  private pylonRingGeo: THREE.TorusGeometry;
+
+  // 3 new power-up pickup geometries & materials
+  private puChronoCaseGeo: THREE.CylinderGeometry;
+  private puChronoFaceGeo: THREE.CylinderGeometry;
+  private puChronoHandVGeo: THREE.BoxGeometry;
+  private puChronoHandHGeo: THREE.BoxGeometry;
+  private puBoardDeckGeo: THREE.BoxGeometry;
+  private puBoardRailGeo: THREE.BoxGeometry;
+  private puBlasterBarrelGeo: THREE.BoxGeometry;
+  private puBlasterGripGeo: THREE.BoxGeometry;
+  private puBlasterMuzzleGeo: THREE.CylinderGeometry;
+
   private puFlameMat: THREE.MeshStandardMaterial;
   private puMagnetRedMat: THREE.MeshStandardMaterial;
   private puCyanGlowMat: THREE.MeshStandardMaterial;
@@ -646,6 +683,11 @@ export class WorldEntityBuilder {
   private puShoeMat: THREE.MeshStandardMaterial;
   private puSteelMat: THREE.MeshStandardMaterial;
   private puMysteryMat: THREE.MeshStandardMaterial;
+  private puChronoMat: THREE.MeshStandardMaterial;
+  private puPlasmaMat: THREE.MeshStandardMaterial;
+  private sawFlameMat: THREE.MeshStandardMaterial;
+  private spikeMetalMat: THREE.MeshStandardMaterial;
+  private teslaArcMat: THREE.MeshStandardMaterial;
   private headBeamMat: THREE.MeshBasicMaterial;
   private droneScanMat: THREE.MeshBasicMaterial;
   private voidPitMat: THREE.MeshBasicMaterial;
@@ -746,6 +788,35 @@ export class WorldEntityBuilder {
     this.mysteryBoxGeo = regGeo(new THREE.BoxGeometry(0.68, 0.68, 0.68));
     this.mysteryBoxGemGeo = regGeo(new THREE.OctahedronGeometry(0.26, 0));
 
+    // New Death Trap geometries
+    this.sawRailGeo = regGeo(new THREE.BoxGeometry(1.92, 0.10, 0.56));
+    this.sawSlotGeo = regGeo(new THREE.BoxGeometry(1.76, 0.115, 0.14));
+    this.sawCapGeo = regGeo(new THREE.BoxGeometry(0.18, 0.24, 0.64));
+    this.sawCoreGeo = regGeo(new THREE.CylinderGeometry(0.50, 0.50, 0.08, 22));
+    this.sawRimGeo = regGeo(new THREE.TorusGeometry(0.50, 0.055, 8, 24));
+    this.sawToothGeo = regGeo(new THREE.ConeGeometry(0.105, 0.22, 4));
+
+    this.spikeBaseGeo = regGeo(new THREE.BoxGeometry(1.88, 0.07, 2.24));
+    this.spikeRimGeo = regGeo(new THREE.BoxGeometry(2.02, 0.16, 0.20));
+    this.spikeSideGeo = regGeo(new THREE.BoxGeometry(0.15, 0.16, 2.34));
+    this.spikeConeGeo = regGeo(new THREE.ConeGeometry(0.18, 0.92, 6));
+
+    this.pylonColumnGeo = regGeo(new THREE.CylinderGeometry(0.17, 0.24, 2.82, 12));
+    this.pylonCapGeo = regGeo(new THREE.SphereGeometry(0.25, 12, 10));
+    this.pylonArcGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.055, 1.72, 8));
+    this.pylonRingGeo = regGeo(new THREE.TorusGeometry(0.28, 0.04, 8, 18));
+
+    // New Power-Up pickup geometries
+    this.puChronoCaseGeo = regGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.14, 20));
+    this.puChronoFaceGeo = regGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.16, 20));
+    this.puChronoHandVGeo = regGeo(new THREE.BoxGeometry(0.05, 0.22, 0.18));
+    this.puChronoHandHGeo = regGeo(new THREE.BoxGeometry(0.18, 0.05, 0.18));
+    this.puBoardDeckGeo = regGeo(new THREE.BoxGeometry(0.36, 0.08, 0.94));
+    this.puBoardRailGeo = regGeo(new THREE.BoxGeometry(0.42, 0.05, 0.86));
+    this.puBlasterBarrelGeo = regGeo(new THREE.BoxGeometry(0.18, 0.20, 0.56));
+    this.puBlasterGripGeo = regGeo(new THREE.BoxGeometry(0.13, 0.22, 0.16));
+    this.puBlasterMuzzleGeo = regGeo(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 12));
+
     this.puFlameMat = regMat(
       new THREE.MeshStandardMaterial({
         color: 0xf97316,
@@ -814,6 +885,50 @@ export class WorldEntityBuilder {
         emissiveIntensity: 1.05,
         roughness: 0.18,
         metalness: 0.65,
+      })
+    );
+    this.puChronoMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x818cf8,
+        emissive: 0x4f46e5,
+        emissiveIntensity: 1.35,
+        roughness: 0.18,
+        metalness: 0.45,
+      })
+    );
+    this.puPlasmaMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 1.35,
+        roughness: 0.2,
+        metalness: 0.45,
+      })
+    );
+    this.sawFlameMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfb923c,
+        emissive: 0xef4444,
+        emissiveIntensity: 1.55,
+        roughness: 0.2,
+        metalness: 0.35,
+      })
+    );
+    this.spikeMetalMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.85,
+        roughness: 0.15,
+        metalness: 0.85,
+      })
+    );
+    this.teslaArcMat = regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe879f9,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.8,
+        roughness: 0.15,
       })
     );
     this.headBeamMat = regMat(
@@ -923,6 +1038,17 @@ export class WorldEntityBuilder {
       if (obs.headlightBeam) {
         obs.headlightBeam.visible = true;
         obs.headlightBeam.scale.set(1, 1, 1);
+      }
+      if (obs.sawDisc) obs.sawDisc.rotation.set(0, 0, 0);
+      if (obs.sawCarriage) obs.sawCarriage.position.set(0, 0, 0);
+      if (obs.spikeArray) {
+        obs.spikeArray.position.set(0, 0, 0);
+        obs.spikeArray.scale.set(1, 1, 1);
+      }
+      if (obs.pylonArcs) {
+        for (let i = 0; i < obs.pylonArcs.length; i++) {
+          obs.pylonArcs[i].scale.set(1, 1, 1);
+        }
       }
       return obs;
     }
@@ -1495,6 +1621,167 @@ export class WorldEntityBuilder {
       };
     }
 
+    if (kind === 'saw_blade') {
+      const rail = new THREE.Mesh(this.sawRailGeo, this.mats.pylonBody);
+      rail.position.set(0, 0.05, 0);
+      group.add(rail);
+
+      const slot = new THREE.Mesh(this.sawSlotGeo, this.sawFlameMat);
+      slot.position.set(0, 0.055, 0);
+      group.add(slot);
+
+      [-0.96, 0.96].forEach((cx) => {
+        const cap = new THREE.Mesh(this.sawCapGeo, this.mats.hazardStripe);
+        cap.position.set(cx, 0.12, 0);
+        group.add(cap);
+      });
+
+      const sawCarriage = new THREE.Group();
+      group.add(sawCarriage);
+
+      const sawDisc = new THREE.Group();
+      sawDisc.position.set(0, 0.62, 0);
+      sawCarriage.add(sawDisc);
+
+      const core = new THREE.Mesh(this.sawCoreGeo, this.puSteelMat);
+      core.rotation.x = Math.PI / 2;
+      core.castShadow = true;
+      sawDisc.add(core);
+
+      const rim = new THREE.Mesh(this.sawRimGeo, this.sawFlameMat);
+      sawDisc.add(rim);
+
+      for (let t = 0; t < 8; t++) {
+        const angle = (t / 8) * Math.PI * 2;
+        const tooth = new THREE.Mesh(this.sawToothGeo, this.sawFlameMat);
+        tooth.position.set(Math.cos(angle) * 0.56, Math.sin(angle) * 0.56, 0);
+        tooth.rotation.z = angle - Math.PI / 2;
+        sawDisc.add(tooth);
+      }
+
+      const shadow = new THREE.Mesh(this.barrierShadowGeo, this.mats.contactShadow);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      group.add(shadow);
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        prevZ: z,
+        halfW: 0.88,
+        minY: 0,
+        maxY: 1.18,
+        halfZ: 0.42,
+        speedOffset: 0,
+        mesh: group,
+        sawDisc,
+        sawCarriage,
+        smashed: false,
+      };
+    }
+
+    if (kind === 'spike_pit') {
+      const base = new THREE.Mesh(this.spikeBaseGeo, this.voidPitMat);
+      base.position.set(0, 0.035, 0);
+      group.add(base);
+
+      [-1.12, 1.12].forEach((rz) => {
+        const rim = new THREE.Mesh(this.spikeRimGeo, this.mats.hazardStripe);
+        rim.position.set(0, 0.09, rz);
+        group.add(rim);
+      });
+
+      [-0.92, 0.92].forEach((sx) => {
+        const side = new THREE.Mesh(this.spikeSideGeo, this.mats.omniGlow);
+        side.position.set(sx, 0.09, 0);
+        group.add(side);
+      });
+
+      const spikeArray = new THREE.Group();
+      group.add(spikeArray);
+      [-0.56, 0, 0.56].forEach((spx) => {
+        [-0.52, 0.52].forEach((spz) => {
+          const spike = new THREE.Mesh(this.spikeConeGeo, this.spikeMetalMat);
+          spike.position.set(spx, 0.48, spz);
+          spike.castShadow = true;
+          spikeArray.add(spike);
+        });
+      });
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        prevZ: z,
+        halfW: 0.88,
+        minY: 0,
+        maxY: 0.96,
+        halfZ: 1.15,
+        speedOffset: 0,
+        mesh: group,
+        spikeArray,
+        smashed: false,
+      };
+    }
+
+    if (kind === 'shock_pylon') {
+      const pylonArcs: THREE.Mesh[] = [];
+      [-0.86, 0.86].forEach((px) => {
+        const col = new THREE.Mesh(this.pylonColumnGeo, this.mats.pylonBody);
+        col.position.set(px, 1.41, 0);
+        col.castShadow = true;
+        group.add(col);
+
+        const cap = new THREE.Mesh(this.pylonCapGeo, this.teslaArcMat);
+        cap.position.set(px, 2.86, 0);
+        group.add(cap);
+
+        const ring = new THREE.Mesh(this.pylonRingGeo, this.puCyanGlowMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(px, 1.6, 0);
+        group.add(ring);
+        pylonArcs.push(ring);
+      });
+
+      [0.72, 1.52, 2.34].forEach((ay) => {
+        const arc = new THREE.Mesh(this.pylonArcGeo, this.teslaArcMat);
+        arc.rotation.z = Math.PI / 2;
+        arc.position.set(0, ay, 0);
+        group.add(arc);
+        pylonArcs.push(arc);
+      });
+
+      const shadow = new THREE.Mesh(this.barrierShadowGeo, this.mats.contactShadow);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      group.add(shadow);
+
+      return {
+        id: this.nextId++,
+        kind,
+        lane,
+        x,
+        y: 0,
+        z,
+        prevZ: z,
+        halfW: 0.84,
+        minY: 0,
+        maxY: 2.88,
+        halfZ: 0.42,
+        speedOffset: 0,
+        mesh: group,
+        pylonArcs,
+        smashed: false,
+      };
+    }
+
     // 'drone' - hovering oscillating DNAlien sentry drone with side thrusters & scanner beam
     const body = new THREE.Mesh(this.droneBodyGeo, this.mats.pylonBody);
     body.position.set(0, 1.56, 0);
@@ -1665,6 +1952,67 @@ export class WorldEntityBuilder {
       group.add(core);
 
       const halo = new THREE.Mesh(this.puHaloGeo, this.puGoldMat);
+      group.add(halo);
+    } else if (kind === 'time_slow') {
+      const chronoCase = new THREE.Mesh(this.puChronoCaseGeo, this.puChronoMat);
+      chronoCase.rotation.x = Math.PI / 2;
+      group.add(chronoCase);
+
+      const face = new THREE.Mesh(this.puChronoFaceGeo, this.puCyanGlowMat);
+      face.rotation.x = Math.PI / 2;
+      group.add(face);
+
+      const handV = new THREE.Mesh(this.puChronoHandVGeo, this.puGoldMat);
+      handV.position.set(0, 0.07, 0);
+      group.add(handV);
+
+      const handH = new THREE.Mesh(this.puChronoHandHGeo, this.puGoldMat);
+      handH.position.set(0.06, 0, 0);
+      group.add(handH);
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puChronoMat);
+      group.add(halo);
+    } else if (kind === 'hoverboard') {
+      const board = new THREE.Group();
+      board.rotation.set(-0.24, 0.42, 0.14);
+      group.add(board);
+
+      const deck = new THREE.Mesh(this.puBoardDeckGeo, this.mats.omniGlow);
+      board.add(deck);
+
+      const rail = new THREE.Mesh(this.puBoardRailGeo, this.puSteelMat);
+      rail.position.y = -0.02;
+      board.add(rail);
+
+      [-0.12, 0.12].forEach((tx) => {
+        const thrust = new THREE.Mesh(this.puFlameGeo, this.puCyanGlowMat);
+        thrust.rotation.x = Math.PI / 2;
+        thrust.position.set(tx, -0.02, -0.52);
+        board.add(thrust);
+      });
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.mats.omniGlow);
+      group.add(halo);
+    } else if (kind === 'laser_blaster') {
+      const blaster = new THREE.Group();
+      blaster.rotation.set(0.12, -0.45, 0);
+      group.add(blaster);
+
+      const barrel = new THREE.Mesh(this.puBlasterBarrelGeo, this.puSteelMat);
+      barrel.position.set(0, 0.06, 0);
+      blaster.add(barrel);
+
+      const core = new THREE.Mesh(this.puBlasterGripGeo, this.puPlasmaMat);
+      core.position.set(0, -0.10, -0.10);
+      core.rotation.x = 0.25;
+      blaster.add(core);
+
+      const muzzle = new THREE.Mesh(this.puBlasterMuzzleGeo, this.puCyanGlowMat);
+      muzzle.rotation.x = Math.PI / 2;
+      muzzle.position.set(0, 0.06, 0.30);
+      blaster.add(muzzle);
+
+      const halo = new THREE.Mesh(this.puHaloGeo, this.puPlasmaMat);
       group.add(halo);
     } else {
       // 'shield'

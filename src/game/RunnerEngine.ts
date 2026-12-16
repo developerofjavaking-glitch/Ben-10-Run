@@ -64,7 +64,15 @@ export type GamePhase =
   | 'paused'
   | 'revivePrompt'
   | 'gameover';
-export type PowerUpKind = 'jetpack' | 'magnet' | 'multiplier' | 'shield' | 'jump_shoes';
+export type PowerUpKind =
+  | 'jetpack'
+  | 'magnet'
+  | 'multiplier'
+  | 'shield'
+  | 'jump_shoes'
+  | 'time_slow'
+  | 'hoverboard'
+  | 'laser_blaster';
 
 export interface RunCompletionSummary {
   runId?: string;
@@ -142,6 +150,12 @@ export interface HudSnapshot {
   shieldDuration: number;
   jumpShoesTimer: number;
   jumpShoesDuration: number;
+  timeSlowTimer: number;
+  timeSlowDuration: number;
+  hoverboardTimer: number;
+  hoverboardDuration: number;
+  laserBlasterTimer: number;
+  laserBlasterDuration: number;
   turboTimer: number;
   turboDuration: number;
   scoreMultiplier: number;
@@ -185,6 +199,9 @@ export const TUNING = {
   DEFAULT_MULTIPLIER_DURATION: 9.0,
   DEFAULT_SHIELD_DURATION: 14.0,
   DEFAULT_JUMP_SHOES_DURATION: 9.5,
+  DEFAULT_TIME_SLOW_DURATION: 7.0,
+  DEFAULT_HOVERBOARD_DURATION: 10.0,
+  DEFAULT_LASER_BLASTER_DURATION: 8.0,
   BASE_START_SPEED: 19.5,
   MAX_RAMP_SPEED: 39.0,
   SPEED_RAMP_PER_METER: 0.016,
@@ -322,6 +339,9 @@ const DEFAULT_MAGNET_DURATION = TUNING.DEFAULT_MAGNET_DURATION;
 const DEFAULT_MULTIPLIER_DURATION = TUNING.DEFAULT_MULTIPLIER_DURATION;
 const DEFAULT_SHIELD_DURATION = TUNING.DEFAULT_SHIELD_DURATION;
 const DEFAULT_JUMP_SHOES_DURATION = TUNING.DEFAULT_JUMP_SHOES_DURATION;
+const DEFAULT_TIME_SLOW_DURATION = TUNING.DEFAULT_TIME_SLOW_DURATION;
+const DEFAULT_HOVERBOARD_DURATION = TUNING.DEFAULT_HOVERBOARD_DURATION;
+const DEFAULT_LASER_BLASTER_DURATION = TUNING.DEFAULT_LASER_BLASTER_DURATION;
 
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
@@ -532,6 +552,9 @@ export class RunnerEngine {
     multiplier: 0,
     shield: 0,
     jump_shoes: 0,
+    time_slow: 0,
+    hoverboard: 0,
+    laser_blaster: 0,
   };
   private armedBoosters: Record<BoosterKind, boolean> = {
     headstart: false,
@@ -544,6 +567,11 @@ export class RunnerEngine {
   private multiplierTimer = 0;
   private shieldTimer = 0;
   private jumpShoesTimer = 0;
+  private timeSlowTimer = 0;
+  private hoverboardTimer = 0;
+  private laserBlasterTimer = 0;
+  private blasterFireTimer = 0;
+  private blasterRecoil = 0;
   private turboTimer = 0;
   private surgeCharge = 0;
   private surgeTimer = 0;
@@ -552,6 +580,9 @@ export class RunnerEngine {
   private multiplierDuration: number = DEFAULT_MULTIPLIER_DURATION;
   private shieldDuration: number = DEFAULT_SHIELD_DURATION;
   private jumpShoesDuration: number = DEFAULT_JUMP_SHOES_DURATION;
+  private timeSlowDuration: number = DEFAULT_TIME_SLOW_DURATION;
+  private hoverboardDuration: number = DEFAULT_HOVERBOARD_DURATION;
+  private laserBlasterDuration: number = DEFAULT_LASER_BLASTER_DURATION;
   private postJetpackGrace = 0;
   private jetpackOrbAccum = 0;
   private nextOrbRushDist = TUNING.ORB_RUSH_INTERVAL_DIST;
@@ -850,7 +881,18 @@ export class RunnerEngine {
       this.hero.forms[allForms[i]].root.visible = true;
     }
     this.hero.setPowerVisuals(
-      { jetpack: true, magnet: true, shield: true, multiplier: true, jumpShoes: true, overdrive: true },
+      {
+        jetpack: true,
+        magnet: true,
+        shield: true,
+        multiplier: true,
+        jumpShoes: true,
+        overdrive: true,
+        timeSlow: true,
+        hoverboard: true,
+        laserBlaster: true,
+        blasterRecoil: 0,
+      },
       0
     );
     const bossKinds: BossKind[] = ['sentry', 'vilgax', 'kevin11', 'hex'];
@@ -864,6 +906,9 @@ export class RunnerEngine {
       'ramp',
       'drone',
       'rail_gap',
+      'saw_blade',
+      'spike_pit',
+      'shock_pylon',
     ];
     const colKinds: CollectibleKind[] = [
       'orb',
@@ -873,6 +918,9 @@ export class RunnerEngine {
       'magnet',
       'multiplier',
       'shield',
+      'time_slow',
+      'hoverboard',
+      'laser_blaster',
       'speed_pad',
       'mystery_box',
     ];
@@ -917,6 +965,10 @@ export class RunnerEngine {
         multiplier: this.multiplierTimer > 0,
         jumpShoes: this.jumpShoesTimer > 0,
         overdrive: this.surgeTimer > 0,
+        timeSlow: this.timeSlowTimer > 0,
+        hoverboard: this.hoverboardTimer > 0,
+        laserBlaster: this.laserBlasterTimer > 0,
+        blasterRecoil: this.blasterRecoil,
       },
       0
     );
@@ -1238,7 +1290,7 @@ export class RunnerEngine {
 
   public syncLoadout(config: {
     equippedHero: HeroForm;
-    upgrades: Record<PowerUpUpgradeKind, number>;
+    upgrades: Partial<Record<PowerUpUpgradeKind, number>>;
     armedBoosters: Record<BoosterKind, boolean>;
     equippedCosmetics?: EquippedCosmetics;
     bestScore?: number;
@@ -1260,13 +1312,26 @@ export class RunnerEngine {
     }
 
     this.equippedHero = config.equippedHero;
-    this.upgradeLevels = { ...config.upgrades };
+    this.upgradeLevels = {
+      jetpack: 0,
+      magnet: 0,
+      multiplier: 0,
+      shield: 0,
+      jump_shoes: 0,
+      time_slow: 0,
+      hoverboard: 0,
+      laser_blaster: 0,
+      ...config.upgrades,
+    };
     this.armedBoosters = { ...config.armedBoosters };
     this.jetpackDuration = getPowerUpDuration('jetpack', this.upgradeLevels.jetpack);
     this.magnetDuration = getPowerUpDuration('magnet', this.upgradeLevels.magnet);
     this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
     this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
+    this.timeSlowDuration = getPowerUpDuration('time_slow', this.upgradeLevels.time_slow);
+    this.hoverboardDuration = getPowerUpDuration('hoverboard', this.upgradeLevels.hoverboard);
+    this.laserBlasterDuration = getPowerUpDuration('laser_blaster', this.upgradeLevels.laser_blaster);
 
     if (config.equippedCosmetics && this.mats) {
       const skinItem = COSMETIC_CATALOG.find((c) => c.id === config.equippedCosmetics!.skin);
@@ -1520,6 +1585,9 @@ export class RunnerEngine {
     this.multiplierDuration = getPowerUpDuration('multiplier', this.upgradeLevels.multiplier);
     this.shieldDuration = getPowerUpDuration('shield', this.upgradeLevels.shield);
     this.jumpShoesDuration = getPowerUpDuration('jump_shoes', this.upgradeLevels.jump_shoes);
+    this.timeSlowDuration = getPowerUpDuration('time_slow', this.upgradeLevels.time_slow);
+    this.hoverboardDuration = getPowerUpDuration('hoverboard', this.upgradeLevels.hoverboard);
+    this.laserBlasterDuration = getPowerUpDuration('laser_blaster', this.upgradeLevels.laser_blaster);
 
     this.activeForm = this.equippedHero;
     this.previewForm = this.equippedHero;
@@ -1533,6 +1601,11 @@ export class RunnerEngine {
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
     this.jumpShoesTimer = 0;
+    this.timeSlowTimer = 0;
+    this.hoverboardTimer = 0;
+    this.laserBlasterTimer = 0;
+    this.blasterFireTimer = 0;
+    this.blasterRecoil = 0;
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
@@ -1576,7 +1649,18 @@ export class RunnerEngine {
     this.orbComboTimer = 0;
     this.hero.setForm(this.activeForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
+      {
+        jetpack: false,
+        magnet: false,
+        shield: false,
+        multiplier: false,
+        jumpShoes: false,
+        overdrive: false,
+        timeSlow: false,
+        hoverboard: false,
+        laserBlaster: false,
+        blasterRecoil: 0,
+      },
       0
     );
     this.hitstopTimer = 0;
@@ -1670,6 +1754,11 @@ export class RunnerEngine {
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
     this.jumpShoesTimer = 0;
+    this.timeSlowTimer = 0;
+    this.hoverboardTimer = 0;
+    this.laserBlasterTimer = 0;
+    this.blasterFireTimer = 0;
+    this.blasterRecoil = 0;
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
@@ -1712,7 +1801,18 @@ export class RunnerEngine {
     this.orbsAsHeatblast = 0;
     this.hero.setForm(this.previewForm);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
+      {
+        jetpack: false,
+        magnet: false,
+        shield: false,
+        multiplier: false,
+        jumpShoes: false,
+        overdrive: false,
+        timeSlow: false,
+        hoverboard: false,
+        laserBlaster: false,
+        blasterRecoil: 0,
+      },
       0
     );
     this.speedLines?.update(0, 0, 0x84ff4d);
@@ -1991,7 +2091,13 @@ export class RunnerEngine {
             ? this.multiplierTimer > 0
             : kind === 'jump_shoes'
               ? this.jumpShoesTimer > 0
-              : this.shieldTimer > 0;
+              : kind === 'time_slow'
+                ? this.timeSlowTimer > 0
+                : kind === 'hoverboard'
+                  ? this.hoverboardTimer > 0
+                  : kind === 'laser_blaster'
+                    ? this.laserBlasterTimer > 0
+                    : this.shieldTimer > 0;
 
     if (!fromBooster) {
       soundManager.play('transform');
@@ -2043,6 +2149,24 @@ export class RunnerEngine {
       this.hero.playTransformBurst?.(0xfacc15);
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xfacc15, 20, 9.5);
       this.particles.spawn(this.playerX, this.playerY + 1.05, 0, 0xfef08a, 12, 8);
+    } else if (kind === 'time_slow') {
+      this.timeSlowTimer = this.timeSlowDuration * techBoost;
+      this.hero.playTransformBurst?.(0x818cf8);
+      this.particles.spawn(this.playerX, this.playerY + 1.05, 0, 0x818cf8, 20, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x38bdf8, 14, 8.5);
+    } else if (kind === 'hoverboard') {
+      this.hoverboardTimer = this.hoverboardDuration * techBoost;
+      this.slideTimer = 0;
+      this.hero.playTransformBurst?.(0x65ff2e);
+      this.particles.spawn(this.playerX, this.playerY + 0.35, 0, 0x65ff2e, 22, 9.5);
+      this.particles.spawn(this.playerX, this.playerY + 0.4, 0, 0x22d3ee, 14, 8.5);
+    } else if (kind === 'laser_blaster') {
+      this.laserBlasterTimer = this.laserBlasterDuration * techBoost;
+      this.blasterFireTimer = 0.08;
+      this.blasterRecoil = 0;
+      this.hero.playTransformBurst?.(0xf43f5e);
+      this.particles.spawn(this.playerX, this.playerY + 1.15, 0, 0xf43f5e, 22, 10);
+      this.particles.spawn(this.playerX, this.playerY + 1.15, 0, 0xfacc15, 14, 8.5);
     } else {
       this.shieldTimer = this.shieldDuration * techBoost;
       this.hero.playTransformBurst?.(0x2dd4bf);
@@ -2296,6 +2420,12 @@ export class RunnerEngine {
       shieldDuration: this.shieldDuration,
       jumpShoesTimer: this.jumpShoesTimer,
       jumpShoesDuration: this.jumpShoesDuration,
+      timeSlowTimer: this.timeSlowTimer,
+      timeSlowDuration: this.timeSlowDuration,
+      hoverboardTimer: this.hoverboardTimer,
+      hoverboardDuration: this.hoverboardDuration,
+      laserBlasterTimer: this.laserBlasterTimer,
+      laserBlasterDuration: this.laserBlasterDuration,
       turboTimer: this.turboTimer,
       turboDuration: 2.2,
       scoreMultiplier: this.multiplierTimer > 0 ? 2 : 1,
@@ -2503,6 +2633,18 @@ export class RunnerEngine {
         this.airJumpsRemaining = 0;
       }
     }
+    if (this.timeSlowTimer > 0) {
+      this.timeSlowTimer = Math.max(0, this.timeSlowTimer - dt);
+    }
+    if (this.hoverboardTimer > 0) {
+      this.hoverboardTimer = Math.max(0, this.hoverboardTimer - dt);
+    }
+    if (this.laserBlasterTimer > 0) {
+      this.laserBlasterTimer = Math.max(0, this.laserBlasterTimer - dt);
+    }
+    if (this.blasterRecoil > 0) {
+      this.blasterRecoil = Math.max(0, this.blasterRecoil - dt * 5.2);
+    }
     if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
     if (this.surgeTimer > 0) {
       this.surgeTimer = Math.max(0, this.surgeTimer - dt);
@@ -2552,6 +2694,8 @@ export class RunnerEngine {
     const isFlying = this.jetpackTimer > 0;
     const isSurging = this.surgeTimer > 0;
     const isTurbo = this.turboTimer > 0;
+    const isTimeSlowed = this.timeSlowTimer > 0;
+    const isHoverboarding = this.hoverboardTimer > 0 && !isFlying;
     const scoreMult = this.multiplierTimer > 0 ? 2 : 1;
 
     if (isFlying) {
@@ -2584,12 +2728,18 @@ export class RunnerEngine {
                   ? 1.10
                   : 1.0;
     const jetBoost = isFlying ? (this.upgradeLevels.jetpack >= 5 ? 1.55 : 1.35) : 1.0;
+    const boardBoost = isHoverboarding
+      ? this.upgradeLevels.hoverboard >= 5
+        ? 1.22
+        : 1.15
+      : 1.0;
+    const timeSlowMult = isTimeSlowed ? 0.66 : 1.0;
     const surgeBoost = isSurging ? 1.14 : 1.0;
     const turboBoost = isTurbo ? 1.28 : 1.0;
     this.baseSpeed = rampSpeed;
     this.currentSpeed = THREE.MathUtils.damp(
       this.currentSpeed,
-      rampSpeed * formBoost * jetBoost * surgeBoost * turboBoost * reviveMult * dizzyMult,
+      rampSpeed * formBoost * jetBoost * boardBoost * surgeBoost * turboBoost * reviveMult * dizzyMult * timeSlowMult,
       5,
       dt
     );
@@ -2762,6 +2912,17 @@ export class RunnerEngine {
             soundManager.play('smash');
             this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 24, 11);
+          } else if (this.hoverboardTimer > 0) {
+            this.hoverboardTimer = 0;
+            this.invulnTimer = 1.05;
+            if (this.upgradeLevels.hoverboard >= 5) {
+              this.score += 120 * scoreMult;
+            }
+            this.hitstopTimer = 0.045;
+            this.shakeIntensity = 0.34;
+            soundManager.play('smash');
+            this.showNotice('HOVERBOARD SAVED YOU!', '#65ff2e', 1.4);
+            this.particles.spawn(this.playerX, this.playerY + 0.7, 0, 0x65ff2e, 24, 11);
           } else if (this.activeForm !== 'ben') {
             this.invulnTimer = 0.9;
             this.revertToBen(true);
@@ -2864,12 +3025,64 @@ export class RunnerEngine {
           : 4.5;
     const magnetDamp = this.magnetTimer > 0 && this.upgradeLevels.magnet >= 4 ? 22 : 15;
 
+    // Plumber Blaster: auto-zap hazards ahead in the current lane
+    if (this.laserBlasterTimer > 0 && !isFlying) {
+      this.blasterFireTimer -= dt;
+      if (this.blasterFireTimer <= 0) {
+        const blasterRange = this.upgradeLevels.laser_blaster >= 3 ? 28 : 20;
+        let bestIdx = -1;
+        let bestZ = -Infinity;
+        for (let i = 0; i < this.obstacles.length; i++) {
+          const obs = this.obstacles[i];
+          if (obs.smashed || obs.lane !== this.lane) continue;
+          if (obs.z >= -1.2 || obs.z <= -blasterRange) continue;
+          if (
+            obs.kind === 'low_barrier' ||
+            obs.kind === 'laser_gate' ||
+            obs.kind === 'drone' ||
+            obs.kind === 'saw_blade' ||
+            obs.kind === 'spike_pit' ||
+            obs.kind === 'shock_pylon'
+          ) {
+            if (obs.z > bestZ) {
+              bestZ = obs.z;
+              bestIdx = i;
+            }
+          }
+        }
+        if (bestIdx >= 0) {
+          const target = this.obstacles[bestIdx];
+          const ox = target.x;
+          const oy = Math.max(0.85, target.minY + 0.5);
+          const oz = target.z;
+          this.removeObstacleAt(bestIdx);
+          this.smashedCount += 1;
+          const zapPts = this.upgradeLevels.laser_blaster >= 4 ? 150 : 125;
+          this.score += zapPts * scoreMult;
+          if (this.upgradeLevels.laser_blaster >= 5) {
+            this.addSurgeCharge(4);
+          }
+          this.blasterRecoil = 1;
+          this.blasterFireTimer = this.upgradeLevels.laser_blaster >= 3 ? 0.36 : 0.52;
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
+          soundManager.play('smash', 1.24);
+          this.particles.spawn(this.playerX, this.playerY + 1.38, -0.5, 0xf43f5e, 6, 6);
+          this.particles.spawn(ox, oy, oz, 0xf43f5e, 18, 10.5);
+          this.particles.spawn(ox, oy + 0.1, oz, 0xfacc15, 10, 8.5);
+          this.particles.spawn(ox, oy, oz * 0.5, 0xf43f5e, 5, 4.5);
+        } else {
+          this.blasterFireTimer = 0.06;
+        }
+      }
+    }
+
     // Fixed-step physics + swept collision substeps (<= 1/60s each; 1 substep at 60 FPS)
     const { count: substeps, stepDt } = computePhysicsSubsteps(dt);
     const subStepZ = this.currentSpeed * stepDt;
     const subBaseElapsed = elapsed - dt;
     const prevTrainWarningLane = this.trainWarningLane;
     let nextTrainWarningLane: number | null = this.trainWarningLane;
+    const laneDamp = isTimeSlowed && this.upgradeLevels.time_slow >= 4 ? 21 : 17;
 
     for (let sub = 0; sub < substeps; sub++) {
       if (this.phase !== 'playing') return;
@@ -2882,7 +3095,7 @@ export class RunnerEngine {
       // Capture player X before lane damping for swept X checks & approach-side push direction
       const prevPlayerX = this.playerX;
       const targetX = LANE_X[this.lane];
-      this.playerX = THREE.MathUtils.damp(this.playerX, targetX, 17, stepDt);
+      this.playerX = THREE.MathUtils.damp(this.playerX, targetX, laneDamp, stepDt);
       if (Math.abs(this.playerX - targetX) < 0.08) {
         this.prevLane = this.lane;
       }
@@ -2947,6 +3160,22 @@ export class RunnerEngine {
           const pulse = 1 + Math.sin(subElapsed * 16 + o.id) * 0.18;
           o.beamMesh.scale.set(pulse, 1, pulse * 1.15);
           if (o.beamMesh.rotation) o.beamMesh.rotation.x += stepDt * 6;
+        } else if (o.kind === 'saw_blade' && o.z > -80) {
+          if (o.sawDisc?.rotation) {
+            o.sawDisc.rotation.z -= stepDt * 18;
+          }
+          if (o.sawCarriage) {
+            o.sawCarriage.position.x = Math.sin(subElapsed * 4.4 + o.id) * 0.34;
+          }
+        } else if (o.kind === 'spike_pit' && o.spikeArray?.scale && o.z > -80) {
+          const sp = 1 + Math.sin(subElapsed * 6.5 + o.id) * 0.08;
+          o.spikeArray.scale.set(1, sp, 1);
+        } else if (o.kind === 'shock_pylon' && o.pylonArcs && o.z > -80) {
+          const arcPulse = 1 + Math.sin(subElapsed * 22 + o.id) * 0.14;
+          for (let a = 0; a < o.pylonArcs.length; a++) {
+            const arc = o.pylonArcs[a];
+            arc.scale?.set(1, arcPulse, arcPulse);
+          }
         } else if (o.kind === 'hover_train' && !o.smashed && o.z > -75) {
           o.mesh.position.y = Math.sin(subElapsed * 3.2 + o.id) * 0.024;
         } else if (o.kind === 'moving_train' && !o.smashed) {
@@ -3288,6 +3517,15 @@ export class RunnerEngine {
             continue;
           }
 
+          // Galvan Hoverboard glides safely over open rail_gap pits!
+          if (isHoverboarding && o.kind === 'rail_gap') {
+            if (!o.nearMissAwarded) {
+              o.nearMissAwarded = true;
+              this.particles.spawn(this.playerX, 0.25, o.z, 0x22d3ee, 10, 6);
+            }
+            continue;
+          }
+
           // Brief post-shield / post-save invulnerability clears non-trains and vaults over trains/gaps
           if (this.invulnTimer > 0 || this.postJetpackGrace > 0) {
             if (isTrain) {
@@ -3462,6 +3700,50 @@ export class RunnerEngine {
             continue;
           }
 
+          // Active Galvan Hoverboard absorbs 1 crash and vaults cleanly!
+          if (this.hoverboardTimer > 0) {
+            this.hoverboardTimer = 0;
+            this.invulnTimer = 1.05;
+            this.slideTimer = 0;
+            if (isTrain) {
+              this.playerY = o.maxY + 0.1;
+              this.groundY = o.maxY;
+              this.velY = 5.5;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else if (o.kind === 'rail_gap') {
+              this.playerY = 0.35;
+              this.velY = 11.0;
+              this.isGrounded = false;
+              this.hero.wrapper.position.y = this.playerY;
+            } else {
+              this.removeObstacleAt(i);
+            }
+            if (this.upgradeLevels.hoverboard >= 3) {
+              for (let k = this.obstacles.length - 1; k >= 0; k--) {
+                const adj = this.obstacles[k];
+                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                  this.removeObstacleAt(k);
+                  if (k < i) {
+                    i -= 1;
+                  }
+                }
+              }
+            }
+            if (this.upgradeLevels.hoverboard >= 5) {
+              this.score += 120 * scoreMult;
+            }
+            this.hitstopTimer = 0.045;
+            this.shakeIntensity = 0.34;
+            soundManager.play('smash');
+            soundManager.triggerHaptic([26, 16, 36]);
+            this.showNotice('HOVERBOARD SAVED YOU!', '#65ff2e', 1.4);
+            this.particles.spawn(this.playerX, this.playerY + 0.6, 0, 0x65ff2e, 24, 11);
+            this.particles.spawn(this.playerX, this.playerY + 0.7, 0, 0x22d3ee, 14, 9);
+            this.emitHud();
+            continue;
+          }
+
           // Alien form absorbs impact as a shield!
           if (this.activeForm !== 'ben') {
             this.invulnTimer = 0.9;
@@ -3489,9 +3771,10 @@ export class RunnerEngine {
           return;
         }
 
-        // Near-miss check (Wildmutt widens dodge detection + doubles bonus)
+        // Near-miss check (Wildmutt & Chrono-Watch Lv3+ widen dodge detection)
         if (!o.nearMissAwarded && !isFlying && overlapZ && this.invulnTimer <= 0) {
-          const horizPad = this.activeForm === 'wildmutt' ? 0.35 : 0;
+          const timeSlowPad = isTimeSlowed && this.upgradeLevels.time_slow >= 3 ? 0.25 : 0;
+          const horizPad = (this.activeForm === 'wildmutt' ? 0.35 : 0) + timeSlowPad;
           const horizGap = Math.abs(this.playerX - o.x) - (playerHalfW + o.halfW);
           const closeHoriz =
             !overlapX &&
@@ -3616,10 +3899,16 @@ export class RunnerEngine {
             const comboMult = this.getComboMultiplier();
             this.coinsEarned += this.activeForm === 'heatblast' ? 2 : 1;
             const upgradeScoreBoost = this.activeForm === 'upgrade' ? 1.5 : 1.0;
+            const chronoOrbMult = isTimeSlowed && this.upgradeLevels.time_slow >= 5 ? 1.3 : 1.0;
             const multMastery =
               this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 5 ? 25 : 0;
             this.score +=
-              Math.round((TUNING.ORB_BASE_SCORE * upgradeScoreBoost + multMastery) * scoreMult * comboMult);
+              Math.round(
+                (TUNING.ORB_BASE_SCORE * upgradeScoreBoost + multMastery) *
+                  scoreMult *
+                  comboMult *
+                  chronoOrbMult
+              );
             const multSurge =
               this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
             this.addSurgeCharge(multSurge);
@@ -3664,6 +3953,9 @@ export class RunnerEngine {
                 'multiplier',
                 'shield',
                 'jump_shoes',
+                'time_slow',
+                'hoverboard',
+                'laser_blaster',
               ];
               const pu = puList[Math.floor(this.runRng() * puList.length)];
               this.activatePowerUp(pu, false);
@@ -3704,6 +3996,10 @@ export class RunnerEngine {
         multiplier: this.multiplierTimer > 0,
         jumpShoes: this.jumpShoesTimer > 0,
         overdrive: isSurging,
+        timeSlow: isTimeSlowed,
+        hoverboard: isHoverboarding,
+        laserBlaster: this.laserBlasterTimer > 0,
+        blasterRecoil: this.blasterRecoil,
         isGrounded: this.isGrounded,
         velY: this.velY,
       },
@@ -3711,7 +4007,17 @@ export class RunnerEngine {
     );
 
     const accentHex = isSurging ? 0xfacc15 : this.getFormAccentHex(this.activeForm);
-    this.heroLight.color.setHex(isFlying ? 0xfb923c : accentHex);
+    this.heroLight.color.setHex(
+      isFlying
+        ? 0xfb923c
+        : isTimeSlowed
+          ? 0x818cf8
+          : isHoverboarding
+            ? 0x22d3ee
+            : this.laserBlasterTimer > 0
+              ? 0xf43f5e
+              : accentHex
+    );
     this.heroLight.position.set(this.playerX, this.playerY + 1.5, 0.8);
     this.heroLight.intensity = isSurging ? 2.0 : isFlying ? 2.2 : 1.7;
 
@@ -3719,10 +4025,14 @@ export class RunnerEngine {
       ? 0.8
       : isFlying
         ? 0.88
-        : isTurbo || this.activeForm === 'xlr8'
+        : isTurbo || isHoverboarding || this.activeForm === 'xlr8'
           ? 0.72
           : Math.max(0, Math.min(0.6, (this.currentSpeed - 23) / 18));
-    this.speedLines.update(dt, lineIntensity, isFlying ? 0x7dd3fc : accentHex);
+    this.speedLines.update(
+      dt,
+      lineIntensity,
+      isFlying ? 0x7dd3fc : isTimeSlowed ? 0x818cf8 : isHoverboarding ? 0x22d3ee : accentHex
+    );
 
     const dizzyIntensity = this.dizzyTimer > 0 ? Math.min(1, this.dizzyTimer / 0.45) : 0;
     const doubleJumpSpin =
@@ -3742,7 +4052,8 @@ export class RunnerEngine {
       dizzyIntensity,
       this.dizzyDir,
       this.velY,
-      doubleJumpSpin
+      doubleJumpSpin,
+      isHoverboarding
     );
 
     if (this.effectiveQuality === 'high') {
@@ -3758,10 +4069,17 @@ export class RunnerEngine {
         if (Math.random() < dt * 18) {
           this.particles.spawn(this.playerX, this.playerY + 1.0, 0.55, accentHex, 1, 5.2, 0.12);
         }
+      } else if (isHoverboarding && Math.random() < dt * 28) {
+        this.particles.spawn(this.playerX, this.playerY + 0.14, 0.45, 0x22d3ee, 2, 4.2, 0.2);
+        this.particles.spawn(this.playerX, this.playerY + 0.14, 0.5, 0x65ff2e, 1, 3.6, 0.18);
       } else if (isSliding && Math.random() < dt * 24) {
         this.particles.spawn(this.playerX, this.playerY + 0.12, 0.35, 0xfacc15, 1, 3.2);
       } else if (this.jumpShoesTimer > 0 && Math.random() < dt * 20) {
         this.particles.spawn(this.playerX, this.playerY + 0.18, 0.3, 0xa3ff33, 2, 3.4);
+      } else if (this.laserBlasterTimer > 0 && Math.random() < dt * 16) {
+        this.particles.spawn(this.playerX, this.playerY + 1.35, 0.2, 0xf43f5e, 1, 3.4);
+      } else if (isTimeSlowed && Math.random() < dt * 16) {
+        this.particles.spawn(this.playerX, this.playerY + 1.05, 0.35, 0x818cf8, 1, 3.0);
       } else if (this.magnetTimer > 0 && Math.random() < dt * 16) {
         this.particles.spawn(this.playerX, this.playerY + 1.05, 0.35, 0x38bdf8, 1, 3.6);
       } else if (this.multiplierTimer > 0 && Math.random() < dt * 16) {
@@ -3865,6 +4183,11 @@ export class RunnerEngine {
     this.multiplierTimer = 0;
     this.shieldTimer = 0;
     this.jumpShoesTimer = 0;
+    this.timeSlowTimer = 0;
+    this.hoverboardTimer = 0;
+    this.laserBlasterTimer = 0;
+    this.blasterFireTimer = 0;
+    this.blasterRecoil = 0;
     this.turboTimer = 0;
     this.surgeTimer = 0;
     this.doubleJumpSpinTimer = 0;
@@ -3888,19 +4211,37 @@ export class RunnerEngine {
     );
     this.speedLines?.update(0, 0, 0x84ff4d);
     this.hero.setPowerVisuals(
-      { jetpack: false, magnet: false, shield: false, multiplier: false, jumpShoes: false, overdrive: false },
+      {
+        jetpack: false,
+        magnet: false,
+        shield: false,
+        multiplier: false,
+        jumpShoes: false,
+        overdrive: false,
+        timeSlow: false,
+        hoverboard: false,
+        laserBlaster: false,
+        blasterRecoil: 0,
+      },
       this.clock.elapsedTime
     );
     this.hero.wrapper.visible = true;
-    this.hitstopTimer = cause === 'moving_train' || cause === 'boss_laser' ? 0.095 : cause === 'rail_gap' ? 0.05 : 0.08;
+    this.hitstopTimer =
+      cause === 'moving_train' || cause === 'boss_laser' || cause === 'shock_pylon'
+        ? 0.095
+        : cause === 'rail_gap'
+          ? 0.05
+          : 0.08;
     this.shakeIntensity =
       cause === 'moving_train'
         ? 0.92
         : cause === 'boss_laser'
           ? 0.88
-          : cause === 'rail_gap'
-            ? 0.58
-            : 0.74;
+          : cause === 'shock_pylon'
+            ? 0.82
+            : cause === 'rail_gap'
+              ? 0.58
+              : 0.74;
     this.phase = 'dying';
     this.deathElapsed = 0;
     this.deathCause = cause;
@@ -3919,19 +4260,28 @@ export class RunnerEngine {
     this.deathDriftX =
       cause === 'rail_gap'
         ? 0
-        : cause === 'low_barrier'
+        : cause === 'saw_blade'
           ? this.deathFallDir *
-            (nextVariant === 3 ? 0.72 : nextVariant === 2 ? 0.28 : nextVariant === 1 ? 0.68 : 0.48)
-          : cause === 'drone'
-            ? this.deathFallDir * (nextVariant === 3 ? 0.24 : nextVariant === 2 ? 0.36 : 0.46)
-            : cause === 'moving_train' || cause === 'boss_laser'
+            (nextVariant === 3 ? 0.34 : nextVariant === 2 ? 0.72 : nextVariant === 1 ? 0.42 : 0.56)
+          : cause === 'spike_pit'
+            ? this.deathFallDir *
+              (nextVariant === 3 ? 0.58 : nextVariant === 2 ? 0.36 : nextVariant === 1 ? 0.22 : 0.30)
+            : cause === 'shock_pylon'
               ? this.deathFallDir *
-                (nextVariant === 3 ? 0.26 : nextVariant === 2 ? 0.68 : nextVariant === 1 ? 0.54 : 0.36)
-              : cause === 'laser_gate'
+                (nextVariant === 3 ? 0.44 : nextVariant === 2 ? 0.18 : nextVariant === 1 ? 0.52 : 0.28)
+              : cause === 'low_barrier'
                 ? this.deathFallDir *
-                  (nextVariant === 3 ? 0.32 : nextVariant === 2 ? 0.16 : nextVariant === 1 ? 0.42 : 0.2)
-                : this.deathFallDir *
-                  (nextVariant === 3 ? 0.62 : nextVariant === 2 ? 0.3 : nextVariant === 1 ? 0.56 : 0.25);
+                  (nextVariant === 3 ? 0.72 : nextVariant === 2 ? 0.28 : nextVariant === 1 ? 0.68 : 0.48)
+                : cause === 'drone'
+                  ? this.deathFallDir * (nextVariant === 3 ? 0.24 : nextVariant === 2 ? 0.36 : 0.46)
+                  : cause === 'moving_train' || cause === 'boss_laser'
+                    ? this.deathFallDir *
+                      (nextVariant === 3 ? 0.26 : nextVariant === 2 ? 0.68 : nextVariant === 1 ? 0.54 : 0.36)
+                    : cause === 'laser_gate'
+                      ? this.deathFallDir *
+                        (nextVariant === 3 ? 0.32 : nextVariant === 2 ? 0.16 : nextVariant === 1 ? 0.42 : 0.2)
+                      : this.deathFallDir *
+                        (nextVariant === 3 ? 0.62 : nextVariant === 2 ? 0.3 : nextVariant === 1 ? 0.56 : 0.25);
     this.deathSparkAccum = 0;
     soundManager.play('crash');
     soundManager.triggerHaptic([45, 30, 75]);
@@ -3944,6 +4294,21 @@ export class RunnerEngine {
       this.heroLight.intensity = 3.2;
       this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x38bdf8, 28, 12);
       this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0xef4444, 14, 9);
+    } else if (cause === 'shock_pylon') {
+      this.heroLight.color.setHex(0xe879f9);
+      this.heroLight.intensity = 3.4;
+      this.particles.spawn(this.playerX, this.playerY + 1.15, 0, 0xe879f9, 26, 12.5);
+      this.particles.spawn(this.playerX, this.playerY + 1.0, 0, 0x38bdf8, 18, 10.5);
+    } else if (cause === 'saw_blade') {
+      this.heroLight.color.setHex(0xf97316);
+      this.heroLight.intensity = 3.0;
+      this.particles.spawn(this.playerX, this.playerY + 0.7, 0, 0xf97316, 26, 12);
+      this.particles.spawn(this.playerX, this.playerY + 0.8, 0, 0xfacc15, 16, 10);
+    } else if (cause === 'spike_pit') {
+      this.heroLight.color.setHex(0x10b981);
+      this.heroLight.intensity = 2.6;
+      this.particles.spawn(this.playerX, this.playerY + 0.5, 0, 0x10b981, 22, 10);
+      this.particles.spawn(this.playerX, this.playerY + 0.6, 0, 0x22d3ee, 14, 8.5);
     } else if (cause === 'boss_laser') {
       this.heroLight.color.setHex(0xf97316);
       this.heroLight.intensity = 3.6;
@@ -4050,8 +4415,32 @@ export class RunnerEngine {
                       : alt
                         ? 1.95
                         : 1.15
-                  : 0;
-    // Pause knockback briefly during cab-face/windshield splat before peeling back
+                  : cause === 'saw_blade'
+                    ? variant === 3
+                      ? 1.85
+                      : variant === 2
+                        ? 2.45
+                        : variant === 1
+                          ? 2.55
+                          : 2.2
+                    : cause === 'spike_pit'
+                      ? variant === 3
+                        ? 1.95
+                        : variant === 2
+                          ? 1.55
+                          : variant === 1
+                            ? 1.8
+                            : 1.35
+                      : cause === 'shock_pylon'
+                        ? variant === 3
+                          ? 1.75
+                          : variant === 2
+                            ? 1.25
+                            : variant === 1
+                              ? 2.15
+                              : 1.45
+                        : 0;
+    // Pause knockback briefly during cab-face/windshield splat or saw-rim snag before peeling back
     const knockP =
       cause === 'hover_train' && variant === 0
         ? p < 0.13
@@ -4061,7 +4450,11 @@ export class RunnerEngine {
           ? p < 0.20
             ? 0
             : (p - 0.20) / 0.80
-          : p;
+          : cause === 'saw_blade' && variant === 0
+            ? p < 0.14
+              ? 0
+              : (p - 0.14) / 0.86
+            : p;
     const knockEase = 1 - Math.pow(1 - knockP, 2.5);
     this.deathKnockZ = knockTargetZ * knockEase;
     const currentX = THREE.MathUtils.clamp(
@@ -4093,6 +4486,22 @@ export class RunnerEngine {
         const dropT = Math.min(1, (p - 0.42) / 0.30);
         currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
       }
+    } else if (cause === 'shock_pylon') {
+      if (variant === 3) {
+        const dropT = p < 0.36 ? 0 : Math.min(1, (p - 0.36) / 0.32);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (variant === 2) {
+        const dropT = p < 0.34 ? 0 : Math.min(1, (p - 0.34) / 0.32);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (alt) {
+        const dropT = p < 0.24 ? 0 : Math.min(1, (p - 0.24) / 0.40);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (p < 0.40) {
+        currentY = this.deathStartY;
+      } else {
+        const dropT = Math.min(1, (p - 0.40) / 0.30);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      }
     } else if (cause === 'boss_laser') {
       if (variant === 2) {
         const fallT = Math.min(1, p / 0.56);
@@ -4118,7 +4527,19 @@ export class RunnerEngine {
             ? 0.50
             : cause === 'drone' && variant === 2
               ? 0.50
-              : 0.48;
+              : cause === 'saw_blade'
+                ? variant === 3
+                  ? 0.68
+                  : variant === 1
+                    ? 0.50
+                    : 0.52
+                : cause === 'spike_pit'
+                  ? variant === 2
+                    ? 0.56
+                    : variant === 0
+                      ? 0.54
+                      : 0.52
+                  : 0.48;
       const fallT = Math.min(1, p / fallDur);
       currentY = THREE.MathUtils.lerp(this.deathStartY, 0, fallT * fallT);
     }
@@ -4153,25 +4574,45 @@ export class RunnerEngine {
             : alt
               ? 0.64
               : 0.72
-        : cause === 'boss_laser'
+        : cause === 'shock_pylon'
           ? variant === 3
-            ? 0.66
-            : 0.56
-          : cause === 'rail_gap'
-            ? 0.56
-            : cause === 'moving_train'
-              ? variant === 3
-                ? 0.58
-                : 0.54
-              : cause === 'low_barrier'
+            ? 0.68
+            : variant === 2
+              ? 0.66
+              : alt
+                ? 0.64
+                : 0.70
+          : cause === 'boss_laser'
+            ? variant === 3
+              ? 0.66
+              : 0.56
+            : cause === 'rail_gap'
+              ? 0.56
+              : cause === 'saw_blade'
                 ? variant === 3
-                  ? 0.50
-                  : 0.46
-                : cause === 'drone'
-                  ? variant === 3
-                    ? 0.72
-                    : 0.50
-                  : 0.48;
+                  ? 0.68
+                  : variant === 1
+                    ? 0.50
+                    : 0.52
+                : cause === 'spike_pit'
+                  ? variant === 2
+                    ? 0.56
+                    : variant === 0
+                      ? 0.54
+                      : 0.52
+                  : cause === 'moving_train'
+                    ? variant === 3
+                      ? 0.58
+                      : 0.54
+                    : cause === 'low_barrier'
+                      ? variant === 3
+                        ? 0.50
+                        : 0.46
+                      : cause === 'drone'
+                        ? variant === 3
+                          ? 0.72
+                          : 0.50
+                        : 0.48;
     if (!this.deathSlamDone && p >= slamP) {
       this.deathSlamDone = true;
       if (cause === 'rail_gap') {
@@ -4180,7 +4621,7 @@ export class RunnerEngine {
         this.particles.spawn(currentX, 0.2, 0, 0x94a3b8, 18, 6.2);
         this.particles.spawn(currentX, 0.25, 0, 0xff2d20, 10, 5.8);
       } else {
-        const heavy = cause === 'moving_train' || cause === 'boss_laser';
+        const heavy = cause === 'moving_train' || cause === 'boss_laser' || cause === 'shock_pylon';
         soundManager.playSlamThud(heavy);
         this.shakeIntensity = Math.max(this.shakeIntensity, heavy ? 0.58 : 0.44);
         this.particles.spawn(currentX, 0.2, this.deathKnockZ, 0x94a3b8, heavy ? 32 : 24, heavy ? 10.5 : 8.2);
@@ -4191,11 +4632,15 @@ export class RunnerEngine {
           this.deathKnockZ,
           cause === 'laser_gate'
             ? 0x38bdf8
-            : cause === 'boss_laser'
-              ? 0xfb923c
-              : cause === 'low_barrier'
-                ? 0xfacc15
-                : 0xef4444,
+            : cause === 'shock_pylon'
+              ? 0xe879f9
+              : cause === 'saw_blade' || cause === 'boss_laser'
+                ? 0xf97316
+                : cause === 'spike_pit'
+                  ? 0x10b981
+                  : cause === 'low_barrier'
+                    ? 0xfacc15
+                    : 0xef4444,
           heavy ? 24 : 18,
           heavy ? 11.5 : 9.2
         );
@@ -4203,14 +4648,23 @@ export class RunnerEngine {
     }
 
     // High-voltage electrocution strobe & airborne spark/smoke trail
-    if (cause === 'laser_gate' && p < 0.46) {
-      this.heroLight.color.setHex(Math.sin(elapsed * 52) > 0 ? 0x38bdf8 : 0xef4444);
+    if ((cause === 'laser_gate' || cause === 'shock_pylon') && p < 0.46) {
+      this.heroLight.color.setHex(
+        Math.sin(elapsed * 52) > 0 ? 0x38bdf8 : cause === 'shock_pylon' ? 0xe879f9 : 0xef4444
+      );
       this.heroLight.position.set(currentX, currentY + 1.2, this.deathKnockZ + 0.5);
       this.heroLight.intensity = 2.8 + Math.sin(elapsed * 65) * 1.0;
       this.deathSparkAccum += dt;
       if (this.deathSparkAccum >= 0.05) {
         this.deathSparkAccum = 0;
-        this.particles.spawn(currentX, currentY + 1.0, this.deathKnockZ, 0x38bdf8, 6, 7.2);
+        this.particles.spawn(
+          currentX,
+          currentY + 1.0,
+          this.deathKnockZ,
+          cause === 'shock_pylon' && Math.sin(elapsed * 40) > 0 ? 0xe879f9 : 0x38bdf8,
+          6,
+          7.2
+        );
       }
     } else {
       this.heroLight.position.set(currentX, Math.max(0.4, currentY + 1.1), this.deathKnockZ + 0.6);
@@ -4235,7 +4689,13 @@ export class RunnerEngine {
             currentX,
             Math.max(0.32, currentY + 0.65),
             this.deathKnockZ,
-            cause === 'boss_laser' ? 0xfb923c : 0xff2d20,
+            cause === 'boss_laser' || cause === 'saw_blade'
+              ? 0xfb923c
+              : cause === 'spike_pit'
+                ? 0x10b981
+                : cause === 'shock_pylon'
+                  ? 0xe879f9
+                  : 0xff2d20,
             3,
             5.6
           );
@@ -4293,12 +4753,14 @@ export class RunnerEngine {
           ? 6.9
           : cause === 'laser_gate'
             ? 5.2
-            : 6.0;
+            : cause === 'shock_pylon'
+              ? 5.55
+              : 6.0;
       const radius = baseRadius - orbitEase * 0.85;
       const lowHeight =
         cause === 'moving_train' || cause === 'boss_laser'
           ? 2.85 - orbitEase * 0.85
-          : cause === 'laser_gate'
+          : cause === 'laser_gate' || cause === 'shock_pylon'
             ? 2.35 - orbitEase * 0.65
             : 2.65 - orbitEase * 0.78;
       _camTarget.set(
@@ -4660,7 +5122,15 @@ export class RunnerEngine {
           this.playerX,
           this.deathCause === 'rail_gap' ? 0.15 : 0.3,
           this.deathKnockZ,
-          this.deathCause === 'laser_gate' ? 0x38bdf8 : 0xff2d20,
+          this.deathCause === 'laser_gate'
+            ? 0x38bdf8
+            : this.deathCause === 'shock_pylon'
+              ? 0xe879f9
+              : this.deathCause === 'saw_blade'
+                ? 0xfb923c
+                : this.deathCause === 'spike_pit'
+                  ? 0x10b981
+                  : 0xff2d20,
           3,
           3.4
         );

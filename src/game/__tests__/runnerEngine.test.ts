@@ -1567,6 +1567,9 @@ describe('RunnerEngine collision & substepping fixes', () => {
       'drone',
       'rail_gap',
       'boss_laser',
+      'saw_blade',
+      'spike_pit',
+      'shock_pylon',
     ];
     for (let i = 0; i < 24; i++) {
       internal.phase = 'playing';
@@ -1928,6 +1931,137 @@ describe('RunnerEngine collision & substepping fixes', () => {
     expect(internal.deathOverloadTriggered).toBe(false);
     expect(internal.mats.omniGlow.emissiveIntensity).toBe(1.35);
     expect(internal.mats.omnitrixDial.emissiveIntensity).toBe(0.85);
+
+    engine.dispose();
+  });
+
+  it('activates Chrono-Watch slow-mo, Hoverboard pit-glide & crash save, and Plumber Blaster auto-zap', () => {
+    const container = installDomEnv();
+    let latestHud!: HudSnapshot;
+    const engine = new RunnerEngine(container, (snap) => {
+      latestHud = snap;
+    });
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      playerX: number;
+      playerY: number;
+      currentSpeed: number;
+      timeSlowTimer: number;
+      hoverboardTimer: number;
+      laserBlasterTimer: number;
+      blasterFireTimer: number;
+      invulnTimer: number;
+      hitstopTimer: number;
+      smashedCount: number;
+      obstacles: Array<{
+        id: number;
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (x?: number, y?: number, z?: number) => void; z?: number }; visible: boolean };
+      }>;
+      collectibles: unknown[];
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkTrap = (id: number, kind: string, z = 0, halfZ = 0.42, maxY = 1.18) => ({
+      id,
+      kind,
+      lane: 1,
+      x: 0,
+      z,
+      prevZ: z,
+      halfW: 0.88,
+      halfZ,
+      minY: 0,
+      maxY,
+      smashed: false,
+      nearMissAwarded: false,
+      speedOffset: 0,
+      mesh: { position: { set() {}, z }, visible: true },
+    });
+
+    // 1. Chrono-Watch slows currentSpeed below baseSpeed
+    internal.phase = 'playing';
+    internal.obstacles = [];
+    internal.collectibles = [];
+    internal.timeSlowTimer = 5.0;
+    for (let i = 0; i < 30; i++) {
+      internal.updatePlaying(0.05, i * 0.05);
+    }
+    expect(internal.currentSpeed).toBeLessThan(15);
+    expect(latestHud.timeSlowTimer).toBeGreaterThan(0);
+    internal.timeSlowTimer = 0;
+
+    // 2. Hoverboard glides safely across rail_gap pits and absorbs 1 fatal trap hit
+    internal.hoverboardTimer = 8.0;
+    internal.obstacles = [mkTrap(1, 'rail_gap', 0, 2.2, 0.05)];
+    internal.updatePlaying(0.02, 2.0);
+    expect(internal.phase).toBe('playing');
+    expect(internal.hoverboardTimer).toBeGreaterThan(7.5);
+
+    internal.obstacles = [mkTrap(2, 'saw_blade', 0, 0.42, 1.18)];
+    internal.updatePlaying(0.02, 2.1);
+    expect(internal.phase).toBe('playing');
+    expect(internal.hoverboardTimer).toBe(0);
+    expect(internal.invulnTimer).toBeGreaterThan(0.8);
+
+    // 3. Plumber Blaster auto-zaps saw_blade, spike_pit, and shock_pylon ahead in lane
+    internal.hitstopTimer = 0;
+    internal.invulnTimer = 0;
+    internal.laserBlasterTimer = 6.0;
+    internal.blasterFireTimer = 0;
+    internal.smashedCount = 0;
+    internal.obstacles = [
+      mkTrap(3, 'saw_blade', -6, 0.42, 1.18),
+      mkTrap(4, 'spike_pit', -10, 1.15, 0.96),
+      mkTrap(5, 'shock_pylon', -14, 0.42, 2.88),
+    ];
+    for (let i = 0; i < 3; i++) {
+      internal.blasterFireTimer = 0;
+      internal.updatePlaying(0.02, 3.0 + i * 0.05);
+    }
+    expect(internal.obstacles).toHaveLength(0);
+    expect(internal.smashedCount).toBe(3);
+
+    engine.dispose();
+  });
+
+  it('completes death animation and enters revivePrompt for saw_blade, spike_pit, and shock_pylon', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      deathSlamDone: boolean;
+      triggerCrash: (cause?: string) => void;
+      updateDying: (dt: number, elapsed: number) => void;
+    };
+
+    for (const cause of ['saw_blade', 'spike_pit', 'shock_pylon'] as const) {
+      engine.startRun();
+      internal.phase = 'playing';
+      internal.triggerCrash(cause);
+      expect(internal.phase).toBe('dying');
+      for (let step = 0; step < 40 && internal.phase === 'dying'; step++) {
+        internal.updateDying(0.05, step * 0.05);
+      }
+      expect(internal.deathSlamDone).toBe(true);
+      expect(internal.phase).toBe('revivePrompt');
+    }
 
     engine.dispose();
   });

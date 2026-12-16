@@ -96,6 +96,24 @@ const UPGRADE_META: Record<
     icon: 'jump_shoes',
     accent: '#a3ff33',
   },
+  time_slow: {
+    name: 'Chrono-Watch',
+    desc: 'Slows track & hazard speed while keeping lane dodges crisp.',
+    icon: 'time_slow',
+    accent: '#818cf8',
+  },
+  hoverboard: {
+    name: 'Galvan Hoverboard',
+    desc: 'Glides over open track pits, boosts speed, and absorbs 1 crash.',
+    icon: 'hoverboard',
+    accent: '#22d3ee',
+  },
+  laser_blaster: {
+    name: 'Plumber Blaster',
+    desc: 'Twin plasma cannons auto-zap obstacles ahead in your lane.',
+    icon: 'laser_blaster',
+    accent: '#f43f5e',
+  },
 };
 
 const BOOSTER_ICONS: Record<BoosterKind, AnimatedIconName> = {
@@ -382,7 +400,16 @@ export const ShopModal = memo(function ShopModal({
                 })}
 
               {activeTab === 'upgrades' &&
-                (['jetpack', 'jump_shoes', 'magnet', 'multiplier', 'shield'] as const).map((kind) => {
+                ([
+                  'jetpack',
+                  'jump_shoes',
+                  'magnet',
+                  'multiplier',
+                  'shield',
+                  'time_slow',
+                  'hoverboard',
+                  'laser_blaster',
+                ] as const).map((kind) => {
                   const meta = UPGRADE_META[kind];
                   const level = progression.upgrades[kind];
                   const maxed = level >= MAX_UPGRADE_LEVEL;
@@ -401,13 +428,14 @@ export const ShopModal = memo(function ShopModal({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                           <div
-                            className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-2"
+                            className="w-14 h-14 shrink-0 rounded-xl bg-[#0c1621] border flex items-center justify-center p-1"
                             style={{ borderColor: `${meta.accent}55` }}
                           >
                             <AnimatedIcon
                               name={meta.icon}
                               alt={meta.name}
                               lazy
+                              preferGif
                               className="w-full h-full object-contain"
                             />
                           </div>

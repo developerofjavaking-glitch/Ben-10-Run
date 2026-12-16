@@ -116,6 +116,12 @@ const INITIAL_HUD: HudSnapshot = {
   shieldDuration: 14,
   jumpShoesTimer: 0,
   jumpShoesDuration: 9.5,
+  timeSlowTimer: 0,
+  timeSlowDuration: 7,
+  hoverboardTimer: 0,
+  hoverboardDuration: 10,
+  laserBlasterTimer: 0,
+  laserBlasterDuration: 8,
   turboTimer: 0,
   turboDuration: 2.2,
   scoreMultiplier: 1,
@@ -245,6 +251,27 @@ const POWERUP_META: Record<
     desc: 'Double Jump + High Leap',
     icon: 'jump_shoes',
     accent: '#a3ff33',
+  },
+  time_slow: {
+    label: 'Chrono-Watch',
+    shortLabel: 'Chrono',
+    desc: 'Slows World Time',
+    icon: 'time_slow',
+    accent: '#818cf8',
+  },
+  hoverboard: {
+    label: 'Hoverboard',
+    shortLabel: 'Board',
+    desc: 'Pit Glide + Shield',
+    icon: 'hoverboard',
+    accent: '#22d3ee',
+  },
+  laser_blaster: {
+    label: 'Plumber Blaster',
+    shortLabel: 'Blaster',
+    desc: 'Auto-Zaps Traps',
+    icon: 'laser_blaster',
+    accent: '#f43f5e',
   },
   turbo: {
     label: 'Turbo Boost',
@@ -1128,6 +1155,27 @@ export default function App() {
       kind: 'jump_shoes',
       timer: hud.jumpShoesTimer,
       duration: hud.jumpShoesDuration,
+    });
+  }
+  if (hud.timeSlowTimer > 0) {
+    activePowerUps.push({
+      kind: 'time_slow',
+      timer: hud.timeSlowTimer,
+      duration: hud.timeSlowDuration,
+    });
+  }
+  if (hud.hoverboardTimer > 0) {
+    activePowerUps.push({
+      kind: 'hoverboard',
+      timer: hud.hoverboardTimer,
+      duration: hud.hoverboardDuration,
+    });
+  }
+  if (hud.laserBlasterTimer > 0) {
+    activePowerUps.push({
+      kind: 'laser_blaster',
+      timer: hud.laserBlasterTimer,
+      duration: hud.laserBlasterDuration,
     });
   }
   if (hud.turboTimer > 0) {

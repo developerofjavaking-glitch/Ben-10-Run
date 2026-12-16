@@ -1,4 +1,12 @@
 import { useId } from 'react';
+import hoverboardGif from '../assets/gif/hoverboard.gif';
+import jetpackGif from '../assets/gif/jetpack.gif';
+import jumpShoesGif from '../assets/gif/jump_shoes.gif';
+import laserBlasterGif from '../assets/gif/laser_blaster.gif';
+import magnetGif from '../assets/gif/magnet.gif';
+import multiplierGif from '../assets/gif/multiplier.gif';
+import shieldGif from '../assets/gif/shield.gif';
+import timeSlowGif from '../assets/gif/time_slow.gif';
 
 export type AnimatedIconName =
   | 'badge'
@@ -8,8 +16,10 @@ export type AnimatedIconName =
   | 'gift'
   | 'headstart'
   | 'heatblast'
+  | 'hoverboard'
   | 'jetpack'
   | 'jump_shoes'
+  | 'laser_blaster'
   | 'lock'
   | 'magnet'
   | 'mission'
@@ -23,21 +33,37 @@ export type AnimatedIconName =
   | 'sparkle'
   | 'speed'
   | 'surge'
+  | 'time_slow'
   | 'trophy'
   | 'xlr8';
+
+const GIF_ICONS: Partial<Record<AnimatedIconName, string>> = {
+  jetpack: jetpackGif,
+  jump_shoes: jumpShoesGif,
+  magnet: magnetGif,
+  multiplier: multiplierGif,
+  shield: shieldGif,
+  time_slow: timeSlowGif,
+  hoverboard: hoverboardGif,
+  laser_blaster: laserBlasterGif,
+};
 
 interface AnimatedIconProps {
   name: AnimatedIconName;
   alt: string;
   className?: string;
   lazy?: boolean;
+  preferGif?: boolean;
 }
 
 export function AnimatedIcon({
   name,
   alt,
   className = '',
+  lazy = false,
+  preferGif = false,
 }: AnimatedIconProps) {
+  const gifSrc = preferGif ? GIF_ICONS[name] : undefined;
   const uid = useId().replace(/:/g, '');
   const g1 = `${uid}-a`;
   const g2 = `${uid}-b`;
@@ -45,6 +71,20 @@ export function AnimatedIcon({
   const ariaProps = alt
     ? ({ role: 'img', 'aria-label': alt } as const)
     : ({ 'aria-hidden': true } as const);
+
+  if (gifSrc) {
+    return (
+      <img
+        src={gifSrc}
+        alt={alt}
+        loading={lazy ? 'lazy' : 'eager'}
+        decoding="async"
+        draggable={false}
+        className={className}
+        {...(!alt ? { 'aria-hidden': true } : {})}
+      />
+    );
+  }
 
   switch (name) {
     case 'omnitrix':
@@ -352,6 +392,65 @@ export function AnimatedIcon({
             <path d="M32 72 L42 68 L52 72 L62 68" fill="none" stroke="#a3ff33" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
             <path d="M22 36 L14 28 M24 44 L14 40" stroke="#84ff4d" strokeWidth="2.6" strokeLinecap="round" />
           </g>
+        </svg>
+      );
+
+    case 'time_slow':
+      return (
+        <svg viewBox="0 0 96 96" className={className} {...ariaProps}>
+          <defs>
+            <linearGradient id={g1} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#a5b4fc" />
+              <stop offset="55%" stopColor="#6366f1" />
+              <stop offset="100%" stopColor="#312e81" />
+            </linearGradient>
+          </defs>
+          <circle cx="48" cy="48" r="42" fill="#0c1026" stroke="#818cf8" strokeWidth="3.5" />
+          <circle cx="48" cy="48" r="32" fill="none" stroke="#38bdf8" strokeOpacity="0.4" strokeWidth="2.2" strokeDasharray="5 6" className="icon-spin-slow" />
+          <circle cx="48" cy="48" r="24" fill={`url(#${g1})`} stroke="#0f172a" strokeWidth="2.5" />
+          <circle cx="48" cy="48" r="18" fill="#090d1e" stroke="#38bdf8" strokeWidth="2" />
+          <path d="M48 34 V48 L59 54" fill="none" stroke="#38bdf8" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" className="icon-pulse-glow" />
+          <circle cx="48" cy="48" r="3.2" fill="#e0f2fe" />
+          <rect x="42" y="12" width="12" height="7" rx="2.5" fill="#818cf8" stroke="#0f172a" strokeWidth="1.8" />
+        </svg>
+      );
+
+    case 'hoverboard':
+      return (
+        <svg viewBox="0 0 96 96" className={className} {...ariaProps}>
+          <defs>
+            <linearGradient id={g1} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#22d3ee" />
+              <stop offset="50%" stopColor="#65ff2e" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </linearGradient>
+          </defs>
+          <circle cx="48" cy="48" r="42" fill="#07181d" stroke="#22d3ee" strokeWidth="3.5" />
+          <g className="icon-hover-bob">
+            <path d="M18 52 L32 40 H74 L82 47 L68 58 H22 Z" fill={`url(#${g1})`} stroke="#052e16" strokeWidth="2.8" strokeLinejoin="round" />
+            <ellipse cx="48" cy="49" rx="14" ry="4.5" fill="#07120c" stroke="#84ff4d" strokeWidth="1.8" />
+            <ellipse cx="32" cy="65" rx="9" ry="4" fill="#22d3ee" className="icon-pulse-glow" />
+            <ellipse cx="64" cy="65" rx="9" ry="4" fill="#65ff2e" className="icon-pulse-glow" />
+            <path d="M16 46 H26 M12 53 H20" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
+          </g>
+        </svg>
+      );
+
+    case 'laser_blaster':
+      return (
+        <svg viewBox="0 0 96 96" className={className} {...ariaProps}>
+          <defs>
+            <linearGradient id={g1} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fda4af" />
+              <stop offset="55%" stopColor="#f43f5e" />
+              <stop offset="100%" stopColor="#9f1239" />
+            </linearGradient>
+          </defs>
+          <circle cx="48" cy="48" r="42" fill="#210912" stroke="#f43f5e" strokeWidth="3.5" />
+          <path d="M22 44 H58 L64 36 H74 V54 H64 L58 48 H44 L38 70 H26 L31 52 H22 Z" fill={`url(#${g1})`} stroke="#0f172a" strokeWidth="2.6" strokeLinejoin="round" />
+          <rect x="44" y="39" width="14" height="6" rx="2" fill="#facc15" />
+          <polygon points="75,45 88,40 82,45 88,50" fill="#fef08a" className="icon-pulse-glow" />
+          <circle cx="34" cy="45" r="3.5" fill="#38bdf8" />
         </svg>
       );
 

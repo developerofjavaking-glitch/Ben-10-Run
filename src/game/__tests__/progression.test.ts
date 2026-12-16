@@ -333,6 +333,18 @@ describe('resilient storage & wave passability invariants', () => {
     expect(getPowerUpDuration('jump_shoes', 2)).toBeGreaterThan(
       getPowerUpDuration('jump_shoes', 0)
     );
+    expect(getPowerUpDuration('time_slow', 0)).toBeGreaterThan(0);
+    expect(getPowerUpDuration('time_slow', 3)).toBeGreaterThan(
+      getPowerUpDuration('time_slow', 0)
+    );
+    expect(getPowerUpDuration('hoverboard', 0)).toBeGreaterThan(0);
+    expect(getPowerUpDuration('hoverboard', 3)).toBeGreaterThan(
+      getPowerUpDuration('hoverboard', 0)
+    );
+    expect(getPowerUpDuration('laser_blaster', 0)).toBeGreaterThan(0);
+    expect(getPowerUpDuration('laser_blaster', 3)).toBeGreaterThan(
+      getPowerUpDuration('laser_blaster', 0)
+    );
   });
 
   it('awards +50 Orb Coins per level-up and maintains sorted LocalLeaderboardProvider entries', async () => {

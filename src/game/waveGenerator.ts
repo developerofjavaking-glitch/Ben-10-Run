@@ -5,7 +5,10 @@ export type WaveObstacleKind =
   | 'moving_train'
   | 'ramp'
   | 'drone'
-  | 'rail_gap';
+  | 'rail_gap'
+  | 'saw_blade'
+  | 'spike_pit'
+  | 'shock_pylon';
 
 export type WaveCollectibleKind =
   | 'orb'
@@ -15,6 +18,9 @@ export type WaveCollectibleKind =
   | 'multiplier'
   | 'shield'
   | 'jump_shoes'
+  | 'time_slow'
+  | 'hoverboard'
+  | 'laser_blaster'
   | 'speed_pad'
   | 'mystery_box';
 
@@ -72,6 +78,8 @@ export function getObstacleHalfZ(kind: WaveObstacleKind): number {
   if (kind === 'hover_train' || kind === 'moving_train') return 5.28;
   if (kind === 'ramp') return 2.02;
   if (kind === 'rail_gap') return 1.55;
+  if (kind === 'spike_pit') return 1.15;
+  if (kind === 'saw_blade' || kind === 'shock_pylon') return 0.42;
   if (kind === 'drone') return 0.28;
   return 0.26;
 }
@@ -118,19 +126,19 @@ export function shuffleLanesInto(
 
 export function getCandidatePatterns(dist: number): readonly number[] {
   if (dist < WAVE_TUNING.EASY_MAX_DIST) {
-    // Easy intro packed with standing trains & climbable ramps alongside basic barriers
-    return [0, 1, 1, 2, 9];
+    // Easy intro packed with standing trains & climbable ramps alongside basic barriers & plasma saws
+    return [0, 1, 1, 2, 9, 11];
   }
   if (dist < 450) {
-    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9];
+    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9, 11, 12];
   }
   if (dist < WAVE_TUNING.MID_MAX_DIST) {
-    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9, 10];
+    return [1, 2, 3, 4, 5, 7, 7, 8, 9, 9, 10, 11, 12, 13];
   }
   if (dist < WAVE_TUNING.HIGH_WEIGHT_DIST) {
-    return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10];
+    return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 13];
   }
-  return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 10];
+  return [1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 10, 11, 12, 13];
 }
 
 export function pickNonRepeatingPattern(
@@ -202,19 +210,25 @@ export function buildWaveSpecs(
     const puLane = lanes[0];
     const puRoll = rng();
     const pickupKind: WaveCollectibleKind =
-      puRoll < 0.27
+      puRoll < 0.22
         ? 'core'
-        : puRoll < 0.35
+        : puRoll < 0.30
           ? 'mystery_box'
-          : puRoll < 0.48
+          : puRoll < 0.39
             ? 'jetpack'
-            : puRoll < 0.61
+            : puRoll < 0.48
               ? 'jump_shoes'
-              : puRoll < 0.74
+              : puRoll < 0.57
                 ? 'magnet'
-                : puRoll < 0.87
+                : puRoll < 0.66
                   ? 'multiplier'
-                  : 'shield';
+                  : puRoll < 0.75
+                    ? 'shield'
+                    : puRoll < 0.84
+                      ? 'time_slow'
+                      : puRoll < 0.92
+                        ? 'hoverboard'
+                        : 'laser_blaster';
     collectibles.push({ kind: pickupKind, lane: puLane, y: 1.15, zOffset: 0 });
 
     if (dist >= 100) {
@@ -362,7 +376,7 @@ export function buildWaveSpecs(
     for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
     }
-  } else {
+  } else if (pattern === 10) {
     // Pattern 10: Dual Running Express Trains (450m+, guaranteed open lane)
     const openLane = lanes[0];
     obstacles.push({
@@ -377,6 +391,50 @@ export function buildWaveSpecs(
       zOffset: -30,
       speedOffset: WAVE_TUNING.MOVING_TRAIN_SPEED_OFFSET,
     });
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
+    }
+  } else if (pattern === 11) {
+    // Pattern 11: Plasma Saw Blade Gauntlet (jumpable spinning saw track + open lane)
+    const openLane = lanes[0];
+    const sawLane = lanes[1];
+    obstacles.push({ kind: 'saw_blade', lane: sawLane, zOffset: 0, speedOffset: 0 });
+    collectibles.push({ kind: 'orb', lane: sawLane, y: 2.3, zOffset: 0 });
+
+    if (dist >= 260) {
+      obstacles.push({ kind: 'saw_blade', lane: lanes[2], zOffset: -6.5, speedOffset: 0 });
+      collectibles.push({ kind: 'orb', lane: lanes[2], y: 2.3, zOffset: -6.5 });
+    } else if (dist >= 100) {
+      obstacles.push({ kind: 'low_barrier', lane: lanes[2], zOffset: -4.0, speedOffset: 0 });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
+    }
+  } else if (pattern === 12) {
+    // Pattern 12: Cryo Spike Pit + Laser Gate Combo (200m+, guaranteed open lane)
+    const openLane = lanes[0];
+    const pitLane = lanes[1];
+    obstacles.push({ kind: 'spike_pit', lane: pitLane, zOffset: 0, speedOffset: 0 });
+    collectibles.push({ kind: 'orb', lane: pitLane, y: 2.25, zOffset: 0 });
+
+    obstacles.push({ kind: 'laser_gate', lane: lanes[2], zOffset: -5.5, speedOffset: 0 });
+    collectibles.push({ kind: 'orb', lane: lanes[2], y: 0.68, zOffset: -5.5 });
+
+    for (let i = 0; i < 4; i++) {
+      collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
+    }
+  } else {
+    // Pattern 13: Tesla Shock Pylon Corridor (450m+, tall vertical arc pillars + open lane)
+    const openLane = lanes[0];
+    obstacles.push({ kind: 'shock_pylon', lane: lanes[1], zOffset: 0, speedOffset: 0 });
+    if (dist >= 550) {
+      obstacles.push({ kind: 'shock_pylon', lane: lanes[2], zOffset: -6.0, speedOffset: 0 });
+    } else {
+      obstacles.push({ kind: 'spike_pit', lane: lanes[2], zOffset: -5.5, speedOffset: 0 });
+      collectibles.push({ kind: 'orb', lane: lanes[2], y: 2.25, zOffset: -5.5 });
+    }
+
     for (let i = 0; i < 4; i++) {
       collectibles.push({ kind: 'orb', lane: openLane, y: 0.9, zOffset: 3 - i * 2.3 });
     }
@@ -400,13 +458,16 @@ export function buildWaveSpecs(
       const roll = rng();
       if (roll < 0.08) {
         collectibles.push({ kind: 'mystery_box', lane: safeBonusLane, y: 1.15, zOffset: -11 });
-      } else if (roll < 0.28) {
+      } else if (roll < 0.30) {
         const kinds: readonly WaveCollectibleKind[] = [
           'jetpack',
           'jump_shoes',
           'magnet',
           'multiplier',
           'shield',
+          'time_slow',
+          'hoverboard',
+          'laser_blaster',
         ];
         const chosen = kinds[Math.floor(rng() * kinds.length)];
         collectibles.push({ kind: chosen, lane: safeBonusLane, y: 1.15, zOffset: -12 });
