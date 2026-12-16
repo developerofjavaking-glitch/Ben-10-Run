@@ -1364,7 +1364,242 @@ describe('RunnerEngine collision & substepping fixes', () => {
 
     engine.dispose();
   });
+
+  it('prevents stair/ramp-to-train-roof elimination across jumps, seam exits, off-center entry, and 20 FPS while preserving head-on train crashes', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      groundY: number;
+      velY: number;
+      isGrounded: boolean;
+      jumpBuffer: number;
+      dizzyTimer: number;
+      invulnTimer: number;
+      currentSpeed: number;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkRampAndTrain = (trainZ: number) => [
+      {
+        kind: 'ramp',
+        lane: 1,
+        x: 0,
+        z: trainZ + 7.28,
+        prevZ: trainZ + 7.28,
+        halfW: 0.95,
+        halfZ: 2.02,
+        minY: 0,
+        maxY: 3.04,
+        smashed: false,
+        nearMissAwarded: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+      {
+        kind: 'hover_train',
+        lane: 1,
+        x: 0,
+        z: trainZ,
+        prevZ: trainZ,
+        halfW: 0.94,
+        halfZ: 5.28,
+        minY: 0,
+        maxY: 3.04,
+        smashed: false,
+        nearMissAwarded: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+    ];
+
+    // 1. Jumping midway up a stair/ramp at high speed (20 FPS) smoothly climbs onto train roof without clipping or dying
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.groundY = 0;
+    internal.velY = 0;
+    internal.isGrounded = true;
+    internal.invulnTimer = 0;
+    internal.dizzyTimer = 0;
+    internal.currentSpeed = 32;
+    internal.obstacles = mkRampAndTrain(-10.5);
+
+    let elapsed = 1.0;
+    for (let f = 0; f < 14; f++) {
+      if (f === 2) {
+        internal.jumpBuffer = 0.15; // Jump right on the lower-middle of the ramp
+      }
+      internal.updatePlaying(0.05, elapsed);
+      elapsed += 0.05;
+      expect(internal.phase).toBe('playing');
+      expect(internal.lane).toBe(1);
+      expect(internal.dizzyTimer).toBe(0);
+    }
+    expect(internal.playerY).toBeGreaterThanOrEqual(3.04);
+
+    // 2. Crossing the exact ramp-to-train seam right after ramp exits onZ still hands off to train roof safely
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 2.4;
+    internal.groundY = 2.4;
+    internal.velY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 24;
+    // First establish climb on top of ramp
+    internal.obstacles = mkRampAndTrain(-5.4);
+    internal.updatePlaying(1 / 60, 2.0);
+    expect(internal.phase).toBe('playing');
+    // Now force seam-exit frame where ramp.prevZ - 2.02 > 0.46 while player is at y=2.45 near train nose
+    const seamTrain = internal.obstacles.find((o) => o.kind === 'hover_train')!;
+    const seamRamp = internal.obstacles.find((o) => o.kind === 'ramp')!;
+    seamRamp.prevZ = 2.55;
+    seamRamp.z = 2.95;
+    seamTrain.prevZ = -4.73;
+    seamTrain.z = -4.33;
+    internal.playerY = 2.45;
+    internal.groundY = 2.45;
+    internal.velY = -1.0;
+    internal.updatePlaying(1 / 60, 2.02);
+    expect(internal.phase).toBe('playing');
+    expect(internal.groundY).toBeCloseTo(3.04, 2);
+    expect(internal.playerY).toBeCloseTo(3.04, 2);
+
+    // 3. Off-center jump entry onto upper ramp while centering into lane 1 climbs onto train roof without dizzy or crash
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 0;
+    internal.playerX = -0.65;
+    internal.playerY = 1.75;
+    internal.groundY = 0;
+    internal.velY = 8.0;
+    internal.isGrounded = false;
+    internal.dizzyTimer = 0;
+    internal.invulnTimer = 0;
+    internal.currentSpeed = 28;
+    internal.obstacles = mkRampAndTrain(-6.4);
+    for (let f = 0; f < 6; f++) {
+      internal.updatePlaying(1 / 60, 2.5 + f * (1 / 60));
+      expect(internal.phase).toBe('playing');
+      expect(internal.dizzyTimer).toBe(0);
+    }
+
+    // 4. Running straight into a train WITHOUT climbing a ramp still triggers elimination
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.groundY = 0;
+    internal.velY = 0;
+    internal.isGrounded = true;
+    internal.invulnTimer = 0;
+    internal.obstacles = [
+      {
+        kind: 'hover_train',
+        lane: 1,
+        x: 0,
+        z: -5.4,
+        prevZ: -5.8,
+        halfW: 0.94,
+        halfZ: 5.28,
+        minY: 0,
+        maxY: 3.04,
+        smashed: false,
+        nearMissAwarded: false,
+        speedOffset: 0,
+        mesh: { position: { set() {} }, visible: true },
+      },
+    ];
+    internal.updatePlaying(0.05, 3.0);
+    expect(internal.phase).toBe('dying');
+
+    engine.dispose();
+  });
+
+  it('supports all 4 non-repeating death animation variants across all death causes', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      deathCause: string;
+      deathVariant: number;
+      deathSlamDone: boolean;
+      triggerCrash: (cause?: string) => void;
+      updateDying: (dt: number, elapsed: number) => void;
+    };
+
+    // Trigger repeated crashes and verify variant stays in [0, 1, 2, 3] with no consecutive repeat
+    let prev = -1;
+    const seen = new Set<number>();
+    const causes = [
+      'hover_train',
+      'moving_train',
+      'low_barrier',
+      'laser_gate',
+      'drone',
+      'rail_gap',
+      'boss_laser',
+    ];
+    for (let i = 0; i < 24; i++) {
+      internal.phase = 'playing';
+      internal.triggerCrash(causes[i % causes.length]);
+      expect(internal.phase).toBe('dying');
+      expect([0, 1, 2, 3]).toContain(internal.deathVariant);
+      expect(internal.deathVariant).not.toBe(prev);
+      prev = internal.deathVariant;
+      seen.add(internal.deathVariant);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(3);
+
+    // Run full dying sequence for each cause x variant combination
+    for (const cause of causes) {
+      for (const variant of [0, 1, 2, 3]) {
+        internal.phase = 'playing';
+        internal.triggerCrash(cause);
+        internal.deathVariant = variant;
+        internal.deathSlamDone = false;
+        let t = 0;
+        for (let step = 0; step < 40 && internal.phase === 'dying'; step++) {
+          internal.updateDying(0.05, t);
+          t += 0.05;
+        }
+        expect(internal.deathSlamDone).toBe(true);
+      }
+    }
+
+    engine.dispose();
+  });
 });
+
+
 
 
 

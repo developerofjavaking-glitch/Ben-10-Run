@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { soundManager } from './audio';
-import { createHeroSuite, DeathCause, HeroForm, HeroSuite } from './characterModels';
+import { createHeroSuite, DeathCause, DeathVariant, HeroForm, HeroSuite } from './characterModels';
 import { createMaterialLibrary, GameMaterialLibrary } from './materials';
 import {
   BoosterKind,
@@ -455,6 +455,8 @@ export class RunnerEngine {
   private dizzyTimer = 0;
   private dizzyDir: -1 | 1 = 1;
   private invulnTimer = 0;
+  private rampGraceTimer = 0;
+  private rampGraceLane = -1;
 
   // Input buffer & multi-tap lane queue
   private jumpBuffer = 0;
@@ -580,7 +582,8 @@ export class RunnerEngine {
   private deathStartX = 0;
   private deathDriftX = 0;
   private deathCause: DeathCause = 'hover_train';
-  private deathVariant: 0 | 1 = 0;
+  private deathVariant: DeathVariant = 0;
+  private lastDeathVariant: DeathVariant | -1 = -1;
   private deathSparkAccum = 0;
   private pickupSeq = 1;
   private noticeSeq = 1;
@@ -1476,6 +1479,8 @@ export class RunnerEngine {
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
     this.invulnTimer = 0;
+    this.rampGraceTimer = 0;
+    this.rampGraceLane = -1;
     this.hero.wrapper.visible = true;
     this.hero.wrapper.position.set(0, 0, 0);
 
@@ -1717,6 +1722,8 @@ export class RunnerEngine {
     this.dizzyTimer = 0;
     this.dizzyDir = 1;
     this.invulnTimer = 0;
+    this.rampGraceTimer = 0;
+    this.rampGraceLane = -1;
     this.laneQueue = [];
     this.laneBufferTimer = 0;
     this.swipePointerId = null;
@@ -2345,6 +2352,8 @@ export class RunnerEngine {
     this.groundY = 0;
     this.playerY = 0;
     this.isGrounded = true;
+    this.rampGraceTimer = 0;
+    this.rampGraceLane = -1;
     this.trainWarningLane = null;
     this.deathElapsed = 0;
     this.deathSlamDone = false;
@@ -2921,7 +2930,12 @@ export class RunnerEngine {
       }
 
       // STEP 2: Compute ground support height beneath player (check ramps first so train roof handoff is order-independent)
+      if (this.rampGraceTimer > 0) {
+        this.rampGraceTimer = Math.max(0, this.rampGraceTimer - stepDt);
+        if (this.rampGraceTimer === 0) this.rampGraceLane = -1;
+      }
       let supportY = 0;
+      let rampSurfaceY = 0;
       let onRampNow = false;
       let rampLane = -1;
       for (let i = 0; i < this.obstacles.length; i++) {
@@ -2935,8 +2949,11 @@ export class RunnerEngine {
           if (!onZ) continue;
           const t = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 2), 0, 1);
           const rampH = t * 3.04;
-          if (this.playerY >= rampH - 1.35) {
+          const continuingSameRampClimb =
+            this.rampGraceTimer > 0 && this.rampGraceLane === o.lane && this.lane === o.lane;
+          if (this.playerY >= rampH - 1.35 || continuingSameRampClimb) {
             supportY = Math.max(supportY, rampH);
+            rampSurfaceY = Math.max(rampSurfaceY, rampH);
             onRampNow = true;
             rampLane = o.lane;
           } else if (
@@ -2981,6 +2998,10 @@ export class RunnerEngine {
           }
         }
       }
+      if (onRampNow) {
+        this.rampGraceTimer = 0.16;
+        this.rampGraceLane = rampLane;
+      }
       for (let i = 0; i < this.obstacles.length; i++) {
         const o = this.obstacles[i];
         if (o.smashed || (o.kind !== 'hover_train' && o.kind !== 'moving_train')) continue;
@@ -2990,9 +3011,14 @@ export class RunnerEngine {
         if (inTrainSupportX) {
           const onZ = o.z + o.halfZ >= -playerHalfZ - 0.18 && o.prevZ - o.halfZ <= playerHalfZ + 0.18;
           if (!onZ) continue;
-          // Seamless ramp-to-roof handoff: if climbing the upper half of a ramp in the same lane, accept train roof support
+          // Seamless ramp-to-roof handoff: bridge same-lane ramp climbers across the ramp-to-train seam
           const rampBridge =
-            o.kind === 'hover_train' && onRampNow && rampLane === o.lane && supportY >= 2.25;
+            o.kind === 'hover_train' &&
+            ((onRampNow && rampLane === o.lane && supportY >= 2.25) ||
+              (this.rampGraceTimer > 0 &&
+                this.rampGraceLane === o.lane &&
+                this.lane === o.lane &&
+                this.playerY >= 2.0));
           if (this.playerY >= o.maxY - 0.36 || rampBridge) {
             supportY = Math.max(supportY, o.maxY);
           }
@@ -3104,7 +3130,7 @@ export class RunnerEngine {
 
         const steppingOntoRoof =
           supportY >= 3.0 &&
-          this.playerY >= 2.7 &&
+          this.playerY >= 2.68 &&
           this.playerY <= supportY + 0.36 &&
           this.velY <= 0.5;
         if (
@@ -3121,7 +3147,15 @@ export class RunnerEngine {
           this.isGrounded = true;
           this.airJumpsRemaining = hasJumpShoes ? 1 : 0;
           this.minAirJumpDelay = 0;
+          if (!onRampNow && this.groundY < 0.5) {
+            this.rampGraceTimer = 0;
+            this.rampGraceLane = -1;
+          }
         } else {
+          if (onRampNow && this.playerY < rampSurfaceY) {
+            // Keep jumping hero above the rising ramp deck so they launch off the stair instead of sinking underneath
+            this.playerY = rampSurfaceY;
+          }
           this.isGrounded = false;
         }
       }
@@ -3171,12 +3205,23 @@ export class RunnerEngine {
             : playerMaxY > o.minY + 0.06 && playerMinY < o.maxY - roofClearance;
 
         if (overlapX && overlapZ && overlapY) {
-          // Seamless ramp-top to train-roof transition at high speed
-          if (o.kind === 'hover_train' && onRampNow && rampLane === o.lane && this.playerY >= 2.25) {
-            this.playerY = o.maxY;
-            this.groundY = o.maxY;
-            this.velY = 0;
-            this.isGrounded = true;
+          // Seamless ramp-top to train-roof transition (including jumps on the stair & seam exit frames)
+          const fromSameLaneRamp =
+            o.kind === 'hover_train' &&
+            ((onRampNow && rampLane === o.lane) ||
+              (this.rampGraceTimer > 0 && this.rampGraceLane === o.lane && this.lane === o.lane)) &&
+            this.playerY >= 1.35;
+          if (fromSameLaneRamp) {
+            if (this.velY > 3.5) {
+              this.playerY = o.maxY + 0.04;
+              this.groundY = o.maxY;
+              this.isGrounded = false;
+            } else {
+              this.playerY = o.maxY;
+              this.groundY = o.maxY;
+              this.velY = 0;
+              this.isGrounded = true;
+            }
             this.hero.wrapper.position.y = this.playerY;
             continue;
           }
@@ -3729,7 +3774,12 @@ export class RunnerEngine {
     this.phase = 'dying';
     this.deathElapsed = 0;
     this.deathCause = cause;
-    this.deathVariant = Math.random() < 0.5 ? 0 : 1;
+    let nextVariant = Math.floor(Math.random() * 4) as DeathVariant;
+    if (nextVariant === this.lastDeathVariant) {
+      nextVariant = ((nextVariant + 1 + Math.floor(Math.random() * 3)) % 4) as DeathVariant;
+    }
+    this.deathVariant = nextVariant;
+    this.lastDeathVariant = nextVariant;
     this.deathFallDir = this.lane === 0 ? 1 : this.lane === 2 ? -1 : Math.random() < 0.5 ? -1 : 1;
     this.deathSlamDone = false;
     this.deathKnockZ = 0;
@@ -3739,14 +3789,18 @@ export class RunnerEngine {
       cause === 'rail_gap'
         ? 0
         : cause === 'low_barrier'
-          ? this.deathFallDir * (this.deathVariant === 1 ? 0.68 : 0.48)
+          ? this.deathFallDir *
+            (nextVariant === 3 ? 0.72 : nextVariant === 2 ? 0.28 : nextVariant === 1 ? 0.68 : 0.48)
           : cause === 'drone'
-            ? this.deathFallDir * 0.46
+            ? this.deathFallDir * (nextVariant === 3 ? 0.24 : nextVariant === 2 ? 0.36 : 0.46)
             : cause === 'moving_train' || cause === 'boss_laser'
-              ? this.deathFallDir * (this.deathVariant === 1 ? 0.54 : 0.36)
+              ? this.deathFallDir *
+                (nextVariant === 3 ? 0.26 : nextVariant === 2 ? 0.68 : nextVariant === 1 ? 0.54 : 0.36)
               : cause === 'laser_gate'
-                ? this.deathFallDir * (this.deathVariant === 1 ? 0.42 : 0.2)
-                : this.deathFallDir * (this.deathVariant === 1 ? 0.56 : 0.25);
+                ? this.deathFallDir *
+                  (nextVariant === 3 ? 0.32 : nextVariant === 2 ? 0.16 : nextVariant === 1 ? 0.42 : 0.2)
+                : this.deathFallDir *
+                  (nextVariant === 3 ? 0.62 : nextVariant === 2 ? 0.3 : nextVariant === 1 ? 0.56 : 0.25);
     this.deathSparkAccum = 0;
     soundManager.play('crash');
     soundManager.triggerHaptic([45, 30, 75]);
@@ -3806,30 +3860,61 @@ export class RunnerEngine {
     this.deathElapsed += dt;
     const p = Math.min(1, this.deathElapsed / TUNING.DEATH_ANIM_DURATION);
     const cause = this.deathCause;
-    const alt = this.deathVariant === 1;
+    const variant = this.deathVariant;
+    const alt = variant === 1;
 
     // Cause-tailored knockback slide along +Z, lateral drift & vertical drop/pit fall
     const knockTargetZ =
       cause === 'moving_train'
-        ? 3.25
-        : cause === 'boss_laser'
+        ? variant === 3
           ? 2.85
+          : variant === 2
+            ? 3.45
+            : 3.25
+        : cause === 'boss_laser'
+          ? variant === 3
+            ? 1.75
+            : variant === 2
+              ? 3.1
+              : 2.85
           : cause === 'hover_train'
-            ? alt
-              ? 2.75
-              : 2.5
+            ? variant === 3
+              ? 2.65
+              : variant === 2
+                ? 2.85
+                : alt
+                  ? 2.75
+                  : 2.5
             : cause === 'drone'
-              ? 2.5
+              ? variant === 3
+                ? 1.85
+                : 2.5
               : cause === 'low_barrier'
-                ? 1.95
+                ? variant === 3
+                  ? 2.3
+                  : variant === 2
+                    ? 1.75
+                    : 1.95
                 : cause === 'laser_gate'
-                  ? alt
-                    ? 1.95
-                    : 1.15
+                  ? variant === 3
+                    ? 1.65
+                    : variant === 2
+                      ? 1.3
+                      : alt
+                        ? 1.95
+                        : 1.15
                   : 0;
-    // Pause knockback briefly during hover_train Variant 0 cab-face splat before peeling back
+    // Pause knockback briefly during cab-face/windshield splat before peeling back
     const knockP =
-      cause === 'hover_train' && !alt ? (p < 0.13 ? 0 : (p - 0.13) / 0.87) : p;
+      cause === 'hover_train' && variant === 0
+        ? p < 0.13
+          ? 0
+          : (p - 0.13) / 0.87
+        : cause === 'moving_train' && variant === 3
+          ? p < 0.20
+            ? 0
+            : (p - 0.20) / 0.80
+          : p;
     const knockEase = 1 - Math.pow(1 - knockP, 2.5);
     this.deathKnockZ = knockTargetZ * knockEase;
     const currentX = THREE.MathUtils.clamp(
@@ -3841,11 +3926,18 @@ export class RunnerEngine {
 
     let currentY: number;
     if (cause === 'rail_gap') {
-      // Brief Wile-E.-Coyote mid-air scramble before plummeting into the void pit
-      const dropP = p < 0.12 ? 0 : Math.min(1, (p - 0.12) / 0.44);
+      // Brief mid-air hang before plummeting into the void pit
+      const hangP = variant === 3 ? 0.16 : variant === 2 ? 0.04 : variant === 1 ? 0.06 : 0.12;
+      const dropP = p < hangP ? 0 : Math.min(1, (p - hangP) / (0.56 - hangP));
       currentY = THREE.MathUtils.lerp(this.deathStartY, -1.55, dropP * dropP);
     } else if (cause === 'laser_gate') {
-      if (alt) {
+      if (variant === 3) {
+        const dropT = p < 0.34 ? 0 : Math.min(1, (p - 0.34) / 0.34);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (variant === 2) {
+        const dropT = p < 0.32 ? 0 : Math.min(1, (p - 0.32) / 0.34);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
+      } else if (alt) {
         const dropT = p < 0.24 ? 0 : Math.min(1, (p - 0.24) / 0.40);
         currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
       } else if (p < 0.42) {
@@ -3855,14 +3947,32 @@ export class RunnerEngine {
         currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
       }
     } else if (cause === 'boss_laser') {
-      if (p < 0.28) {
+      if (variant === 2) {
+        const fallT = Math.min(1, p / 0.56);
+        currentY = THREE.MathUtils.lerp(this.deathStartY, 0, fallT * fallT);
+      } else if (variant === 3) {
+        if (p < 0.34) {
+          currentY = THREE.MathUtils.lerp(this.deathStartY, this.deathStartY * 0.56, p / 0.34);
+        } else {
+          const dropT = Math.min(1, (p - 0.34) / 0.32);
+          currentY = THREE.MathUtils.lerp(this.deathStartY * 0.56, 0, dropT * dropT);
+        }
+      } else if (p < 0.28) {
         currentY = this.deathStartY;
       } else {
         const dropT = Math.min(1, (p - 0.28) / 0.28);
         currentY = THREE.MathUtils.lerp(this.deathStartY, 0, dropT * dropT);
       }
     } else {
-      const fallT = Math.min(1, p / 0.48);
+      const fallDur =
+        cause === 'moving_train' && variant === 3
+          ? 0.58
+          : cause === 'low_barrier' && variant === 3
+            ? 0.50
+            : cause === 'drone' && variant === 2
+              ? 0.50
+              : 0.48;
+      const fallT = Math.min(1, p / fallDur);
       currentY = THREE.MathUtils.lerp(this.deathStartY, 0, fallT * fallT);
     }
 
@@ -3881,16 +3991,32 @@ export class RunnerEngine {
     // Ground slam / pit void dust & spark burst at impact moment
     const slamP =
       cause === 'laser_gate'
-        ? alt
-          ? 0.64
-          : 0.72
+        ? variant === 3
+          ? 0.68
+          : variant === 2
+            ? 0.66
+            : alt
+              ? 0.64
+              : 0.72
         : cause === 'boss_laser'
-          ? 0.56
+          ? variant === 3
+            ? 0.66
+            : 0.56
           : cause === 'rail_gap'
             ? 0.56
             : cause === 'moving_train'
-              ? 0.54
-              : 0.48;
+              ? variant === 3
+                ? 0.58
+                : 0.54
+              : cause === 'low_barrier'
+                ? variant === 3
+                  ? 0.50
+                  : 0.46
+                : cause === 'drone'
+                  ? variant === 3
+                    ? 0.72
+                    : 0.50
+                  : 0.48;
     if (!this.deathSlamDone && p >= slamP) {
       this.deathSlamDone = true;
       if (cause === 'rail_gap') {
