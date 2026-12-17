@@ -763,7 +763,7 @@ export default function App() {
     }
     progressionRef.current = next;
     setProgression(next);
-    soundManager.play('transform');
+    soundManager.playReward();
   }, []);
 
   const handleSkipTutorial = useCallback(() => {
@@ -803,6 +803,7 @@ export default function App() {
       saveProgression(next);
       setProgression(next);
       engineRef.current?.setLobbyPreviewForm(form);
+      soundManager.play('lane', 1.15);
       return;
     }
     if (prev.coins < entry.price) return;
@@ -817,6 +818,7 @@ export default function App() {
     saveProgression(next);
     setProgression(next);
     engineRef.current?.setLobbyPreviewForm(form);
+    soundManager.playPurchase();
   }, []);
 
   const handleUpgradePowerUp = useCallback((kind: PowerUpUpgradeKind) => {
@@ -838,7 +840,7 @@ export default function App() {
     progressionRef.current = next;
     saveProgression(next);
     setProgression(next);
-    soundManager.play('transform');
+    soundManager.playPurchase();
   }, []);
 
   const handleBuyBooster = useCallback((kind: BoosterKind) => {
@@ -862,7 +864,7 @@ export default function App() {
     progressionRef.current = next;
     saveProgression(next);
     setProgression(next);
-    soundManager.play('orb');
+    soundManager.playPurchase();
   }, []);
 
   const handleToggleArmBooster = useCallback((kind: BoosterKind) => {
@@ -889,7 +891,7 @@ export default function App() {
     if (!next) return;
     progressionRef.current = next;
     setProgression(next);
-    soundManager.play('transform');
+    soundManager.playReward();
   }, []);
 
   const handleClaimAchievement = useCallback((id: AchievementId) => {
@@ -898,7 +900,7 @@ export default function App() {
     if (!next) return;
     progressionRef.current = next;
     setProgression(next);
-    soundManager.play('transform');
+    soundManager.playReward();
   }, []);
 
   const handleClaimWelcomeBonus = useCallback(() => {
@@ -912,7 +914,7 @@ export default function App() {
     }
     progressionRef.current = next;
     setProgression(next);
-    soundManager.play('transform');
+    soundManager.playReward();
   }, []);
 
   const handleBuyOrEquipCosmetic = useCallback((id: CosmeticId) => {
@@ -922,7 +924,11 @@ export default function App() {
     if (!next) return;
     progressionRef.current = next;
     setProgression(next);
-    soundManager.play(wasUnlocked ? 'lane' : 'transform');
+    if (wasUnlocked) {
+      soundManager.play('lane', 1.15);
+    } else {
+      soundManager.playPurchase();
+    }
   }, []);
 
   const handleShareScore = useCallback(async () => {

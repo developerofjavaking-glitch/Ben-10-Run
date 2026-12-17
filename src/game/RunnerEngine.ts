@@ -346,6 +346,9 @@ const DEFAULT_LASER_BLASTER_DURATION = TUNING.DEFAULT_LASER_BLASTER_DURATION;
 // Pre-allocated scratch helpers (zero per-frame GC)
 const _camTarget = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
+const _beamStart = new THREE.Vector3();
+const _beamEnd = new THREE.Vector3();
+const _blasterMountScratch = { x: 0.48, y: 1.46, z: -0.44 };
 
 const MAX_PHYSICS_SUBSTEPS = 4;
 const SUBSTEP_SINGLE_TOLERANCE = 1.1;
@@ -441,6 +444,17 @@ export class RunnerEngine {
   private speedLines!: SpeedLinePool;
   private weatherPool!: WeatherPool;
   private bossRig!: SentryBossRig;
+  private blasterBeamRig!: {
+    group: THREE.Group;
+    leftBeam: THREE.Group;
+    rightBeam: THREE.Group;
+    impactOrb: THREE.Mesh;
+    impactRing: THREE.Mesh;
+    outerMat: THREE.MeshBasicMaterial;
+    coreMat: THREE.MeshBasicMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+    dispose: () => void;
+  };
 
   private obstacles: ActiveObstacle[] = [];
   private collectibles: ActiveCollectible[] = [];
@@ -577,6 +591,13 @@ export class RunnerEngine {
   private laserBlasterTimer = 0;
   private blasterFireTimer = 0;
   private blasterRecoil = 0;
+  private blasterBeamTimer = 0;
+  private blasterTargetX = 0;
+  private blasterTargetY = 1.1;
+  private blasterTargetZ = -16;
+  private blasterImpactX = 0;
+  private blasterImpactY = 1.1;
+  private blasterImpactZ = -14;
   private turboTimer = 0;
   private surgeCharge = 0;
   private surgeTimer = 0;
@@ -862,6 +883,8 @@ export class RunnerEngine {
     this.speedLines = createSpeedLinePool(this.scene);
     this.weatherPool = createWeatherPool(this.scene);
     this.bossRig = createSentryBossRig(this.scene, this.mats);
+    this.blasterBeamRig = this.createBlasterBeamFx();
+    this.scene.add(this.blasterBeamRig.group);
 
     // Populate parked Subway Express trains in the Waiting Lobby & distant horizon waves
     this.spawnLobbyTrains();
@@ -1085,6 +1108,7 @@ export class RunnerEngine {
       this.zoneLerpRemaining = TUNING.ZONE_TRANSITION_SEC;
       const palette = ZONE_PALETTES[nextZone];
       this.showNotice(`ZONE ${nextZone + 1} · ${palette.label}`, palette.noticeHex, 2.2);
+      soundManager.playZoneTransition();
     }
 
     if (this.zoneLerpRemaining <= 0) return;
@@ -1628,6 +1652,13 @@ export class RunnerEngine {
     this.laserBlasterTimer = 0;
     this.blasterFireTimer = 0;
     this.blasterRecoil = 0;
+    this.blasterBeamTimer = 0;
+    this.blasterTargetX = 0;
+    this.blasterTargetY = 1.1;
+    this.blasterTargetZ = -16;
+    if (this.blasterBeamRig) {
+      this.blasterBeamRig.group.visible = false;
+    }
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
@@ -1924,6 +1955,7 @@ export class RunnerEngine {
     this.addSurgeCharge(surgeGain);
     this.styleCallout = { label, points: bonus, accent, id: this.styleSeq++ };
     this.styleCalloutTimer = 1.15;
+    soundManager.playStyleCombo(Math.max(1, Math.min(4, Math.round(points / 80))));
     soundManager.triggerHaptic(16);
   }
 
@@ -2133,7 +2165,7 @@ export class RunnerEngine {
                     : this.shieldTimer > 0;
 
     if (!fromBooster) {
-      soundManager.play('transform');
+      soundManager.playPowerUp(kind);
       soundManager.triggerHaptic(20);
       this.score += 120 * (this.multiplierTimer > 0 ? 2 : 1);
       this.recentPickup = { kind, id: this.pickupSeq++, extended: wasAlreadyActive };
@@ -2594,7 +2626,7 @@ export class RunnerEngine {
     this.phase = 'playing';
     soundManager.setMusicContext('run');
     this.clock.getDelta();
-    soundManager.play('transform');
+    soundManager.playRevive();
     soundManager.triggerHaptic([24, 16, 36]);
     this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x39e600, 26, 11);
     this.showNotice('REVIVED!', '#39e600', 1.6);
@@ -2687,6 +2719,10 @@ export class RunnerEngine {
     }
     if (this.blasterRecoil > 0) {
       this.blasterRecoil = Math.max(0, this.blasterRecoil - dt * 5.2);
+    }
+    if (this.blasterBeamTimer > 0) {
+      this.blasterBeamTimer = Math.max(0, this.blasterBeamTimer - dt);
+      this.blasterImpactZ += this.currentSpeed * dt * 0.55;
     }
     if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
     if (this.surgeTimer > 0) {
@@ -2839,7 +2875,7 @@ export class RunnerEngine {
         this.prevLane = this.lane;
         this.lane = targetLane;
         this.leanX = dir * 0.34;
-        soundManager.play('lane');
+        soundManager.play('lane', 1.0, (targetLane - 1) * 0.38);
       } else if (!isFlying && Math.abs(this.playerX - LANE_X[this.lane]) < 1.05) {
         // Outer track boundary bump (far left/right track walls on open road)
         this.laneQueue = [];
@@ -2876,7 +2912,7 @@ export class RunnerEngine {
       this.orbRushSpawnAccum = TUNING.ORB_RUSH_ROW_STEP;
       this.nextOrbRushDist += TUNING.ORB_RUSH_INTERVAL_DIST;
       this.showNotice('ORB RUSH!', '#84ff4d', 2.4);
-      soundManager.play('transform');
+      soundManager.playOrbRush();
       // Clear upcoming obstacles ahead so the 5-second Orb Rush corridor is unobstructed
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
         const obs = this.obstacles[i];
@@ -2962,7 +2998,7 @@ export class RunnerEngine {
             }
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.36;
-            soundManager.play('smash');
+            soundManager.playShieldSave('shield');
             this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 24, 11);
           } else if (this.hoverboardTimer > 0) {
@@ -2981,7 +3017,7 @@ export class RunnerEngine {
             }
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.34;
-            soundManager.play('smash');
+            soundManager.playShieldSave('hoverboard');
             this.showNotice('HOVERBOARD SAVED YOU!', '#65ff2e', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 0.7, 0, 0x65ff2e, 24, 11);
           } else if (this.activeForm !== 'ben') {
@@ -3005,7 +3041,7 @@ export class RunnerEngine {
             this.score += TUNING.SENTRY_BOSS_SCORE * scoreMult;
             this.coinsEarned += TUNING.SENTRY_BOSS_COINS;
             this.nextSpawnZ = -86;
-            soundManager.play('transform');
+            soundManager.playBossDefeat();
             this.particles.spawn(0, 3.3, -15, 0x39e600, 28, 12);
             this.showNotice(
               `${this.bossName} DEFEATED! +${TUNING.SENTRY_BOSS_SCORE} PTS · +${TUNING.SENTRY_BOSS_COINS} ORBS`,
@@ -3086,31 +3122,50 @@ export class RunnerEngine {
           : 4.5;
     const magnetDamp = this.magnetTimer > 0 && this.upgradeLevels.magnet >= 4 ? 22 : 15;
 
-    // Plumber Blaster: auto-zap hazards ahead in the current lane
+    // Plumber Blaster: auto-track & auto-zap hazards ahead in the current lane
     if (this.laserBlasterTimer > 0 && !isFlying) {
-      this.blasterFireTimer -= dt;
-      if (this.blasterFireTimer <= 0) {
-        const blasterRange = this.upgradeLevels.laser_blaster >= 3 ? 28 : 20;
-        let bestIdx = -1;
-        let bestZ = -Infinity;
-        for (let i = 0; i < this.obstacles.length; i++) {
-          const obs = this.obstacles[i];
-          if (obs.smashed || obs.lane !== this.lane) continue;
-          if (obs.z >= -1.2 || obs.z <= -blasterRange) continue;
-          if (
-            obs.kind === 'low_barrier' ||
-            obs.kind === 'laser_gate' ||
-            obs.kind === 'drone' ||
-            obs.kind === 'saw_blade' ||
-            obs.kind === 'spike_pit' ||
-            obs.kind === 'shock_pylon'
-          ) {
-            if (obs.z > bestZ) {
-              bestZ = obs.z;
-              bestIdx = i;
-            }
+      const blasterRange = this.upgradeLevels.laser_blaster >= 3 ? 28 : 20;
+      const trackRange = blasterRange + 12;
+      let bestIdx = -1;
+      let bestZ = -Infinity;
+      let lookIdx = -1;
+      let lookZ = -Infinity;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const obs = this.obstacles[i];
+        if (obs.smashed || obs.lane !== this.lane) continue;
+        if (obs.z >= -1.2 || obs.z <= -trackRange) continue;
+        if (
+          obs.kind === 'low_barrier' ||
+          obs.kind === 'laser_gate' ||
+          obs.kind === 'drone' ||
+          obs.kind === 'saw_blade' ||
+          obs.kind === 'spike_pit' ||
+          obs.kind === 'shock_pylon'
+        ) {
+          if (obs.z > lookZ) {
+            lookZ = obs.z;
+            lookIdx = i;
+          }
+          if (obs.z > -blasterRange && obs.z > bestZ) {
+            bestZ = obs.z;
+            bestIdx = i;
           }
         }
+      }
+
+      if (lookIdx >= 0) {
+        const lookObs = this.obstacles[lookIdx];
+        this.blasterTargetX = lookObs.x;
+        this.blasterTargetY = Math.max(0.85, lookObs.minY + 0.5);
+        this.blasterTargetZ = lookObs.z;
+      } else if (this.blasterBeamTimer <= 0) {
+        this.blasterTargetX = this.playerX;
+        this.blasterTargetY = this.playerY + 1.05;
+        this.blasterTargetZ = -16;
+      }
+
+      this.blasterFireTimer -= dt;
+      if (this.blasterFireTimer <= 0) {
         if (bestIdx >= 0) {
           const target = this.obstacles[bestIdx];
           const ox = target.x;
@@ -3124,10 +3179,24 @@ export class RunnerEngine {
             this.addSurgeCharge(4);
           }
           this.blasterRecoil = 1;
+          this.blasterBeamTimer = 0.17;
+          this.blasterImpactX = ox;
+          this.blasterImpactY = oy;
+          this.blasterImpactZ = oz;
+          this.blasterTargetX = ox;
+          this.blasterTargetY = oy;
+          this.blasterTargetZ = oz;
           this.blasterFireTimer = this.upgradeLevels.laser_blaster >= 3 ? 0.36 : 0.52;
-          this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
-          soundManager.play('smash', 1.24);
-          this.particles.spawn(this.playerX, this.playerY + 1.38, -0.5, 0xf43f5e, 6, 6);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.15);
+          const blasterPan = Math.max(-0.85, Math.min(0.85, (ox / 2.7) * 0.55));
+          soundManager.playLaserShot(blasterPan);
+          soundManager.play('smash', 1.24, blasterPan);
+          const mount = this.hero.getBlasterMountOffset?.(
+            this.slideTimer > 0 && this.isGrounded && !isFlying,
+            _blasterMountScratch
+          ) ?? _blasterMountScratch;
+          this.particles.spawn(this.playerX - mount.x, this.playerY + mount.y, mount.z, 0xfef08a, 4, 5.5);
+          this.particles.spawn(this.playerX + mount.x, this.playerY + mount.y, mount.z, 0xfef08a, 4, 5.5);
           this.particles.spawn(ox, oy, oz, 0xf43f5e, 18, 10.5);
           this.particles.spawn(ox, oy + 0.1, oz, 0xfacc15, 10, 8.5);
           this.particles.spawn(ox, oy, oz * 0.5, 0xf43f5e, 5, 4.5);
@@ -3239,6 +3308,9 @@ export class RunnerEngine {
           }
         } else if (o.kind === 'hover_train' && !o.smashed && o.z > -75) {
           o.mesh.position.y = Math.sin(subElapsed * 3.2 + o.id) * 0.024;
+          if (o.prevZ + o.halfZ < -1.2 && o.z + o.halfZ >= -1.2 && Math.abs(this.playerX - o.x) > 0.6) {
+            soundManager.playTrainPassBy((o.lane - 1) * 0.65, false);
+          }
         } else if (o.kind === 'moving_train' && !o.smashed) {
           if (o.z > -75) {
             if (o.mesh.rotation) {
@@ -3251,13 +3323,20 @@ export class RunnerEngine {
           }
           const closingSpeed = Math.max(1, this.currentSpeed + activeSpeedOffset);
           const frontZ = o.z + o.halfZ;
+          const trainPan = (o.lane - 1) * 0.6;
+          if (frontZ >= -34 && o.z - o.halfZ < 0 && this.playerY < 4.0) {
+            soundManager.playTrainRumbleTick(trainPan);
+          }
+          if (o.prevZ + o.halfZ < -1.2 && frontZ >= -1.2 && Math.abs(this.playerX - o.x) > 0.6) {
+            soundManager.playTrainPassBy(trainPan, true);
+          }
           const timeToImpact = -frontZ / closingSpeed;
           if (o.z >= -58 && frontZ < 1.5 && timeToImpact <= TUNING.MOVING_TRAIN_WARN_SEC) {
             if (!o.warningFired) {
               o.warningFired = true;
               if (subElapsed - this.lastHornElapsed > 0.75) {
                 this.lastHornElapsed = subElapsed;
-                soundManager.playHorn();
+                soundManager.playHorn(trainPan);
               }
             }
             if (o.z - o.halfZ < 0.5 && timeToImpact < bestTrainWarnTime) {
@@ -3533,6 +3612,7 @@ export class RunnerEngine {
               this.particles.spawn(this.playerX, this.groundY + 0.08, 0, 0xcbd5e1, 10, 5.2);
             } else if (this.velY < -8) {
               this.squashY = 0.76;
+              soundManager.playLand(this.velY < -14, this.groundY > 1.5);
               this.particles.spawn(this.playerX, this.groundY + 0.1, 0, 0x94a3b8, 6, 3.5);
             }
           }
@@ -3679,6 +3759,7 @@ export class RunnerEngine {
               if (!o.nearMissAwarded) {
                 o.nearMissAwarded = true;
                 this.smashedCount += 1;
+                soundManager.playGhostPhase();
                 this.awardStyle('SPECTRAL PHASE!', 180, '#c084fc', 6);
                 this.particles.spawn(o.x, Math.max(0.8, o.minY + 0.5), o.z, 0xc084fc, 14, 7.5);
               }
@@ -3701,7 +3782,7 @@ export class RunnerEngine {
             this.score += 350 * scoreMult;
             this.hitstopTimer = 0.055;
             this.shakeIntensity = 0.42;
-            soundManager.play('smash');
+            soundManager.playTrainSmash();
             soundManager.triggerHaptic(32);
             this.particles.spawn(ox, 1.4, oz, 0xef4444, 30, 12);
             this.showNotice('TITAN TRAIN SMASH!', '#ef4444', 1.4);
@@ -3796,7 +3877,7 @@ export class RunnerEngine {
             }
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.36;
-            soundManager.play('smash');
+            soundManager.playShieldSave('shield');
             soundManager.triggerHaptic([28, 16, 40]);
             this.showNotice('OMNI-SHIELD SAVED YOU!', '#2dd4bf', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 1.1, 0, 0x2dd4bf, 26, 12);
@@ -3839,7 +3920,7 @@ export class RunnerEngine {
             }
             this.hitstopTimer = 0.045;
             this.shakeIntensity = 0.34;
-            soundManager.play('smash');
+            soundManager.playShieldSave('hoverboard');
             soundManager.triggerHaptic([26, 16, 36]);
             this.showNotice('HOVERBOARD SAVED YOU!', '#65ff2e', 1.4);
             this.particles.spawn(this.playerX, this.playerY + 0.6, 0, 0x65ff2e, 24, 11);
@@ -3908,7 +3989,7 @@ export class RunnerEngine {
             this.addSurgeCharge(6 * wildMult);
             this.closeCall = { id: this.closeSeq++ };
             this.closeCallTimer = TUNING.NEAR_MISS_POPUP_DURATION;
-            soundManager.playNearMiss();
+            soundManager.playNearMiss(Math.max(-0.75, Math.min(0.75, ((o.x - this.playerX) / 2.7) * 0.55)));
             if (this.nearMissChain >= 3) {
               this.awardStyle('UNTOUCHABLE x3!', 240, '#facc15', 8);
             } else if (this.nearMissChain === 2) {
@@ -4017,7 +4098,7 @@ export class RunnerEngine {
               this.multiplierTimer > 0 && this.upgradeLevels.multiplier >= 3 ? 3 : 2;
             this.addSurgeCharge(multSurge);
             const orbPitch = Math.min(1.58, 1.0 + Math.min(14, this.orbComboCount) * 0.036);
-            soundManager.play('orb', orbPitch);
+            soundManager.play('orb', orbPitch, Math.max(-0.6, Math.min(0.6, (cx / 2.7) * 0.35)));
             if (this.orbComboCount % 10 === 0) {
               soundManager.triggerHaptic(12);
             }
@@ -4033,7 +4114,7 @@ export class RunnerEngine {
             this.turboTimer = 2.2;
             this.score += 100 * scoreMult;
             this.addSurgeCharge(8);
-            soundManager.play('transform');
+            soundManager.playTurboPad();
             soundManager.triggerHaptic(18);
             this.showNotice('TURBO BOOST!', '#39e600', 1.15);
             this.particles.spawn(this.playerX, 0.35, 0, 0x39e600, 16, 8.5);
@@ -4044,7 +4125,7 @@ export class RunnerEngine {
             this.triggerTransform();
           } else if (kind === 'mystery_box') {
             this.pickupsCount += 1;
-            soundManager.play('transform');
+            soundManager.playMysteryBox();
             soundManager.triggerHaptic([18, 16, 26]);
             const boxRoll = this.runRng();
             if (boxRoll < 0.30) {
@@ -4092,6 +4173,9 @@ export class RunnerEngine {
 
     // Hero animation, active 3D power-up rigs, hero accent light, speed lines & particle trails (once per frame)
     const isSliding = this.slideTimer > 0 && this.isGrounded && !isFlying;
+    const aimSrcX = this.blasterBeamTimer > 0 ? this.blasterImpactX : this.blasterTargetX;
+    const aimSrcY = this.blasterBeamTimer > 0 ? this.blasterImpactY : this.blasterTargetY;
+    const aimSrcZ = this.blasterBeamTimer > 0 ? this.blasterImpactZ : this.blasterTargetZ;
     this.hero.setPowerVisuals(
       {
         jetpack: isFlying,
@@ -4104,12 +4188,16 @@ export class RunnerEngine {
         hoverboard: isHoverboarding,
         laserBlaster: this.laserBlasterTimer > 0,
         blasterRecoil: this.blasterRecoil,
+        blasterAimX: aimSrcX - this.playerX,
+        blasterAimY: aimSrcY - this.playerY,
+        blasterAimZ: aimSrcZ,
         isGrounded: this.isGrounded,
         isSliding,
         velY: this.velY,
       },
       elapsed
     );
+    this.updateBlasterBeamFx(isSliding, elapsed);
 
     const accentHex = isSurging ? 0xfacc15 : this.getFormAccentHex(this.activeForm);
     this.heroLight.color.setHex(
@@ -4338,6 +4426,10 @@ export class RunnerEngine {
       this.bossKind
     );
     this.speedLines?.update(0, 0, 0x84ff4d);
+    this.blasterBeamTimer = 0;
+    if (this.blasterBeamRig) {
+      this.blasterBeamRig.group.visible = false;
+    }
     this.hero.setPowerVisuals(
       {
         jetpack: false,
@@ -5356,6 +5448,7 @@ export class RunnerEngine {
     this.stationLobby.dispose();
     this.entityBuilder.dispose();
     this.bossRig.dispose();
+    this.blasterBeamRig?.dispose();
     this.hero.dispose();
     this.particles.dispose();
     this.speedLines?.dispose();
@@ -5366,5 +5459,128 @@ export class RunnerEngine {
       this.container.removeChild(this.renderer.domElement);
     }
     this.renderer.dispose();
+  }
+
+  private createBlasterBeamFx() {
+    const group = new THREE.Group();
+    group.visible = false;
+
+    const outerGeo = new THREE.CylinderGeometry(0.068, 0.036, 1, 8, 1, true);
+    outerGeo.translate(0, 0.5, 0);
+    outerGeo.rotateX(Math.PI / 2);
+
+    const coreGeo = new THREE.CylinderGeometry(0.028, 0.015, 1, 8, 1, true);
+    coreGeo.translate(0, 0.5, 0);
+    coreGeo.rotateX(Math.PI / 2);
+
+    const impactOrbGeo = new THREE.IcosahedronGeometry(0.38, 1);
+    const impactRingGeo = new THREE.TorusGeometry(0.42, 0.045, 8, 20);
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfb7185,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const buildSideBeam = () => {
+      const beam = new THREE.Group();
+      const outer = new THREE.Mesh(outerGeo, outerMat);
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      beam.add(outer, core);
+      group.add(beam);
+      return beam;
+    };
+
+    const leftBeam = buildSideBeam();
+    const rightBeam = buildSideBeam();
+    const impactOrb = new THREE.Mesh(impactOrbGeo, coreMat);
+    const impactRing = new THREE.Mesh(impactRingGeo, ringMat);
+    group.add(impactOrb, impactRing);
+
+    return {
+      group,
+      leftBeam,
+      rightBeam,
+      impactOrb,
+      impactRing,
+      outerMat,
+      coreMat,
+      ringMat,
+      dispose: () => {
+        outerGeo.dispose();
+        coreGeo.dispose();
+        impactOrbGeo.dispose();
+        impactRingGeo.dispose();
+        outerMat.dispose();
+        coreMat.dispose();
+        ringMat.dispose();
+      },
+    };
+  }
+
+  private updateBlasterBeamFx(isSliding: boolean, elapsed: number): void {
+    if (!this.blasterBeamRig) return;
+    if (this.blasterBeamTimer <= 0 || this.laserBlasterTimer <= 0) {
+      this.blasterBeamRig.group.visible = false;
+      return;
+    }
+
+    const rig = this.blasterBeamRig;
+    rig.group.visible = true;
+    const norm = Math.max(0, Math.min(1, this.blasterBeamTimer / 0.17));
+    const fade = Math.pow(norm, 0.7);
+    const pulse = 0.85 + Math.sin(elapsed * 65) * 0.25;
+    const widthScale = (0.45 + norm * 0.85) * pulse;
+
+    rig.outerMat.opacity = 0.86 * fade;
+    rig.coreMat.opacity = 0.98 * fade;
+    rig.ringMat.opacity = 0.88 * norm;
+
+    const mount =
+      this.hero.getBlasterMountOffset?.(isSliding, _blasterMountScratch) ?? _blasterMountScratch;
+    _beamEnd.set(this.blasterImpactX, this.blasterImpactY, this.blasterImpactZ);
+
+    // Left converging plasma beam
+    _beamStart.set(this.playerX - mount.x, this.playerY + mount.y, mount.z);
+    const leftDist = Math.max(0.2, _beamStart.distanceTo(_beamEnd));
+    rig.leftBeam.position.copy(_beamStart);
+    rig.leftBeam.lookAt(_beamEnd);
+    rig.leftBeam.scale.set(widthScale, widthScale, leftDist);
+
+    // Right converging plasma beam
+    _beamStart.set(this.playerX + mount.x, this.playerY + mount.y, mount.z);
+    const rightDist = Math.max(0.2, _beamStart.distanceTo(_beamEnd));
+    rig.rightBeam.position.copy(_beamStart);
+    rig.rightBeam.lookAt(_beamEnd);
+    rig.rightBeam.scale.set(widthScale, widthScale, rightDist);
+
+    // Target plasma detonation core + expanding shockwave ring
+    const blastProg = 1 - norm;
+    rig.impactOrb.position.copy(_beamEnd);
+    rig.impactOrb.scale.setScalar((0.55 + blastProg * 1.45) * pulse);
+    rig.impactOrb.rotation.set(elapsed * 9, elapsed * 11, 0);
+
+    rig.impactRing.position.copy(_beamEnd);
+    rig.impactRing.scale.setScalar(0.5 + blastProg * 2.8);
+    rig.impactRing.rotation.set(0.18, elapsed * 4, elapsed * 7);
   }
 }

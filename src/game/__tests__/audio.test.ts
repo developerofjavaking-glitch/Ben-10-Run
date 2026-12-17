@@ -191,22 +191,154 @@ describe('SoundManager unlock and timer safety', () => {
     soundManager.unlock();
 
     expect(() => {
-      soundManager.play('lane', 1.0);
+      soundManager.play('lane', 1.0, -0.38);
       soundManager.play('jump', 1.24);
       soundManager.play('slide', 1.28);
-      soundManager.play('orb', 1.35);
+      soundManager.play('orb', 1.35, 0.35);
       soundManager.play('transform', 1.0);
       soundManager.play('smash', 1.0);
       soundManager.play('crash', 1.0);
       soundManager.play('start', 1.0);
-      soundManager.playHorn();
-      soundManager.playNearMiss();
+      soundManager.playHorn(-0.6);
+      soundManager.playTrainPassBy(0.6, true);
+      soundManager.playTrainRumbleTick(-0.6);
+      soundManager.playTrainSmash();
+      soundManager.playPowerUp('jetpack');
+      soundManager.playPowerUp('magnet');
+      soundManager.playPowerUp('shield');
+      soundManager.playPowerUp('multiplier');
+      soundManager.playPowerUp('jump_shoes');
+      soundManager.playPowerUp('time_slow');
+      soundManager.playPowerUp('hoverboard');
+      soundManager.playPowerUp('laser_blaster');
+      soundManager.playLaserShot(0.4);
+      soundManager.playTurboPad();
+      soundManager.playMysteryBox();
+      soundManager.playShieldSave('shield');
+      soundManager.playShieldSave('hoverboard');
+      soundManager.playGhostPhase();
+      soundManager.playStyleCombo(3);
+      soundManager.playZoneTransition();
+      soundManager.playOrbRush();
+      soundManager.playBossDefeat();
+      soundManager.playRevive();
+      soundManager.playLand(true, true);
+      soundManager.playPurchase();
+      soundManager.playReward();
+      soundManager.playNearMiss(-0.5);
       soundManager.playSurge();
       soundManager.playBossWarning();
       soundManager.playBossLaser();
       soundManager.playOmnitrixTimeout();
-      soundManager.playSlamThud();
+      soundManager.playSlamThud(true);
     }).not.toThrow();
+
+    soundManager.setMusicContext('none');
+  });
+
+  it('synthesizes rich train, power-up, and combat SFX through full WebAudio oscillator/filter/panner nodes', async () => {
+    const oscStarts: number[] = [];
+    const noiseStarts: number[] = [];
+    const panValues: number[] = [];
+
+    const makeParam = (initial = 0) => ({
+      value: initial,
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      setTargetAtTime: vi.fn(),
+    });
+
+    class RichAudioContext {
+      state: 'running' = 'running';
+      currentTime = 10;
+      sampleRate = 44100;
+      destination = {};
+      createGain = () => ({ gain: makeParam(1), connect: vi.fn() });
+      createOscillator = () => ({
+        type: 'sine',
+        frequency: makeParam(440),
+        connect: vi.fn(),
+        start: vi.fn((t = 0) => oscStarts.push(t)),
+        stop: vi.fn(),
+      });
+      createBiquadFilter = () => ({
+        type: 'lowpass',
+        Q: makeParam(1),
+        frequency: makeParam(1000),
+        connect: vi.fn(),
+      });
+      createStereoPanner = () => ({
+        pan: {
+          value: 0,
+          setValueAtTime: vi.fn((v: number) => panValues.push(v)),
+        },
+        connect: vi.fn(),
+      });
+      createBuffer = (_ch: number, len: number) => ({
+        getChannelData: () => new Float32Array(len),
+      });
+      createBufferSource = () => ({
+        buffer: null as unknown,
+        playbackRate: { value: 1 },
+        connect: vi.fn(),
+        start: vi.fn((t = 0) => noiseStarts.push(t)),
+        stop: vi.fn(),
+      });
+      createDynamicsCompressor = () => ({
+        threshold: makeParam(-14),
+        knee: makeParam(18),
+        ratio: makeParam(6),
+        attack: makeParam(0.003),
+        release: makeParam(0.14),
+        connect: vi.fn(),
+      });
+      resume = vi.fn().mockResolvedValue(undefined);
+      decodeAudioData = vi.fn().mockRejectedValue(new Error('skip decode'));
+    }
+
+    (globalThis as unknown as { window: unknown }).window = {
+      AudioContext: RichAudioContext,
+    };
+    (globalThis as unknown as { Audio: unknown }).Audio = class {
+      preload = 'auto';
+      volume = 1;
+      playbackRate = 1;
+      currentTime = 0;
+      pause = vi.fn();
+      removeAttribute = vi.fn();
+      load = vi.fn();
+      play = vi.fn(() => Promise.resolve());
+    };
+
+    const { soundManager } = await import('../audio');
+    soundManager.setMuted(false);
+    soundManager.unlock();
+
+    soundManager.playHorn(-0.6);
+    soundManager.playTrainPassBy(0.65, true);
+    soundManager.playTrainRumbleTick(-0.5);
+    soundManager.playTrainSmash();
+    soundManager.playPowerUp('jetpack');
+    soundManager.playPowerUp('time_slow');
+    soundManager.playLaserShot(0.45);
+    soundManager.playTurboPad();
+    soundManager.playMysteryBox();
+    soundManager.playShieldSave('shield');
+    soundManager.playGhostPhase();
+    soundManager.playStyleCombo(2);
+    soundManager.playZoneTransition();
+    soundManager.playOrbRush();
+    soundManager.playBossDefeat();
+    soundManager.playRevive();
+    soundManager.playLand(false, true);
+    soundManager.playPurchase();
+    soundManager.playReward();
+
+    expect(oscStarts.length).toBeGreaterThan(25);
+    expect(noiseStarts.length).toBeGreaterThan(4);
+    expect(panValues).toContain(-0.6);
+    expect(panValues).toContain(0.65);
 
     soundManager.setMusicContext('none');
   });

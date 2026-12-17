@@ -61,12 +61,19 @@ export interface HeroSuite {
       hoverboard?: boolean;
       laserBlaster?: boolean;
       blasterRecoil?: number;
+      blasterAimX?: number;
+      blasterAimY?: number;
+      blasterAimZ?: number;
       isGrounded?: boolean;
       isSliding?: boolean;
       velY?: number;
     },
     elapsed: number
   ) => void;
+  getBlasterMountOffset?: (
+    isSliding?: boolean,
+    out?: { x: number; y: number; z: number }
+  ) => { x: number; y: number; z: number };
   updateAnimation: (
     dt: number,
     elapsed: number,
@@ -3451,41 +3458,227 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   });
   wrapper.add(hoverboardRig);
 
-  // 5b4) Twin Shoulder-Mounted Plumber Plasma Blasters Rig
+  // 5b4) Twin Shoulder-Mounted Plumber Servo Plasma Cannons Rig
   const blasterRig = new THREE.Group();
   blasterRig.visible = false;
   const blasterBodyMat = trackRigMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
+      color: 0x162030,
+      roughness: 0.32,
+      metalness: 0.85,
+    })
+  );
+  const blasterArmorMat = trackRigMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xdbe4f0,
+      roughness: 0.24,
+      metalness: 0.9,
+    })
+  );
+  const blasterTrimMat = trackRigMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x16a34a,
+      emissiveIntensity: 0.78,
       roughness: 0.28,
-      metalness: 0.82,
+      metalness: 0.42,
     })
   );
   const blasterCoreMat = trackRigMat(
     new THREE.MeshStandardMaterial({
       color: 0xf43f5e,
       emissive: 0xe11d48,
-      emissiveIntensity: 1.4,
-      roughness: 0.18,
+      emissiveIntensity: 1.65,
+      roughness: 0.14,
+      metalness: 0.1,
     })
   );
-  const blasterBarrelGeo = trackRigGeo(new THREE.BoxGeometry(0.16, 0.16, 0.54));
-  const blasterCoreGeo = trackRigGeo(new THREE.BoxGeometry(0.18, 0.09, 0.24));
-  const blasterMuzzleGeo = trackRigGeo(new THREE.TorusGeometry(0.085, 0.025, 8, 16));
-  const blasterPods: { group: THREE.Group; muzzle: THREE.Mesh; side: -1 | 1 }[] = [];
+  const blasterFlashMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const blasterHaloMat = trackRigMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  const blasterStrutGeo = trackRigGeo(new THREE.BoxGeometry(0.055, 0.21, 0.068));
+  const blasterGimbalGeo = trackRigGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.095, 10));
+  const blasterChassisGeo = trackRigGeo(new THREE.BoxGeometry(0.155, 0.14, 0.36));
+  const blasterShroudGeo = trackRigGeo(new THREE.BoxGeometry(0.176, 0.052, 0.31));
+  const blasterHoodGeo = trackRigGeo(new THREE.BoxGeometry(0.15, 0.044, 0.14));
+  const blasterRailGeo = trackRigGeo(new THREE.BoxGeometry(0.036, 0.026, 0.19));
+  const blasterFinGeo = trackRigGeo(new THREE.BoxGeometry(0.034, 0.068, 0.03));
+  const blasterBadgeGeo = trackRigGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.026, 6));
+  const blasterCanisterGeo = trackRigGeo(new THREE.CylinderGeometry(0.038, 0.038, 0.21, 10));
+  const blasterVentGeo = trackRigGeo(new THREE.CylinderGeometry(0.044, 0.052, 0.055, 10));
+  const blasterBarrelGeo = trackRigGeo(new THREE.CylinderGeometry(0.035, 0.044, 0.38, 12));
+  const blasterUnderTubeGeo = trackRigGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 8));
+  const blasterMuzzleCrownGeo = trackRigGeo(new THREE.CylinderGeometry(0.054, 0.042, 0.055, 10));
+  const blasterProngGeo = trackRigGeo(new THREE.BoxGeometry(0.022, 0.028, 0.095));
+  const blasterCoilGeo = trackRigGeo(new THREE.TorusGeometry(0.068, 0.012, 8, 14));
+  const blasterFlashConeGeo = trackRigGeo(new THREE.ConeGeometry(0.115, 0.36, 8));
+  const blasterFlashBladeGeo = trackRigGeo(new THREE.PlaneGeometry(0.28, 0.28));
+  const blasterFlashRingGeo = trackRigGeo(new THREE.RingGeometry(0.05, 0.135, 18));
+
+  const blasterPods: {
+    group: THREE.Group;
+    armGroup: THREE.Group;
+    turret: THREE.Group;
+    slideBarrel: THREE.Group;
+    coils: THREE.Mesh[];
+    muzzleFlash: THREE.Group;
+    muzzleRing: THREE.Mesh;
+    side: -1 | 1;
+  }[] = [];
+
   [-1, 1].forEach((side) => {
     const pod = new THREE.Group();
-    pod.position.set(side * 0.50, 1.46, -0.08);
-    const barrel = new THREE.Mesh(blasterBarrelGeo, blasterBodyMat);
-    pod.add(barrel);
-    const core = new THREE.Mesh(blasterCoreGeo, blasterCoreMat);
-    core.position.set(0, 0.06, -0.02);
-    pod.add(core);
-    const muzzle = new THREE.Mesh(blasterMuzzleGeo, jumpShoeSpringMat);
-    muzzle.position.set(0, 0, -0.29);
-    pod.add(muzzle);
+    pod.position.set(side * 0.48, 1.46, -0.08);
+
+    // Articulated shoulder mount strut & gimbal joint
+    const armGroup = new THREE.Group();
+    const strut = new THREE.Mesh(blasterStrutGeo, blasterArmorMat);
+    strut.position.set(-side * 0.085, -0.1, 0.04);
+    strut.rotation.z = -side * 0.56;
+    strut.rotation.x = 0.22;
+    armGroup.add(strut);
+
+    const gimbal = new THREE.Mesh(blasterGimbalGeo, blasterBodyMat);
+    gimbal.rotation.z = Math.PI / 2;
+    gimbal.position.set(-side * 0.02, -0.015, 0.02);
+    armGroup.add(gimbal);
+
+    const gimbalCap = new THREE.Mesh(blasterBadgeGeo, blasterTrimMat);
+    gimbalCap.rotation.z = Math.PI / 2;
+    gimbalCap.position.set(side * 0.032, -0.015, 0.02);
+    armGroup.add(gimbalCap);
+    pod.add(armGroup);
+
+    // Pivoting weapon turret
+    const turret = new THREE.Group();
+
+    const chassis = new THREE.Mesh(blasterChassisGeo, blasterBodyMat);
+    turret.add(chassis);
+
+    const shroud = new THREE.Mesh(blasterShroudGeo, blasterArmorMat);
+    shroud.position.set(0, 0.068, -0.01);
+    turret.add(shroud);
+
+    const hood = new THREE.Mesh(blasterHoodGeo, blasterArmorMat);
+    hood.position.set(0, 0.052, -0.19);
+    hood.rotation.x = 0.24;
+    turret.add(hood);
+
+    const topRail = new THREE.Mesh(blasterRailGeo, blasterBodyMat);
+    topRail.position.set(0, 0.104, -0.04);
+    turret.add(topRail);
+
+    // Side cooling fins on outer flank
+    for (let f = 0; f < 3; f++) {
+      const fin = new THREE.Mesh(blasterFinGeo, blasterArmorMat);
+      fin.position.set(side * 0.086, 0.015, -0.11 + f * 0.07);
+      turret.add(fin);
+    }
+
+    // Plumber hex crest badge on outer flank
+    const badge = new THREE.Mesh(blasterBadgeGeo, blasterTrimMat);
+    badge.rotation.z = Math.PI / 2;
+    badge.position.set(side * 0.084, 0.02, 0.1);
+    turret.add(badge);
+
+    // Exposed glowing crimson plasma cell canister along top-inner channel
+    const canister = new THREE.Mesh(blasterCanisterGeo, blasterCoreMat);
+    canister.rotation.x = Math.PI / 2;
+    canister.position.set(-side * 0.046, 0.065, -0.02);
+    turret.add(canister);
+
+    // Rear heat vent ring
+    const rearVent = new THREE.Mesh(blasterVentGeo, blasterArmorMat);
+    rearVent.rotation.x = Math.PI / 2;
+    rearVent.position.set(0, 0, 0.195);
+    turret.add(rearVent);
+
+    // Reciprocating inner plasma barrel & tri-prong emitter muzzle
+    const slideBarrel = new THREE.Group();
+    slideBarrel.position.set(0, 0, -0.2);
+
+    const mainBarrel = new THREE.Mesh(blasterBarrelGeo, blasterBodyMat);
+    mainBarrel.rotation.x = Math.PI / 2;
+    slideBarrel.add(mainBarrel);
+
+    const underTube = new THREE.Mesh(blasterUnderTubeGeo, blasterArmorMat);
+    underTube.rotation.x = Math.PI / 2;
+    underTube.position.set(0, -0.048, 0.02);
+    slideBarrel.add(underTube);
+
+    const muzzleCrown = new THREE.Mesh(blasterMuzzleCrownGeo, blasterArmorMat);
+    muzzleCrown.rotation.x = Math.PI / 2;
+    muzzleCrown.position.set(0, 0, -0.19);
+    slideBarrel.add(muzzleCrown);
+
+    for (let p = 0; p < 3; p++) {
+      const ang = (p / 3) * Math.PI * 2 + Math.PI / 6;
+      const prong = new THREE.Mesh(blasterProngGeo, blasterTrimMat);
+      prong.position.set(Math.cos(ang) * 0.056, Math.sin(ang) * 0.056, -0.22);
+      prong.rotation.z = ang;
+      slideBarrel.add(prong);
+    }
+    turret.add(slideBarrel);
+
+    // 3 Spinning plasma accelerator coils along the barrel
+    const coils: THREE.Mesh[] = [];
+    for (let c = 0; c < 3; c++) {
+      const coil = new THREE.Mesh(blasterCoilGeo, blasterCoreMat);
+      coil.position.set(0, 0, -0.18 - c * 0.072);
+      turret.add(coil);
+      coils.push(coil);
+    }
+
+    // Additive muzzle flash cone + crossed star blades + expanding shock ring
+    const muzzleFlash = new THREE.Group();
+    muzzleFlash.position.set(0, 0, -0.45);
+    muzzleFlash.visible = false;
+    const flashCone = new THREE.Mesh(blasterFlashConeGeo, blasterFlashMat);
+    flashCone.rotation.x = -Math.PI / 2;
+    flashCone.position.z = -0.14;
+    muzzleFlash.add(flashCone);
+
+    const flashBladeA = new THREE.Mesh(blasterFlashBladeGeo, blasterFlashMat);
+    const flashBladeB = new THREE.Mesh(blasterFlashBladeGeo, blasterFlashMat);
+    flashBladeB.rotation.z = Math.PI / 4;
+    muzzleFlash.add(flashBladeA, flashBladeB);
+    turret.add(muzzleFlash);
+
+    const muzzleRing = new THREE.Mesh(blasterFlashRingGeo, blasterHaloMat);
+    muzzleRing.position.set(0, 0, -0.42);
+    muzzleRing.visible = false;
+    turret.add(muzzleRing);
+
+    pod.add(turret);
     blasterRig.add(pod);
-    blasterPods.push({ group: pod, muzzle, side: side as -1 | 1 });
+    blasterPods.push({
+      group: pod,
+      armGroup,
+      turret,
+      slideBarrel,
+      coils,
+      muzzleFlash,
+      muzzleRing,
+      side: side as -1 | 1,
+    });
   });
   wrapper.add(blasterRig);
 
@@ -3779,6 +3972,8 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   let chronoDeploy = 0;
   let hoverboardDeploy = 0;
   let blasterDeploy = 0;
+  let blasterCoilAngle = 0;
+  const _blasterMountOut = { x: 0.48, y: 1.46, z: -0.08 };
   let hoverboardLastLean = 0;
   let hoverboardLastVelY = 0;
   let slideElapsed = 0;
@@ -3830,6 +4025,9 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
       hoverboard?: boolean;
       laserBlaster?: boolean;
       blasterRecoil?: number;
+      blasterAimX?: number;
+      blasterAimY?: number;
+      blasterAimZ?: number;
       isGrounded?: boolean;
       isSliding?: boolean;
       velY?: number;
@@ -4136,22 +4334,99 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     blasterRig.visible = blasterActive;
     if (!blasterActive) {
       blasterDeploy = 0;
+      blasterFlashMat.opacity = 0;
+      blasterHaloMat.opacity = 0;
+      for (let i = 0; i < blasterPods.length; i++) {
+        blasterPods[i].muzzleFlash.visible = false;
+        blasterPods[i].muzzleRing.visible = false;
+      }
     } else {
-      blasterDeploy = Math.min(1, blasterDeploy + visDt * 5.5);
+      blasterDeploy = Math.min(1, blasterDeploy + visDt * 5.8);
       const bPop = easeOutBack(blasterDeploy);
+      const deployRemain = 1 - Math.min(1, blasterDeploy);
       const recoil = Math.max(0, Math.min(1, opts.blasterRecoil ?? 0));
+      const snapRecoil = Math.pow(recoil, 0.72);
       blasterRig.scale.setScalar(bPop);
       const blasterMetrics = HERO_METRICS[activeForm];
-      const podY = sliding ? blasterMetrics.blasterY * 0.54 : blasterMetrics.blasterY;
+      const podY = sliding ? blasterMetrics.blasterY * 0.56 : blasterMetrics.blasterY;
+      const aimX = opts.blasterAimX ?? 0;
+      const aimY = opts.blasterAimY ?? podY;
+      const aimZ = opts.blasterAimZ ?? -16;
+      const aimForward = Math.max(3.5, -aimZ);
+
+      blasterCoilAngle += visDt * (4.8 + recoil * 34);
+      blasterCoreMat.emissiveIntensity = 1.55 + recoil * 2.9 + Math.sin(elapsed * 14) * 0.22;
+      blasterTrimMat.emissiveIntensity = 0.75 + recoil * 0.95 + Math.sin(elapsed * 8) * 0.14;
+
+      const flashActive = recoil > 0.18;
+      blasterFlashMat.opacity = flashActive ? Math.min(1, (recoil - 0.18) * 1.45) : 0;
+      const ringProgress = 1 - recoil;
+      const ringActive = recoil > 0.08 && ringProgress < 0.88;
+      blasterHaloMat.opacity = ringActive ? (1 - ringProgress / 0.88) * 0.85 : 0;
+
       for (let i = 0; i < blasterPods.length; i++) {
         const pod = blasterPods[i];
+        const podX = pod.side * blasterMetrics.blasterX;
+        const hoverBob = Math.sin(elapsed * 11 + i * 0.9) * 0.018;
+        const hoverSway = Math.cos(elapsed * 6.5 + i * 1.3) * 0.014;
         pod.group.position.set(
-          pod.side * blasterMetrics.blasterX,
-          podY,
-          blasterMetrics.blasterZ + recoil * 0.16
+          podX + hoverboardLastLean * 0.14 + hoverSway,
+          podY + hoverBob,
+          blasterMetrics.blasterZ
         );
-        pod.group.rotation.x = recoil * 0.22 - (sliding ? 0.08 : 0);
-        pod.muzzle.scale.setScalar(1 + recoil * 0.7 + Math.sin(elapsed * 18 + i) * 0.1);
+        pod.group.rotation.z = hoverboardLastLean * 0.45;
+
+        // Gimbal arm unfolds from retracted shoulder stance into combat lock
+        pod.armGroup.rotation.x = -deployRemain * 0.85;
+        pod.armGroup.rotation.z = pod.side * deployRemain * 0.35;
+
+        // Target-convergence yaw & pitch per shoulder cannon
+        const dx = aimX - podX;
+        const dy = aimY - podY;
+        const targetYaw = Math.max(-0.34, Math.min(0.34, Math.atan2(-dx, aimForward)));
+        const targetPitch = Math.max(-0.28, Math.min(0.28, Math.atan2(dy, aimForward)));
+
+        const kickZ = snapRecoil * (i === 0 ? 0.13 : 0.115);
+        const kickPitch = recoil * (i === 0 ? 0.25 : 0.22);
+        pod.turret.position.set(0, recoil * 0.018, kickZ);
+        pod.turret.rotation.x = THREE.MathUtils.damp(
+          pod.turret.rotation.x,
+          targetPitch + kickPitch - (sliding ? 0.06 : 0) - deployRemain * 0.42,
+          24,
+          Math.max(0.001, visDt)
+        );
+        pod.turret.rotation.y = THREE.MathUtils.damp(
+          pod.turret.rotation.y,
+          targetYaw,
+          22,
+          Math.max(0.001, visDt)
+        );
+        pod.turret.rotation.z = -pod.side * recoil * 0.08;
+
+        // Reciprocating inner plasma barrel slides sharply backward on fire
+        pod.slideBarrel.position.z = -0.2 + Math.pow(recoil, 0.55) * 0.21;
+
+        // 3 spinning plasma accelerator coils with staggered wave pulse
+        for (let c = 0; c < pod.coils.length; c++) {
+          const coil = pod.coils[c];
+          const wave = Math.sin(elapsed * 16 - c * 1.15) * 0.08;
+          coil.rotation.z = blasterCoilAngle * (c % 2 === 0 ? 1 : -1.25) + c * 0.8;
+          coil.scale.setScalar(1 + wave + recoil * (0.28 - c * 0.04));
+        }
+
+        // Additive muzzle flash star + expanding crimson shock ring
+        pod.muzzleFlash.visible = flashActive;
+        if (flashActive) {
+          const fScale = 0.65 + recoil * 1.05;
+          pod.muzzleFlash.scale.set(fScale, fScale, fScale * (0.9 + recoil * 0.65));
+          pod.muzzleFlash.rotation.z = elapsed * 36 + i * 1.2;
+        }
+        pod.muzzleRing.visible = ringActive;
+        if (ringActive) {
+          const rScale = 0.65 + ringProgress * 2.35;
+          pod.muzzleRing.scale.setScalar(rScale);
+          pod.muzzleRing.position.z = -0.43 - ringProgress * 0.22;
+        }
       }
     }
 
@@ -7801,6 +8076,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     localTextures.forEach((t) => t.dispose());
   };
 
+  const getBlasterMountOffset = (
+    isSliding = false,
+    out = _blasterMountOut
+  ): { x: number; y: number; z: number } => {
+    const m = HERO_METRICS[activeForm];
+    out.x = m.blasterX;
+    out.y = isSliding ? m.blasterY * 0.56 : m.blasterY;
+    out.z = m.blasterZ - 0.44;
+    return out;
+  };
+
   return {
     wrapper,
     forms,
@@ -7809,6 +8095,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     },
     setForm,
     setPowerVisuals,
+    getBlasterMountOffset,
     updateAnimation,
     playTransformBurst,
     updateDeathAnimation,

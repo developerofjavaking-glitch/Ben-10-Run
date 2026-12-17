@@ -120,12 +120,24 @@ describe('3D Character Rigs & Death Animations', () => {
           timeSlow: true,
           hoverboard: true,
           laserBlaster: true,
-          blasterRecoil: 0.4,
+          blasterRecoil: 0.85,
+          blasterAimX: 0.25,
+          blasterAimY: 1.1,
+          blasterAimZ: -14,
           isGrounded: false,
           velY: 6,
         },
         4.0
       );
+      const mount = suite.getBlasterMountOffset?.(false);
+      expect(mount).toBeDefined();
+      const standX = mount!.x;
+      const standY = mount!.y;
+      expect(standX).toBeGreaterThan(0.3);
+      expect(standY).toBeGreaterThan(0.9);
+      const slideMount = suite.getBlasterMountOffset?.(true);
+      expect(slideMount!.y).toBeLessThan(standY);
+
       suite.setPowerVisuals(
         {
           jetpack: false,

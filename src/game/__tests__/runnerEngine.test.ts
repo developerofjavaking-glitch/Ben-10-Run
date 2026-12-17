@@ -16,11 +16,23 @@ vi.mock('three', () => {
       this.z = z;
       return this;
     }
+    setScalar(s: number) {
+      this.x = s;
+      this.y = s;
+      this.z = s;
+      return this;
+    }
     copy(v: Vec3) {
       this.x = v.x;
       this.y = v.y;
       this.z = v.z;
       return this;
+    }
+    distanceTo(v: Vec3) {
+      const dx = this.x - v.x;
+      const dy = this.y - v.y;
+      const dz = this.z - v.z;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
     clone() {
       return new Vec3(this.x, this.y, this.z);
@@ -70,6 +82,7 @@ vi.mock('three', () => {
     remove(...items: Object3D[]) {
       this.children = this.children.filter((c) => !items.includes(c));
     }
+    lookAt() {}
   }
   class Scene extends Object3D {
     background: unknown = null;
@@ -160,12 +173,37 @@ vi.mock('three', () => {
     Texture: class {
       dispose() {}
     },
+    CylinderGeometry: class {
+      translate() {
+        return this;
+      }
+      rotateX() {
+        return this;
+      }
+      dispose() {}
+    },
+    IcosahedronGeometry: class {
+      dispose() {}
+    },
+    TorusGeometry: class {
+      dispose() {}
+    },
+    MeshBasicMaterial: class {
+      opacity = 1;
+      color = new Color();
+      constructor(opts?: { opacity?: number }) {
+        if (opts?.opacity !== undefined) this.opacity = opts.opacity;
+      }
+      dispose() {}
+    },
     MathUtils: {
       clamp: (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)),
       lerp: (x: number, y: number, t: number) => x + (y - x) * t,
       damp: (x: number, y: number, lambda: number, dt: number) =>
         x + (y - x) * (1 - Math.exp(-lambda * dt)),
     },
+    AdditiveBlending: 2,
+    DoubleSide: 2,
     SRGBColorSpace: 'srgb',
     ACESFilmicToneMapping: 1,
     NoToneMapping: 0,
