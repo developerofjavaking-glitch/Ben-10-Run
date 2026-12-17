@@ -234,19 +234,36 @@ describe('3D Character Rigs & Death Animations', () => {
       suite.setForm(form);
       const rig = suite.forms[form];
 
+      // Stage 1 & 2: Whip drop-in -> Dynamic carve sustain
       for (let i = 0; i < 16; i++) {
+        const progress = 0.05 + (i / 15) * 0.45;
         suite.setPowerVisuals({ jetpack: false, magnet: false, shield: false, multiplier: false, isSliding: true }, 1.0 + i * 0.03);
-        suite.updateAnimation(0.03, 1.0 + i * 0.03, 25, true, true, false, 1, 0, false, 0, 0, 1, 0, 0, false, false, 0);
+        suite.updateAnimation(0.03, 1.0 + i * 0.03, 25, true, true, false, 1, 0.06, false, 0, 0, 1, 0, 0, false, false, 0, progress);
       }
       suite.wrapper.updateMatrixWorld(true);
 
-      const minLegY = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
-      expect(minLegY).toBeGreaterThan(-0.14);
+      const midSlideY = rig.bodyPivot.position.y;
+      const minLegYMid = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
+      expect(minLegYMid).toBeGreaterThan(-0.14);
 
-      // Hoverboard slide keeps hero crouched cleanly above the board deck
+      // Stage 3: Parkour kip-up recovery smoothly lifts the hero cleanly without clipping
+      for (let i = 0; i < 10; i++) {
+        const progress = 0.84 + (i / 9) * 0.16;
+        suite.setPowerVisuals({ jetpack: false, magnet: false, shield: false, multiplier: false, isSliding: true }, 1.5 + i * 0.02);
+        suite.updateAnimation(0.02, 1.5 + i * 0.02, 25, true, true, false, 1, 0, false, 0, 0, 1, 0, 0, false, false, 0, progress);
+      }
+      suite.wrapper.updateMatrixWorld(true);
+
+      const minLegYRecover = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
+      expect(minLegYRecover).toBeGreaterThan(-0.14);
+      expect(rig.bodyPivot.position.y).toBeGreaterThan(midSlideY + 0.08);
+      expect(Number.isFinite(rig.bodyPivot.rotation.x)).toBe(true);
+
+      // Hoverboard slide keeps hero crouched cleanly above the board deck across carve & kip-up
       for (let i = 0; i < 12; i++) {
+        const progress = 0.1 + (i / 11) * 0.6;
         suite.setPowerVisuals({ jetpack: false, magnet: false, shield: false, multiplier: false, hoverboard: true, isSliding: true }, 2.0 + i * 0.03);
-        suite.updateAnimation(0.03, 2.0 + i * 0.03, 26, true, true, false, 1, 0.05, false, 0, 0, 1, 0, 0, true, false, 0);
+        suite.updateAnimation(0.03, 2.0 + i * 0.03, 26, true, true, false, 1, 0.05, false, 0, 0, 1, 0, 0, true, false, 0, progress);
       }
       expect(rig.bodyPivot.position.y).toBeGreaterThan(0.55);
     }
