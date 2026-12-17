@@ -3977,6 +3977,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
   let hoverboardLastLean = 0;
   let hoverboardLastVelY = 0;
   let slideElapsed = 0;
+  let prevSlideProgress = 0;
   let slideDeploy = 0;
   let lastIsSliding = false;
 
@@ -4456,24 +4457,24 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
 
       for (let i = 0; i < slideSkids.length; i++) {
         const sk = slideSkids[i];
-        const stretch = 0.94 + Math.sin(elapsed * 36 + i * 2.1) * 0.24;
-        const xOffset = sk.side * (0.27 + Math.sin(elapsed * 24 + i) * 0.03) + hoverboardLastLean * 0.22;
-        const yawCarve = sk.side * 0.06 - hoverboardLastLean * 0.38;
+        const stretch = 0.96 + Math.sin(elapsed * 36 + i * 2.1) * 0.24;
+        const xOffset = sk.side * (0.24 + Math.sin(elapsed * 24 + i) * 0.03) + hoverboardLastLean * 0.22;
+        const yawCarve = sk.side * 0.05 - hoverboardLastLean * 0.36;
         sk.outer.scale.set(1, 1, stretch);
-        sk.outer.position.set(xOffset, 0.038, 0.36 + stretch * 0.26);
+        sk.outer.position.set(xOffset, 0.038, 0.28 + stretch * 0.28);
         sk.outer.rotation.y = yawCarve;
         sk.inner.scale.set(1, 1, stretch * 0.92);
-        sk.inner.position.set(xOffset, 0.044, 0.32 + stretch * 0.24);
+        sk.inner.position.set(xOffset, 0.044, 0.24 + stretch * 0.25);
         sk.inner.rotation.y = yawCarve;
       }
 
       const arcPulse = 0.96 + Math.sin(elapsed * 26) * 0.09;
       slideAeroArc.scale.set(arcPulse, arcPulse, 1);
-      slideAeroArc.position.set(hoverboardLastLean * 0.28, 0.28 + Math.sin(elapsed * 28) * 0.02, -0.38);
+      slideAeroArc.position.set(hoverboardLastLean * 0.28, 0.20 + Math.sin(elapsed * 28) * 0.02, -0.54);
       slideAeroArc.rotation.y = -hoverboardLastLean * 0.25;
 
       slideAeroArcInner.scale.set(arcPulse * 1.04, arcPulse * 1.04, 1);
-      slideAeroArcInner.position.set(hoverboardLastLean * 0.24, 0.22 + Math.cos(elapsed * 32) * 0.02, -0.31);
+      slideAeroArcInner.position.set(hoverboardLastLean * 0.24, 0.16 + Math.cos(elapsed * 32) * 0.02, -0.46);
       slideAeroArcInner.rotation.y = -hoverboardLastLean * 0.25;
 
       for (let i = 0; i < slideSparkDarts.length; i++) {
@@ -4483,10 +4484,10 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         sd.mesh.position.set(
           sd.laneX + sd.side * t * 0.28 + hoverboardLastLean * (0.18 + t * 0.2),
           0.055 + Math.sin(t * Math.PI) * sd.arcHeight,
-          0.04 + t * 1.48
+          -0.06 + t * 1.54
         );
         sd.mesh.rotation.set(Math.PI / 2 - (1 - t * 2) * 0.28, -hoverboardLastLean * 0.3 + sd.side * 0.16, 0);
-        sd.mesh.scale.set(0.8 * flare, 0.8 + flare * 0.95, 0.8 * flare);
+        sd.mesh.scale.set(0.82 * flare, 0.85 + flare * 0.98, 0.82 * flare);
       }
     }
   };
@@ -4550,12 +4551,17 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     // Keep contact shadow hidden while high in the air on jetpack; elongate during ground slide
     hero.contactShadow.visible = !isFlying;
     if (isSliding && !isIdle && !isFlying) {
-      hero.contactShadow.scale.set(1.16, 1.42, 1);
+      hero.contactShadow.scale.set(1.18, 1.46, 1);
+      if (slideProgress > 0 && slideProgress < prevSlideProgress - 0.25) {
+        slideElapsed = 0;
+      }
+      prevSlideProgress = slideProgress;
       slideElapsed += safeDt;
       lastIsSliding = true;
     } else {
       hero.contactShadow.scale.set(1, 1, 1);
       slideElapsed = 0;
+      prevSlideProgress = 0;
       lastIsSliding = false;
     }
 
@@ -4871,45 +4877,45 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     let blendLambda = 24;
 
     if (isSliding) {
-      // Choreographed 3-stage (Whip Drop -> Dynamic Carve -> Parkour Kip-Up), form-specific power slide
+      // Choreographed 3-stage (Whip Drop -> Dynamic Classic Speed Carve -> Parkour Kip-Up), unified classic power slide
       const snapIn = Math.min(1, slideElapsed / 0.10);
       const kickSnap = Math.sin(snapIn * Math.PI);
       const slideP = slideProgress > 0 ? Math.min(1, slideProgress) : Math.min(0.84, slideElapsed / 0.70);
       const rawRecover = slideP > 0.83 ? Math.min(1, (slideP - 0.83) / 0.17) : 0;
       const recover = rawRecover * rawRecover * (3 - 2 * rawRecover);
-      const carveWave = 0.018 + Math.sin(elapsed * 20) * 0.012 + Math.cos(elapsed * 31) * 0.006;
+      const carveWave = 0.016 + Math.sin(elapsed * 20) * 0.010 + Math.cos(elapsed * 31) * 0.005;
       const breatheShift = Math.sin(slideElapsed * 10.5);
       const carveLean = Math.max(-1, Math.min(1, leanX * 2.2));
 
       if (isHoverboarding) {
-        // Galvan Hoverboard Freestyle Limbo-Carve + 1-Hand Deck Grab
+        // Galvan Hoverboard Classic Low Surf-Carve + 1-Hand Nose Grab
         const isWildBoard = activeForm === 'wildmutt';
         targetBodyY = THREE.MathUtils.lerp(
-          (isWildBoard ? 0.60 : 0.68) + carveWave * 0.4,
+          (isWildBoard ? 0.61 : 0.67) + carveWave * 0.4,
           baseHeight + 0.185,
           recover
         );
         targetPitch = THREE.MathUtils.lerp(
-          isWildBoard ? -0.20 : -0.58 - kickSnap * 0.10,
-          isWildBoard ? -0.06 : -0.14,
+          isWildBoard ? -0.18 : 0.32 + kickSnap * 0.08,
+          isWildBoard ? -0.06 : -0.12,
           recover
         );
-        targetYaw = Math.PI + (isWildBoard ? 0.22 : 0.76) * (1 - recover * 0.26) + carveLean * 0.34;
+        targetYaw = Math.PI + (isWildBoard ? 0.22 : -0.74) * (1 - recover * 0.26) + carveLean * 0.34;
         targetRoll = leanX * 1.28 + bodySwayZ * 0.45;
-        targetLArmX = THREE.MathUtils.lerp(isWildBoard ? -0.88 : -1.32 + breatheShift * 0.05, -0.32, recover);
-        targetLArmZ = isWildBoard ? -0.22 : -0.34 - recover * 0.44 - carveLean * 0.18;
-        targetRArmX = THREE.MathUtils.lerp(isWildBoard ? -0.78 : 0.78 - breatheShift * 0.06, 0.24, recover);
-        targetRArmZ = isWildBoard ? 0.24 : 1.04 - recover * 0.26 - carveLean * 0.20;
-        targetExLArmX = -0.86;
+        targetLArmX = THREE.MathUtils.lerp(isWildBoard ? -0.88 : -1.16 + breatheShift * 0.06, -0.32, recover);
+        targetLArmZ = isWildBoard ? -0.22 : -0.52 + recover * 0.30 - carveLean * 0.18;
+        targetRArmX = THREE.MathUtils.lerp(isWildBoard ? -0.78 : 0.82 - breatheShift * 0.06, 0.24, recover);
+        targetRArmZ = isWildBoard ? 0.24 : 0.96 - recover * 0.34 - carveLean * 0.20;
+        targetExLArmX = -0.84;
         targetExLArmZ = -0.58;
-        targetExRArmX = 0.64;
+        targetExRArmX = 0.72;
         targetExRArmZ = 0.84;
-        targetLLegX = THREE.MathUtils.lerp(isWildBoard ? 0.56 : 0.60, isWildBoard ? 0.08 : -0.24, recover);
-        targetLLegZ = -0.24 * (1 - recover * 0.75);
-        targetRLegX = THREE.MathUtils.lerp(isWildBoard ? 0.50 : 0.48, isWildBoard ? -0.08 : 0.24, recover);
-        targetRLegZ = 0.30 * (1 - recover * 0.8);
-        targetHeadX = THREE.MathUtils.lerp(isWildBoard ? 0.14 : 0.54, 0.06, recover) + headSpinPitch;
-        targetHeadY = (isWildBoard ? -0.18 : -0.68) * (1 - recover * 0.24) - carveLean * 0.18 + headSpinYaw;
+        targetLLegX = THREE.MathUtils.lerp(isWildBoard ? 0.56 : -0.12, isWildBoard ? 0.08 : -0.24, recover);
+        targetLLegZ = -0.22 * (1 - recover * 0.75);
+        targetRLegX = THREE.MathUtils.lerp(isWildBoard ? 0.50 : 0.14, isWildBoard ? -0.08 : 0.24, recover);
+        targetRLegZ = 0.32 * (1 - recover * 0.8);
+        targetHeadX = THREE.MathUtils.lerp(isWildBoard ? 0.14 : 0.30, 0.06, recover) + headSpinPitch;
+        targetHeadY = (isWildBoard ? -0.18 : 0.62) * (1 - recover * 0.24) - carveLean * 0.18 + headSpinYaw;
         targetHeadZ = headSpinRoll;
         targetScaleX = 1.04 + kickSnap * 0.04 - recover * 0.04;
         targetScaleY = 0.92 - kickSnap * 0.04 + recover * 0.08;
@@ -4936,161 +4942,99 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
         targetScaleY = 0.90 - kickSnap * 0.04 + recover * 0.10;
         targetScaleZ = 1.08 - recover * 0.08;
         blendLambda = slideElapsed < 0.12 ? 40 : 30;
-      } else if (activeForm === 'xlr8') {
-        // Kineceleran Cyber Skate Drift: razor-low speed-skate carve with aero-swept arms & rudder tail
-        targetBodyY = THREE.MathUtils.lerp(0.60 + carveWave * 0.35, baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp(-0.68 - kickSnap * 0.10, -0.40, recover);
-        targetYaw = Math.PI + 0.54 * (1 - recover) + carveLean * 0.42;
-        targetRoll = leanX * 1.12 + bodySwayZ * 0.45;
-        targetLArmX = THREE.MathUtils.lerp(1.26 + breatheShift * 0.08, 0.45, recover);
-        targetLArmZ = -0.48 + recover * 0.28 - carveLean * 0.12;
-        targetRArmX = THREE.MathUtils.lerp(1.08 - breatheShift * 0.08, 0.35, recover);
-        targetRArmZ = 0.54 - recover * 0.34 - carveLean * 0.12;
-        targetLLegX = THREE.MathUtils.lerp(0.72, -0.25, recover);
-        targetLLegZ = -0.24 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(0.22, 0.35, recover);
-        targetRLegZ = 0.30 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(0.62, 0.18, recover) + headSpinPitch;
-        targetHeadY = -0.48 * (1 - recover) - carveLean * 0.18 + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = 1.03 + kickSnap * 0.04 - recover * 0.03;
-        targetScaleY = 0.94 - kickSnap * 0.04 + recover * 0.06;
-        targetScaleZ = 1.05 - recover * 0.05;
-        blendLambda = slideElapsed < 0.12 ? 42 : 32;
-      } else if (activeForm === 'diamondhead') {
-        // Petrosapien Crystal Ice-Breaker Ram: forward armored crystal-blade plow wedge
-        targetBodyY = THREE.MathUtils.lerp(0.58 + carveWave * 0.4, baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp(-0.72 - kickSnap * 0.10, -0.18, recover);
-        targetYaw = Math.PI - 0.24 * (1 - recover) + carveLean * 0.24;
-        targetRoll = leanX * 0.88 + bodySwayZ * 0.4;
-        targetLArmX = THREE.MathUtils.lerp(-1.66 + breatheShift * 0.05, -0.55, recover);
-        targetLArmZ = -0.18;
-        targetRArmX = THREE.MathUtils.lerp(0.68 - breatheShift * 0.05, 0.32, recover);
-        targetRArmZ = 0.56 - recover * 0.36;
-        targetLLegX = THREE.MathUtils.lerp(0.62, -0.22, recover);
-        targetLLegZ = -0.20 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(0.42, 0.24, recover);
-        targetRLegZ = 0.24 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(0.64, 0.10, recover) + headSpinPitch;
-        targetHeadY = 0.20 * (1 - recover) - carveLean * 0.12 + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = 1.05 + kickSnap * 0.05 - recover * 0.05;
-        targetScaleY = 0.93 - kickSnap * 0.05 + recover * 0.07;
-        targetScaleZ = 1.05 - recover * 0.05;
-        blendLambda = slideElapsed < 0.12 ? 40 : 30;
-      } else if (activeForm === 'fourarms') {
-        // Tetramand Quad-Arm Knuckle-Skid: low tank crouch, upper fists guard forward, lower fists skim rails
-        targetBodyY = THREE.MathUtils.lerp(0.56 + carveWave * 0.45, baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp(-0.42 - kickSnap * 0.10, -0.14, recover);
-        targetYaw = Math.PI + 0.26 * (1 - recover) + carveLean * 0.22;
-        targetRoll = leanX * 0.78 + bodySwayZ * 0.4;
-        targetLArmX = THREE.MathUtils.lerp(-1.22 + breatheShift * 0.07, -0.45, recover);
-        targetLArmZ = -0.42 + recover * 0.22;
-        targetRArmX = THREE.MathUtils.lerp(-1.06 - breatheShift * 0.07, 0.38, recover);
-        targetRArmZ = 0.42 - recover * 0.22;
-        targetExLArmX = THREE.MathUtils.lerp(0.76, 0.25, recover);
-        targetExLArmZ = -0.74 + recover * 0.4;
-        targetExRArmX = THREE.MathUtils.lerp(0.72, -0.25, recover);
-        targetExRArmZ = 0.74 - recover * 0.4;
-        targetLLegX = THREE.MathUtils.lerp(0.72, -0.24, recover);
-        targetLLegZ = -0.22 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(0.62, 0.24, recover);
-        targetRLegZ = 0.22 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(0.38, 0.10, recover) + headSpinPitch;
-        targetHeadY = -0.22 * (1 - recover) + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = 1.07 + kickSnap * 0.05 - recover * 0.07;
-        targetScaleY = 0.90 - kickSnap * 0.05 + recover * 0.10;
-        targetScaleZ = 1.06 - recover * 0.06;
-        blendLambda = slideElapsed < 0.12 ? 38 : 28;
-      } else if (activeForm === 'upgrade') {
-        // Mechamorph Liquid-Circuit Glide: compressed tech-squash + fluid arm-tendril slither
-        const circuitWave = Math.sin(slideElapsed * 18);
-        targetBodyY = THREE.MathUtils.lerp(0.49 + (0.02 + circuitWave * 0.02), baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp(-0.78 - kickSnap * 0.10 + circuitWave * 0.05, -0.18, recover);
-        targetYaw = Math.PI + circuitWave * 0.10 * (1 - recover) + carveLean * 0.28;
-        targetRoll = leanX * 1.08 + circuitWave * 0.08 * (1 - recover) + bodySwayZ * 0.4;
-        targetLArmX = THREE.MathUtils.lerp(1.08 + circuitWave * 0.16, -0.30, recover);
-        targetLArmZ = -0.52 + recover * 0.34;
-        targetRArmX = THREE.MathUtils.lerp(1.08 - circuitWave * 0.16, 0.30, recover);
-        targetRArmZ = 0.52 - recover * 0.34;
-        targetLLegX = THREE.MathUtils.lerp(0.56, -0.18, recover);
-        targetLLegZ = -0.16 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(0.64, 0.18, recover);
-        targetRLegZ = 0.16 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(0.70, 0.10, recover) + headSpinPitch;
-        targetHeadY = -circuitWave * 0.10 * (1 - recover) + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = THREE.MathUtils.lerp(1.16 + kickSnap * 0.06, 1.0, recover);
-        targetScaleY = THREE.MathUtils.lerp(0.76 - kickSnap * 0.05, 1.0, recover);
-        targetScaleZ = THREE.MathUtils.lerp(1.16 + kickSnap * 0.05, 1.0, recover);
-        blendLambda = slideElapsed < 0.12 ? 40 : 30;
-      } else if (activeForm === 'stinkfly') {
-        // Lepidopterran Wing-Tucked Afterburner Skim
-        targetBodyY = THREE.MathUtils.lerp(0.47 + carveWave * 0.45, baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp(-1.04 - kickSnap * 0.08, -0.18, recover);
-        targetYaw = Math.PI + carveLean * 0.28;
-        targetRoll = leanX * 1.18 + bodySwayZ * 0.45;
-        targetLArmX = THREE.MathUtils.lerp(1.02, -0.25, recover);
-        targetLArmZ = -0.34 + recover * 0.16;
-        targetRArmX = THREE.MathUtils.lerp(1.02, 0.25, recover);
-        targetRArmZ = 0.34 - recover * 0.16;
-        targetLLegX = THREE.MathUtils.lerp(0.52, -0.16, recover);
-        targetLLegZ = -0.14 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(0.56, 0.16, recover);
-        targetRLegZ = 0.14 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(0.92, 0.10, recover) + headSpinPitch;
-        targetHeadY = -carveLean * 0.15 + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = 1.03 + kickSnap * 0.04 - recover * 0.03;
-        targetScaleY = 0.95 - kickSnap * 0.04 + recover * 0.05;
-        targetScaleZ = 1.05 - recover * 0.05;
-        blendLambda = slideElapsed < 0.12 ? 40 : 30;
-      } else if (activeForm === 'ghostfreak') {
-        // Ectonurite Spectral Shadow Slither
-        const slither = Math.sin(slideElapsed * 16);
-        targetBodyY = THREE.MathUtils.lerp(0.47 + Math.sin(elapsed * 14) * 0.04, baseHeight + 0.15, recover);
-        targetPitch = THREE.MathUtils.lerp(-0.86 - kickSnap * 0.08, -0.18, recover);
-        targetYaw = Math.PI + slither * 0.28 * (1 - recover) + carveLean * 0.24;
-        targetRoll = leanX * 1.2 + slither * 0.22 * (1 - recover);
-        targetLArmX = THREE.MathUtils.lerp(0.92 + slither * 0.18, -0.85, recover);
-        targetLArmZ = -0.48 + recover * 0.3;
-        targetRArmX = THREE.MathUtils.lerp(0.92 - slither * 0.18, -0.75, recover);
-        targetRArmZ = 0.48 - recover * 0.3;
-        targetLLegX = THREE.MathUtils.lerp(0.64, 0.32, recover);
-        targetLLegZ = -0.10;
-        targetRLegX = THREE.MathUtils.lerp(0.70, 0.44, recover);
-        targetRLegZ = 0.10;
-        targetHeadX = THREE.MathUtils.lerp(0.76, 0.10, recover) + headSpinPitch;
-        targetHeadY = -slither * 0.20 * (1 - recover) + headSpinYaw;
-        targetHeadZ = headSpinRoll;
-        targetScaleX = 1.03 - recover * 0.03;
-        targetScaleY = 0.95 + recover * 0.05;
-        targetScaleZ = 1.05 - recover * 0.05;
-        blendLambda = slideElapsed < 0.12 ? 38 : 30;
       } else {
-        // Pro Parkour Baseball Power-Slide + Spark-Drag (Ben Tennyson & Heatblast Rocket-Surf)
+        // Unified Classic Feet-First Reclined Baseball/Parkour Power Slide across all 8 bipedal forms
+        const isXlr8 = activeForm === 'xlr8';
+        const isDiamond = activeForm === 'diamondhead';
         const isHeat = activeForm === 'heatblast';
-        const baseSlideY = isHeat ? 0.33 : 0.30;
-        targetBodyY = THREE.MathUtils.lerp(baseSlideY + carveWave * 0.45, baseHeight, recover);
-        targetPitch = THREE.MathUtils.lerp((isHeat ? 1.08 : 1.02) + kickSnap * 0.12, -0.18, recover);
-        targetYaw = Math.PI - (isHeat ? 0.38 : 0.34) * (1 - recover) + carveLean * 0.28;
-        targetRoll = leanX * 0.88 + bodySwayZ * 0.42;
-        targetLArmX = THREE.MathUtils.lerp(-0.96 + breatheShift * 0.08, -0.35, recover);
-        targetLArmZ = (isHeat ? -0.66 : -0.46) * (1 - recover * 0.6);
-        targetRArmX = THREE.MathUtils.lerp(isHeat ? 0.88 : 0.56 - breatheShift * 0.06, 0.28, recover);
-        targetRArmZ = (isHeat ? 0.64 : 0.72 + carveLean * 0.12) * (1 - recover * 0.7);
-        targetLLegX = THREE.MathUtils.lerp(-0.52 - kickSnap * 0.16 + breatheShift * 0.04, -0.30, recover);
-        targetLLegZ = -0.08 * (1 - recover);
-        targetRLegX = THREE.MathUtils.lerp(-0.20 + breatheShift * 0.04, 0.28, recover);
-        targetRLegZ = 0.78 * (1 - recover);
-        targetHeadX = THREE.MathUtils.lerp(-0.64, 0.10, recover) + headSpinPitch;
-        targetHeadY = (isHeat ? 0.30 : 0.26) * (1 - recover) - carveLean * 0.14 + headSpinYaw;
+        const isFour = activeForm === 'fourarms';
+        const isUpgrade = activeForm === 'upgrade';
+        const isStink = activeForm === 'stinkfly';
+        const isGhost = activeForm === 'ghostfreak';
+
+        const circuitWave = isUpgrade ? Math.sin(slideElapsed * 18) : 0;
+        const slither = isGhost ? Math.sin(slideElapsed * 14) : 0;
+
+        const baseSlideY = isFour
+          ? 0.39
+          : isGhost
+            ? 0.43 + Math.sin(elapsed * 14) * 0.025
+            : isDiamond
+              ? 0.36
+              : isXlr8 || isHeat || isStink
+                ? 0.34
+                : isUpgrade
+                  ? 0.33 + circuitWave * 0.015
+                  : 0.31;
+
+        const slidePitch = isHeat
+          ? 1.08
+          : isXlr8 || isStink
+            ? 1.04
+            : isFour
+              ? 0.98
+              : isDiamond
+                ? 1.00
+                : isGhost
+                  ? 0.96
+                  : 1.02 + circuitWave * 0.03;
+
+        const formYawOffset = isXlr8
+          ? -0.44
+          : isHeat
+            ? -0.38
+            : isDiamond
+              ? -0.36
+              : isFour
+                ? -0.30
+                : isGhost
+                  ? -0.26 + slither * 0.16
+                  : isUpgrade
+                    ? -0.32 + circuitWave * 0.06
+                    : -0.34;
+
+        targetBodyY = THREE.MathUtils.lerp(baseSlideY + carveWave * 0.42, isGhost ? baseHeight + 0.12 : baseHeight, recover);
+        targetPitch = THREE.MathUtils.lerp(slidePitch + kickSnap * 0.11, -0.18, recover);
+        targetYaw = Math.PI + formYawOffset * (1 - recover) + carveLean * (isXlr8 ? 0.36 : 0.28);
+        targetRoll = leanX * (isXlr8 ? 1.06 : 0.90) + slither * 0.10 * (1 - recover) + bodySwayZ * 0.42;
+
+        // Free arm sweeps back/up (or crystal shield-brace for Diamondhead)
+        const baseLArmX = isDiamond ? -1.42 : isXlr8 ? -1.24 : isUpgrade ? -1.10 + circuitWave * 0.14 : -1.06;
+        const baseLArmZ = isDiamond ? 0.22 : isHeat ? -0.66 : isXlr8 ? -0.58 : -0.50;
+        targetLArmX = THREE.MathUtils.lerp(baseLArmX + breatheShift * 0.07, -0.35, recover);
+        targetLArmZ = baseLArmZ * (1 - recover * 0.65);
+
+        // Trailing arm extends down to skim sparks off the rail
+        const baseRArmX = isHeat ? 0.94 : isXlr8 ? 0.96 : isUpgrade ? 0.88 - circuitWave * 0.12 : 0.88;
+        const baseRArmZ = (isHeat ? 0.68 : isFour ? 0.80 : 0.74) + carveLean * 0.12;
+        targetRArmX = THREE.MathUtils.lerp(baseRArmX - breatheShift * 0.06, 0.28, recover);
+        targetRArmZ = baseRArmZ * (1 - recover * 0.72);
+
+        if (isFour) {
+          // Lower Tetramand arms skim dual track sparks cleanly
+          targetExLArmX = THREE.MathUtils.lerp(0.84, 0.22, recover);
+          targetExLArmZ = (-0.78 + carveLean * 0.08) * (1 - recover * 0.6);
+          targetExRArmX = THREE.MathUtils.lerp(0.96, -0.22, recover);
+          targetExRArmZ = (0.86 + carveLean * 0.08) * (1 - recover * 0.6);
+        }
+
+        // Classic feet-first lead leg straight toward -Z; trailing knee flared cleanly sideways
+        const leadLegX = isXlr8 ? -0.56 : isHeat ? -0.54 : -0.50;
+        const trailLegX = isGhost ? -0.26 : -0.20;
+        targetLLegX = THREE.MathUtils.lerp(leadLegX - kickSnap * 0.15 + breatheShift * 0.04, -0.30, recover);
+        targetLLegZ = -0.09 * (1 - recover);
+        targetRLegX = THREE.MathUtils.lerp(trailLegX + breatheShift * 0.04, 0.28, recover);
+        targetRLegZ = (isGhost ? 0.68 : 0.78) * (1 - recover);
+
+        // Positive headX tucks chin forward relative to reclined torso so eyes lock straight down the subway track
+        targetHeadX = THREE.MathUtils.lerp(slidePitch - 0.24, 0.10, recover) + headSpinPitch;
+        targetHeadY = (-formYawOffset * 0.72) * (1 - recover) - carveLean * 0.14 + headSpinYaw;
         targetHeadZ = -0.10 * (1 - recover) + headSpinRoll;
-        targetScaleX = 1.04 + kickSnap * 0.05 - recover * 0.04;
-        targetScaleY = 0.94 - kickSnap * 0.05 + recover * 0.06;
-        targetScaleZ = 1.04 - recover * 0.04;
-        blendLambda = slideElapsed < 0.12 ? 42 : recover > 0 ? 34 : 30;
+
+        targetScaleX = (isUpgrade ? 1.09 : 1.05) + kickSnap * 0.05 - recover * (isUpgrade ? 0.09 : 0.05);
+        targetScaleY = (isUpgrade ? 0.89 : 0.94) - kickSnap * 0.05 + recover * (isUpgrade ? 0.11 : 0.06);
+        targetScaleZ = (isUpgrade ? 1.09 : 1.04) + kickSnap * 0.04 - recover * (isUpgrade ? 0.09 : 0.04);
+        blendLambda = slideElapsed < 0.12 ? 42 : recover > 0 ? 34 : 31;
       }
     } else if (!isGrounded) {
       // Dynamic mid-air pose driven by vertical velocity, fast-fall dive, + 360° Jump Shoes double-jump flip
@@ -5482,6 +5426,7 @@ export function createHeroSuite(mats: GameMaterialLibrary): HeroSuite {
     transformRig.visible = false;
     slideRig.visible = false;
     slideElapsed = 0;
+    prevSlideProgress = 0;
     slideDeploy = 0;
     lastIsSliding = false;
     koStarsRig.visible = false;

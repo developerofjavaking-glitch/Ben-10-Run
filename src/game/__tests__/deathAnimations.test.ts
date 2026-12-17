@@ -257,6 +257,11 @@ describe('3D Character Rigs & Death Animations', () => {
       const midSlideY = rig.bodyPivot.position.y;
       const minLegYMid = Math.min(getVisibleMinY(rig.leftLeg), getVisibleMinY(rig.rightLeg));
       expect(minLegYMid).toBeGreaterThan(-0.14);
+      if (form !== 'wildmutt') {
+        expect(rig.bodyPivot.rotation.x).toBeGreaterThan(0.72);
+        expect(rig.leftLeg.rotation.x).toBeLessThan(-0.25);
+        expect(rig.headGroup.rotation.x).toBeGreaterThan(0.45);
+      }
 
       // Stage 3: Parkour kip-up recovery smoothly lifts the hero cleanly without clipping
       for (let i = 0; i < 10; i++) {

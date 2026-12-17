@@ -2507,12 +2507,141 @@ describe('RunnerEngine collision & substepping fixes', () => {
     expect(internal.slideTimer).toBe(0);
     expect(internal.slidesCount).toBe(0);
 
-    // 3. Pressing Down while already grounded still performs a normal slide
+    // 3. Pressing Down while already grounded still performs a normal slide, and re-mashing Down mid-slide does not inflate slidesCount
     engine.queueSlide();
     internal.updatePlaying(1 / 60, t);
+    t += 1 / 60;
     expect(internal.isGrounded).toBe(true);
     expect(internal.slideTimer).toBeGreaterThan(0.5);
     expect(internal.slidesCount).toBe(1);
+
+    engine.queueSlide();
+    internal.updatePlaying(1 / 60, t);
+    expect(internal.slideTimer).toBeGreaterThan(0.65);
+    expect(internal.slidesCount).toBe(1);
+
+    engine.dispose();
+  });
+
+  it('clears active blaster beams on jetpack pickup, reviveRun, and returnToTitle', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      blasterBeamTimer: number;
+      blasterFireTimer: number;
+      blasterRecoil: number;
+      blasterBeamRig: { group: { visible: boolean } } | null;
+      activatePowerUp: (kind: string) => void;
+      triggerCrash: (cause: string) => void;
+      returnToTitle: () => void;
+    };
+
+    internal.phase = 'playing';
+    internal.blasterBeamTimer = 0.2;
+    if (internal.blasterBeamRig) internal.blasterBeamRig.group.visible = true;
+    internal.activatePowerUp('jetpack');
+    expect(internal.blasterBeamTimer).toBe(0);
+    if (internal.blasterBeamRig) expect(internal.blasterBeamRig.group.visible).toBe(false);
+
+    internal.blasterBeamTimer = 0.2;
+    internal.blasterFireTimer = 0.3;
+    internal.blasterRecoil = 0.8;
+    if (internal.blasterBeamRig) internal.blasterBeamRig.group.visible = true;
+    internal.triggerCrash('low_barrier');
+    internal.phase = 'revivePrompt';
+    expect(engine.reviveRun()).toBe(true);
+    expect(internal.blasterBeamTimer).toBe(0);
+    expect(internal.blasterFireTimer).toBe(0);
+    expect(internal.blasterRecoil).toBe(0);
+    if (internal.blasterBeamRig) expect(internal.blasterBeamRig.group.visible).toBe(false);
+
+    internal.blasterBeamTimer = 0.2;
+    if (internal.blasterBeamRig) internal.blasterBeamRig.group.visible = true;
+    internal.returnToTitle();
+    expect(internal.blasterBeamTimer).toBe(0);
+    if (internal.blasterBeamRig) expect(internal.blasterBeamRig.group.visible).toBe(false);
+
+    engine.dispose();
+  });
+
+  it('Shield Lv3 and Hoverboard Lv3 shockwaves preserve the vaulted train while clearing adjacent obstacles', () => {
+    const container = installDomEnv();
+    const engine = new RunnerEngine(container, () => {});
+    engine.startRun();
+
+    const internal = engine as unknown as {
+      phase: string;
+      lane: number;
+      prevLane: number;
+      playerX: number;
+      playerY: number;
+      groundY: number;
+      isGrounded: boolean;
+      currentSpeed: number;
+      activeForm: string;
+      shieldTimer: number;
+      hoverboardTimer: number;
+      invulnTimer: number;
+      upgradeLevels: Record<string, number>;
+      obstacles: Array<{
+        kind: string;
+        lane: number;
+        x: number;
+        z: number;
+        prevZ: number;
+        halfW: number;
+        halfZ: number;
+        minY: number;
+        maxY: number;
+        smashed: boolean;
+        nearMissAwarded?: boolean;
+        speedOffset: number;
+        mesh: { position: { set: (...args: number[]) => void }; visible: boolean };
+      }>;
+      updatePlaying: (dt: number, elapsed: number) => void;
+    };
+
+    const mkObs = (kind: string, lane: number, x: number, z: number, halfZ = 4.5, maxY = 2.6) => ({
+      kind,
+      lane,
+      x,
+      z,
+      prevZ: z,
+      halfW: 0.94,
+      halfZ,
+      minY: 0,
+      maxY,
+      smashed: false,
+      speedOffset: 0,
+      mesh: { position: { set: () => {} }, visible: true },
+    });
+
+    internal.phase = 'playing';
+    internal.lane = 1;
+    internal.prevLane = 1;
+    internal.playerX = 0;
+    internal.playerY = 0;
+    internal.groundY = 0;
+    internal.isGrounded = true;
+    internal.currentSpeed = 12;
+    internal.activeForm = 'ben';
+    internal.shieldTimer = 10;
+    internal.invulnTimer = 0;
+    internal.upgradeLevels.shield = 3;
+
+    const train = mkObs('hover_train', 1, 0, 0, 4.5, 2.6);
+    const adjBarrier = mkObs('low_barrier', 2, 2.8, -5, 0.4, 1.0);
+    internal.obstacles = [train, adjBarrier];
+
+    internal.updatePlaying(0.016, 1.0);
+
+    expect(internal.shieldTimer).toBe(0);
+    expect(internal.playerY).toBeGreaterThan(2.5);
+    expect(internal.obstacles).toContain(train);
+    expect(internal.obstacles).not.toContain(adjBarrier);
 
     engine.dispose();
   });

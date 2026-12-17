@@ -999,6 +999,11 @@ export class RunnerEngine {
         hoverboard: this.hoverboardTimer > 0,
         laserBlaster: this.laserBlasterTimer > 0,
         blasterRecoil: this.blasterRecoil,
+        blasterAimX: 0,
+        blasterAimY: 1.4,
+        blasterAimZ: -16,
+        isGrounded: true,
+        isSliding: false,
       },
       0
     );
@@ -1819,7 +1824,11 @@ export class RunnerEngine {
     this.hoverboardTimer = 0;
     this.laserBlasterTimer = 0;
     this.blasterFireTimer = 0;
+    this.blasterBeamTimer = 0;
     this.blasterRecoil = 0;
+    if (this.blasterBeamRig) {
+      this.blasterBeamRig.group.visible = false;
+    }
     this.turboTimer = 0;
     this.surgeCharge = 0;
     this.surgeTimer = 0;
@@ -2180,6 +2189,10 @@ export class RunnerEngine {
       this.slideTimer = 0;
       this.fastFallActive = false;
       this.fastFallLandTimer = 0;
+      this.blasterBeamTimer = 0;
+      if (this.blasterBeamRig) {
+        this.blasterBeamRig.group.visible = false;
+      }
       this.dizzyTimer = 0;
       this.velY = 0;
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
@@ -2576,6 +2589,20 @@ export class RunnerEngine {
     this.surgeTimer = 0;
     this.ghostPhaseTimer = 0;
     this.ghostPhaseCooldown = 0;
+    this.blasterBeamTimer = 0;
+    this.blasterFireTimer = 0;
+    this.blasterRecoil = 0;
+    if (this.blasterBeamRig) {
+      this.blasterBeamRig.group.visible = false;
+    }
+    this.recentPickup = null;
+    this.recentPickupTimer = 0;
+    this.hudNotice = null;
+    this.hudNoticeTimer = 0;
+    this.styleCallout = null;
+    this.styleCalloutTimer = 0;
+    this.closeCall = null;
+    this.closeCallTimer = 0;
     this.airJumpsRemaining = this.jumpShoesTimer > 0 ? 1 : 0;
     this.minAirJumpDelay = 0;
     this.doubleJumpSpinTimer = 0;
@@ -3537,10 +3564,10 @@ export class RunnerEngine {
             this.fastFallLandTimer = 0;
             this.slideTimer = 0.7;
             this.slideBuffer = 0;
-            this.slidesCount += 1;
             this.lastSlideElapsed = subElapsed;
             soundManager.play('slide');
             if (!wasSliding) {
+              this.slidesCount += 1;
               this.squashY = 0.84;
               const slideAccent = this.getFormAccentHex(this.activeForm);
               this.particles.spawn(this.playerX, this.playerY + 0.14, 0.1, slideAccent, 9, 5.8);
@@ -3864,7 +3891,7 @@ export class RunnerEngine {
             if (this.upgradeLevels.shield >= 3) {
               for (let k = this.obstacles.length - 1; k >= 0; k--) {
                 const adj = this.obstacles[k];
-                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                if (adj !== o && adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
                   this.removeObstacleAt(k);
                   if (k < i) {
                     i -= 1;
@@ -3907,7 +3934,7 @@ export class RunnerEngine {
             if (this.upgradeLevels.hoverboard >= 3) {
               for (let k = this.obstacles.length - 1; k >= 0; k--) {
                 const adj = this.obstacles[k];
-                if (adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
+                if (adj !== o && adj.kind !== 'rail_gap' && adj.z >= -12 && adj.z <= 4) {
                   this.removeObstacleAt(k);
                   if (k < i) {
                     i -= 1;
