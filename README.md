@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="./public/icon.svg" alt="Ben 10 Run Omnitrix Icon" width="112" height="112" />
+<img src="./public/icon.svg" alt="Ben 10 Run Omnitrix Icon" width="120" height="120" />
 
 # Ben 10 Run
 
-**High-speed 3D Subway-Surfers-style endless runner built with React 19, TypeScript, Three.js, Motion, and Tailwind CSS v4.**
+**Flagship 3D Subway-Surfers-Style Omnitrix Endless Runner built with React 19, TypeScript, Three.js 0.187, Motion, and Tailwind CSS v4.**
 
-Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), ride multi-car rooftops across **4 custom-rigged 3D express train classes**, master **8 Lv. 1–5 Upgradeable Power-Ups** (including **Chrono-Watch**, **Galvan Hoverboard**, and **Plumber Laser Blaster**), collect **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, battle **4 Rotating Bosses** across **5 Cycling Atmosphere Zones** & **14 Fair Wave Patterns (`P0`–`P13`)**, compete on **Daily Seeded Tracks**, and deploy anywhere as an offline **PWA** (**Vercel**, **Netlify / Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, or **GitHub Pages**).
+Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock and permanently equip **9 articulated 3D heroes** (**Ben**, **XLR8**, **Diamondhead**, **Stinkfly**, **Heatblast**, **Ghostfreak**, **Four Arms**, **Upgrade**, and **Wildmutt**), master the **classic feet-first reclined power slide**, ride multi-car rooftops across **4 custom-rigged 3D express train classes**, upgrade **8 Lv. 1–5 Power-Ups** (including **Chrono-Watch**, **Galvan Hoverboard**, and **Plumber Laser Blaster**), customize **12 Skins, Particle Trails & Train Liveries**, unleash **Omnitrix Surge**, survive **4 Rotating Bosses** across **5 Cycling Atmosphere Zones** & **14 Fair Wave Patterns (`P0`–`P13`)**, compete on **Daily Seeded Tracks**, and deploy anywhere as an offline **PWA** (**Vercel**, **Netlify / Drop**, **Cloudflare Pages**, **Firebase Hosting**, **Render**, **Surge.sh**, or **GitHub Pages**).
 
 <p>
   <a href="./LICENSE"><img src="./src/assets/gif/badge.gif" alt="Badge" width="22" height="22" align="absmiddle" /></a>
@@ -15,7 +15,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=081018" alt="React 19" />
   <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white" alt="Three.js" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Vitest-65%20Passing-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 65 Passing" />
+  <img src="https://img.shields.io/badge/Vitest-68%20Passing-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 68 Passing" />
   <a href="./vercel.json"><img src="https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel Ready" /></a>
   <a href="./netlify.toml"><img src="https://img.shields.io/badge/Netlify-Ready-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Netlify Ready" /></a>
   <a href="./public/_headers"><img src="https://img.shields.io/badge/Cloudflare%20Pages-Ready-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages Ready" /></a>
@@ -28,12 +28,24 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 </p>
 
 <p>
+  <a href="#complete-9-hero-omnitrix-roster-morph-physics--rig-metrics"><strong>9 Heroes</strong></a> &nbsp;·&nbsp;
+  <a href="#power-ups-5-tier-upgrade-trees-mystery-boxes--boosters"><strong>8 Power-Ups (Lv.1–5)</strong></a> &nbsp;·&nbsp;
+  <a href="#10-obstacle-hazards-hitboxes--swept-collision-matrix"><strong>10 Hazard Types</strong></a> &nbsp;·&nbsp;
+  <a href="#5-cycling-atmosphere-zones--14-fair-wave-patterns-p0p13"><strong>14 Fair Wave Patterns</strong></a> &nbsp;·&nbsp;
+  <a href="#4-rotating-boss-encounters-1500m-intervals"><strong>4 Bosses</strong></a> &nbsp;·&nbsp;
+  <a href="#hybrid-audio-mp3--webaudio-synthesizers-accessibility-hud--pwa-engine"><strong>Hybrid Audio</strong></a> &nbsp;·&nbsp;
+  <a href="#environment-variables--deploy-7-hosting-platforms"><strong>7 Deploy Guides</strong></a>
+</p>
+
+<p>
   <img src="./src/assets/gif/ben.gif" alt="Ben Tennyson" width="38" height="38" title="Ben Tennyson" />&nbsp;
   <img src="./src/assets/gif/xlr8.gif" alt="XLR8" width="38" height="38" title="XLR8" />&nbsp;
   <img src="./src/assets/gif/diamondhead.gif" alt="Diamondhead" width="38" height="38" title="Diamondhead" />&nbsp;
   <img src="./src/assets/gif/heatblast.gif" alt="Heatblast" width="38" height="38" title="Heatblast" />&nbsp;
   <img src="./src/assets/gif/fourarms.gif" alt="Four Arms" width="38" height="38" title="Four Arms" />&nbsp;
   <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core" width="38" height="38" title="Omnitrix Core" />&nbsp;
+  <img src="./src/assets/gif/laser_blaster.gif" alt="Plumber Blaster" width="38" height="38" title="Plumber Laser Blaster" />&nbsp;
+  <img src="./src/assets/gif/hoverboard.gif" alt="Galvan Hoverboard" width="38" height="38" title="Galvan Hoverboard" />&nbsp;
   <img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge" width="38" height="38" title="Omnitrix Surge" />&nbsp;
   <img src="./src/assets/gif/orb.gif" alt="Omnitrix Orb" width="38" height="38" title="Omnitrix Orb" />&nbsp;
   <img src="./src/assets/gif/badge.gif" alt="Station Badges" width="38" height="38" title="Station Badges" />&nbsp;
@@ -51,39 +63,92 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 ## Table of Contents
 
 1. [Engine Highlights & Architecture Philosophy](#engine-highlights--architecture-philosophy)
-2. [Visual Showcase & OpenGraph Social Card](#visual-showcase--opengraph-social-card)
-3. [Complete 9-Hero Omnitrix Roster & Morph Physics](#complete-9-hero-omnitrix-roster--morph-physics)
-4. [Power-Ups, 5-Tier Upgrade Mastery Trees, Mystery Boxes & Boosters](#power-ups-5-tier-upgrade-mastery-trees-mystery-boxes--boosters)
-5. [Complete 27-GIF Animated Asset Gallery](#complete-27-gif-animated-asset-gallery)
-6. [Station Cosmetics Armory (12 Skins, Trails & Train Liveries)](#station-cosmetics-armory-12-skins-trails--train-liveries)
-7. [3D Express Fleet, 4 Rotating Bosses, SVGs & Texture Pipeline](#3d-express-fleet-4-rotating-bosses-svgs--texture-pipeline)
-8. [Deep Gameplay Systems, 3D Slide Choreography, Style Tricks & Daily Runs](#deep-gameplay-systems-3d-slide-choreography-style-tricks--daily-runs)
-9. [5 Cycling Atmosphere Zones & 14 Fair Wave Patterns (`P0`–`P13`)](#5-cycling-atmosphere-zones--14-fair-wave-patterns-p0p13)
-10. [Progression Economy, XP Leveling, 7-Day Welcome Pack, Missions & 12 Badges](#progression-economy-xp-leveling-7-day-welcome-pack-missions--12-badges)
-11. [Hybrid Audio (MP3 + WebAudio), Accessibility, HUD & PWA Engine](#hybrid-audio-mp3--webaudio-accessibility-hud--pwa-engine)
-12. [Controls & Interactive 3D Lobby](#controls--interactive-3d-lobby)
-13. [Comprehensive Tuning & Settings Reference](#comprehensive-tuning--settings-reference)
-14. [Testing, 14,000-Wave Fairness Simulator & QA Checklist](#testing-14000-wave-fairness-simulator--qa-checklist)
-15. [Environment Variables & Deploy (7 Hosting Platforms)](#environment-variables--deploy-7-hosting-platforms)
-16. [Local Development & Complete Project Structure](#local-development--complete-project-structure)
-17. [Troubleshooting & Browser Support](#troubleshooting--browser-support)
-18. [Developer & License (2027)](#developer--license-2027)
+2. [System Architecture & State-Machine Diagrams](#system-architecture--state-machine-diagrams)
+3. [Visual Showcase, Concept Art & OpenGraph Social Card](#visual-showcase-concept-art--opengraph-social-card)
+4. [Complete 9-Hero Omnitrix Roster, Morph Physics & Rig Metrics](#complete-9-hero-omnitrix-roster-morph-physics--rig-metrics)
+5. [Classic Feet-First 3D Slide Choreography & Plumber Laser Blaster Engineering](#classic-feet-first-3d-slide-choreography--plumber-laser-blaster-engineering)
+6. [Power-Ups, 5-Tier Upgrade Trees, Mystery Boxes & Boosters](#power-ups-5-tier-upgrade-trees-mystery-boxes--boosters)
+7. [Complete 27-GIF Animated Asset Gallery](#complete-27-gif-animated-asset-gallery)
+8. [Station Cosmetics Armory (12 Skins, Trails & Train Liveries)](#station-cosmetics-armory-12-skins-trails--train-liveries)
+9. [10 Obstacle Hazards, Hitboxes & Swept Collision Matrix](#10-obstacle-hazards-hitboxes--swept-collision-matrix)
+10. [3D Express Fleet, 4 Rotating Bosses, 22 SVGs & 12 Texture Shaders](#3d-express-fleet-4-rotating-bosses-22-svgs--12-texture-shaders)
+11. [Deep Gameplay Systems, Style Tricks, Scoring Formulas & Daily Runs](#deep-gameplay-systems-style-tricks-scoring-formulas--daily-runs)
+12. [5 Cycling Atmosphere Zones & 14 Fair Wave Patterns (`P0`–`P13`)](#5-cycling-atmosphere-zones--14-fair-wave-patterns-p0p13)
+13. [Progression Economy, XP Leveling, 7-Day Welcome Pack, Missions & 12 Badges](#progression-economy-xp-leveling-7-day-welcome-pack-missions--12-badges)
+14. [Hybrid Audio (MP3 + WebAudio Synthesizers), Accessibility, HUD & PWA Engine](#hybrid-audio-mp3--webaudio-synthesizers-accessibility-hud--pwa-engine)
+15. [Controls, Interactive 3D Lobby & `?debug=1` Telemetry HUD](#controls-interactive-3d-lobby--debug1-telemetry-hud)
+16. [Comprehensive Tuning & Settings Reference](#comprehensive-tuning--settings-reference)
+17. [Testing (`68` Tests), 14,000-Wave Fairness Simulator & QA Checklist](#testing-68-tests-14000-wave-fairness-simulator--qa-checklist)
+18. [Environment Variables & Deploy (7 Hosting Platforms)](#environment-variables--deploy-7-hosting-platforms)
+19. [Local Development & Complete Project Structure](#local-development--complete-project-structure)
+20. [Troubleshooting, Browser Support & Performance Tuning](#troubleshooting-browser-support--performance-tuning)
+21. [Developer & License (2027)](#developer--license-2027)
 
 ---
 
 ## Engine Highlights & Architecture Philosophy
 
-`Ben 10 Run` is engineered from scratch without an external 3D game framework wrapper—putting a dedicated TypeScript **Three.js** simulation engine (`RunnerEngine.ts`) beside a reactive, accessible **React 19 + Motion** HUD and Station UI (`App.tsx` + `StationOverlays.tsx`):
+`Ben 10 Run` is engineered from scratch without an external 3D game framework wrapper—pairing a custom TypeScript **Three.js** simulation engine (`src/game/RunnerEngine.ts`) with an accessible **React 19 + Motion + Tailwind CSS v4** Station UI (`src/App.tsx` + `src/components/StationOverlays.tsx`):
 
-- **Zero-GC Frame Loop**: Pre-allocated scratch vectors (`_camTarget`, `_lookTarget`), pooled `ActiveObstacle` / `ActiveCollectible` / `ParticleBurstPool` / `SpeedLinePool` / `WeatherPool` instances, and shader pre-warming during boot eliminate mid-run allocation spikes and stutter.
-- **Swept Vertical & Lateral Collision**: Continuous swept-height checks (`prevY` -> `playerY`) catch landings accurately onto `y = 3.04m` train roofs and inclined steel ramps (`y = 0m` to `3.04m`) even at `39.0 m/s` (`140 km/h`) peak speed or low frame rates.
-- **Instant Lobby Boot**: The Bellwood Central waiting station UI mounts immediately while WebGL2 shaders, RoomEnvironment PMREM lighting, SVG CanvasTextures, and 9 articulated 3D hero rigs initialize.
-- **Resilient Persistence & Two-Tab Protection**: `PROGRESSION_VERSION = 7` tracks per-tab `tabId` (`sessionStorage`) + `runId` checkpoint heartbeats (`15s` staleness threshold + settled-run deduplication) so interrupted runs recover safely without ever double-crediting coins across open tabs.
-- **Pure Static PWA**: Zero backend dependencies—deploys cleanly to Vercel, Netlify Drop, or any static CDN with offline Workbox caching.
+- **Zero-GC Real-Time Frame Loop**: Pre-allocated scratch vectors (`_camTarget`, `_lookTarget`, `_koHeadPos`, `_blasterMountOut`), pooled `ActiveObstacle` / `ActiveCollectible` / `ParticleBurstPool` / `SpeedLinePool` / `WeatherPool` instances, and boot-time shader pre-compilation (`precompileShaders()`) eliminate mid-run garbage collection spikes and first-frame hitching.
+- **Deterministic Fixed-Substep Physics & Swept Collisions**: High-delta frames subdivide into fixed `<= 1/60s` physics substeps (`stepSimulation()`), running continuous swept-height checks (`prevY -> playerY`) and swept-lane overlap checks (`prevX -> playerX`, `prevZ -> z`) so landings onto `y = 3.04m` train roofs, inclined steel ramps (`y = 0m -> 3.04m`), and tight lane switches stay frame-rate independent even at `39.0 m/s` (`140.4 km/h`) peak speed or `20 FPS`.
+- **Instant Bellwood Station Boot**: The waiting station HUD, 3D arriving shuttle lobby (`24s` cycle with sliding doors), and interactive hero preview stage mount immediately while RoomEnvironment PMREM lighting, PBR materials, SVG CanvasTextures, and all **9 articulated 3D hero rigs** warm up cleanly.
+- **Unified Classic Feet-First Slide Choreography**: Every bipedal form drops seamlessly into an iconic, track-hugging feet-first baseball/parkour power slide (`pitch > +0.96 rad`, outstretched forward boot, flared trailing knee, forward-tucked eye lock, spark-skim hand, and kinetic kip-up recovery), while Wildmutt and Galvan Hoverboard riders execute signature predatory and limbo-carve variants.
+- **Two-Tab Resilient Persistence**: `PROGRESSION_VERSION = 7` guards `ben10run_progression_v1` with schema v1–v7 migrations, per-tab `tabId` (`sessionStorage`) + `runId` active-run checkpoints (`15s` staleness window), and settled-run deduplication (`MAX_SETTLED_RUNS = 30`) so interrupted runs recover safely without ever double-crediting coins across multiple open browser tabs.
+- **100% Static Offline-Ready PWA**: Zero backend dependencies—builds into `dist/` with Workbox `CacheFirst` runtime caching for GIFs/audio/fonts and auto-generates `200.html` / `404.html` SPA fallbacks for instant deployment across 7 static hosts.
 
 ---
 
-## Visual Showcase & OpenGraph Social Card
+## System Architecture & State-Machine Diagrams
+
+### Module Dependency & Rendering Data Flow
+
+```mermaid
+flowchart LR
+  UI["React 19 UI<br/>App.tsx &amp; StationOverlays.tsx"] -->|Actions, Settings &amp; Loadout| Engine["RunnerEngine.ts<br/>Fixed Substep Loop &amp; Swept Physics"]
+  UI -->|Read / Write Profile| Prog["progression.ts<br/>XP, Shop, Upgrades, 2-Tab Sync"]
+  UI -->|Rankings &amp; Daily Board| Lead["leaderboard.ts<br/>LocalLeaderboardProvider"]
+  UI -->|User Preferences| Set["settings.ts<br/>Quality, Controls, Accessibility"]
+
+  Engine -->|Procedural Spawns| Wave["waveGenerator.ts<br/>P0-P13 + Mulberry32 PRNG"]
+  Engine -->|Pooled Track &amp; Bosses| World["worldBuilder.ts<br/>4 Train Classes, 4 Bosses, FX Pools"]
+  Engine -->|Hero Rigs &amp; Power VFX| Models["characterModels.ts<br/>9 Articulated Rigs, Slide, 10x4 KO"]
+  Engine -->|Textures &amp; Palettes| Mats["materials.ts + svgAssets.ts<br/>PBR + Colorblind + 12 Inline SVGs"]
+  Engine -->|Hybrid SFX &amp; Synth Loops| Audio["audio.ts<br/>8 Pooled MP3s + 24+ WebAudio FX"]
+  Engine -->|Throttled HUD Snapshots| UI
+
+  Prog -->|Fallback-Safe Wrapper| Store["storage.ts<br/>localStorage + In-Memory Fallback"]
+  Set -->|Persist Settings| Store
+  Lead -->|Persist Top 20| Store
+```
+
+### Run Lifecycle & Crash Recovery State Machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> title: Boot Bellwood Station Lobby
+  title --> countdown: PLAY / Daily Track (arms Boosters)
+  countdown --> title: Cancel Countdown (boosters refunded)
+  countdown --> playing: 3-2-1-GO! (deduct armed boosters)
+
+  playing --> paused: Esc / P / Blur / Visibility Hidden
+  paused --> playing: Resume Run
+  paused --> title: Return to Station (aborted=true)
+
+  playing --> dying: Fatal Impact (No Shield / Hoverboard / Armor)
+  dying --> revivePrompt: 1.26s KO Animation Complete &amp; revives &lt; 3
+  dying --> gameover: Revive Limit Reached or Skipped
+
+  revivePrompt --> playing: Revive (50 / 100 / 200 Orbs, clears 40m + 2.5s Invuln)
+  revivePrompt --> gameover: 5.0s Timer Expires / Skip
+
+  gameover --> countdown: Run Again
+  gameover --> title: Station Lobby
+```
+
+---
+
+## Visual Showcase, Concept Art & OpenGraph Social Card
 
 <table>
   <thead>
@@ -106,7 +171,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
         <strong>Animated 3D Subway Waiting Lobby</strong> — Vaulted canopy arches, flickering overhead LED strips, digital departure board, a <code>24s</code> arriving/departing shuttle train with animated sliding doors, and interactive touch/mouse hero drag-rotate &amp; tap poses.
       </td>
       <td>
-        <strong>60 FPS Swept-Collision Runner</strong> — Climb sloped steel ramps onto <code>y = 3.04m</code> multi-car train roofs, side-transfer between coupled cars, double-jump with Cyber Jump Shoes, unleash Omnitrix Surge, and survive multi-boss laser salvos.
+        <strong>60 FPS Swept-Collision Runner</strong> — Climb sloped steel ramps onto <code>y = 3.04m</code> multi-car train roofs, side-transfer between coupled cars, double-jump with Cyber Jump Shoes, unleash Omnitrix Surge, and blast hazards with Plumber Laser Blasters.
       </td>
     </tr>
     <tr>
@@ -116,6 +181,27 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
     </tr>
   </tbody>
 </table>
+
+<details>
+<summary><strong>Concept &amp; Key Art Archive</strong> (<code>src/assets/images/readme_*.jpg</code>)</summary>
+<br />
+<table>
+  <thead>
+    <tr>
+      <th align="center" width="33%">Hero Track Banner</th>
+      <th align="center" width="33%">Station Waiting Platform</th>
+      <th align="center" width="33%">Power-Up Action Surge</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="./src/assets/images/readme_hero_banner_1797322968459.jpg" alt="Ben 10 Run Hero Track Concept Banner" width="100%" /></td>
+      <td align="center"><img src="./src/assets/images/readme_station_lobby_1797322967862.jpg" alt="Bellwood Station Waiting Lobby Concept Art" width="100%" /></td>
+      <td align="center"><img src="./src/assets/images/readme_powerup_action_1797322969199.jpg" alt="Power-Up Action Concept Render" width="100%" /></td>
+    </tr>
+  </tbody>
+</table>
+</details>
 
 <details>
 <summary><strong>Preview Production OpenGraph Social Card &amp; PWA Icons</strong> (<code>public/og-image.jpg</code> &amp; <code>public/*.png</code>)</summary>
@@ -145,7 +231,7 @@ Sprint out of **Bellwood Central (Line 10 Express)** as **Ben Tennyson**, unlock
 
 ---
 
-## Complete 9-Hero Omnitrix Roster & Morph Physics
+## Complete 9-Hero Omnitrix Roster, Morph Physics & Rig Metrics
 
 Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in the **Bellwood Station Armory** or **Loadout Drawer**, or morph mid-run for **`9.0s`** by collecting spinning **Omnitrix Cores**:
 
@@ -185,7 +271,7 @@ Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in th
       <td><strong>XLR8</strong><br /><em>Kineceleran</em></td>
       <td align="center"><strong><code>150</code> Orbs</strong><br /><code>#38bdf8</code></td>
       <td align="center"><code>5 / 5 / 3 / 4</code></td>
-      <td><strong><code>1.42x</code></strong> sprint speed, dynamic turbo FOV, <strong><code>4.4m</code></strong> passive orb magnet, <strong><code>0.3s</code> (<code>0.55x</code> timescale)</strong> slow-mo on close-call dodges, absorbs 1 hit.</td>
+      <td><strong><code>1.42x</code></strong> sprint speed, dynamic turbo FOV (<code>72°</code>), <strong><code>4.4m</code></strong> passive orb magnet, <strong><code>0.3s</code> (<code>0.55x</code> timescale)</strong> slow-mo on close-call dodges, absorbs 1 hit.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/diamondhead.gif" alt="Diamondhead GIF" width="44" height="44" /></td>
@@ -236,7 +322,7 @@ Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in th
       <td><strong>Upgrade</strong><br /><em>Galvanic Mechamorph</em></td>
       <td align="center"><strong><code>600</code> Orbs</strong><br /><code>#22d3ee</code></td>
       <td align="center"><code>3 / 5 / 3 / 5</code></td>
-      <td><strong><code>3.8m</code> Tech Pull</strong> + <strong><code>1.5x</code> Orb Score Multiplier</strong> + <strong><code>+20%</code> extended Power-Up timers</strong> across all core pickups (<code>Jetpack</code>, <code>Magnet</code>, <code>Shield</code>, <code>Multiplier</code>, <code>Jump Shoes</code>).</td>
+      <td><strong><code>3.8m</code> Tech Pull</strong> + <strong><code>1.5x</code> Orb Score Multiplier</strong> + <strong><code>+20%</code> extended Power-Up timers</strong> across all core pickups (<code>Jetpack</code>, <code>Magnet</code>, <code>Shield</code>, <code>Multiplier</code>, <code>Jump Shoes</code>, <code>Time Slow</code>, <code>Hoverboard</code>, <code>Blaster</code>).</td>
     </tr>
     <tr>
       <td align="center">
@@ -251,6 +337,24 @@ Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in th
   </tbody>
 </table>
 
+<details>
+<summary><strong>3D Rig Metrics &amp; Power-Up Mount Calibration</strong> (<code>HERO_METRICS</code> in <code>src/game/characterModels.ts</code>)</summary>
+<br />
+
+| Hero Form | `baseHeight` | `jumpShoeY` | `jumpShoeScale` | Jetpack (`H / Back / Scale`) | Blaster Mount (`X / Y / Z`) | Stride Tempo | Special Animated Sub-Rigs |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Ben Tennyson** | `0.90m` | `-0.74m` | `0.98x` | `0.38 / 0.24 / 1.00` | `±0.48 / 1.46 / -0.08` | `1.00x` | `omniRing` pulsing dial, jacket flap |
+| **XLR8** | `0.96m` | `-0.80m` | `0.94x` | `0.40 / 0.24 / 0.96` | `±0.44 / 1.48 / -0.08` | `1.18x` | `tailGroup` rudder sweep + wheel heels |
+| **Diamondhead** | `0.98m` | `-0.81m` | `1.08x` | `0.42 / 0.29 / 1.08` | `±0.58 / 1.54 / -0.08` | `1.00x` | Crystal back shards &amp; faceted gauntlet |
+| **Heatblast** | `0.94m` | `-0.78m` | `1.04x` | `0.40 / 0.25 / 1.02` | `±0.50 / 1.48 / -0.08` | `1.00x` | `flameParts[]` dynamic crown &amp; fist fire |
+| **Four Arms** | `1.06m` | `-0.89m` | `1.18x` | `0.46 / 0.32 / 1.15` | `±0.66 / 1.62 / -0.08` | `0.90x` | Dual extra limbs (`extraLeftArm` / `extraRightArm`) |
+| **Stinkfly** | `0.94m` | `-0.78m` | `0.96x` | `0.38 / 0.26 / 0.98` | `±0.46 / 1.46 / -0.08` | `1.00x` | `wingsGroup` rapid wingbeat (`20–62 rad/s`) + `tailGroup` |
+| **Ghostfreak** | `0.94m` | `-0.76m` | `0.94x` | `0.38 / 0.25 / 0.98` | `±0.46 / 1.46 / -0.08` | `1.00x` | `tailGroup` spectral wisp + idle levitation float |
+| **Upgrade** | `0.94m` | `-0.78m` | `1.00x` | `0.39 / 0.24 / 1.00` | `±0.48 / 1.48 / -0.08` | `1.00x` | Liquid-circuit glow trim + harmonic morph wave |
+| **Wildmutt** | `0.72m` | `-0.58m` | `0.90x` | `0.24 / 0.24 / 1.00` | `±0.44 / 1.14 / +0.14` | `1.12x` | Quadrupedal gait + sniffing head cycle |
+
+</details>
+
 ### Transformation, Ghostfreak Phase & Glitch Shift Rules
 
 <p>
@@ -262,15 +366,36 @@ Unlock and permanently equip all **9 custom-rigged articulated 3D heroes** in th
   <img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge GIF" width="28" height="28" align="absmiddle" />
 </p>
 
-- <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core" width="18" height="18" align="absmiddle" /> **Mid-Run Core Morphs (`9.0s`)**: Picking up an Omnitrix Core transforms your runner into a distinct alien form (`+150` base pts, `+6%` Surge). When the timer hits `0.0s`, players revert to Ben—or back to their permanently equipped alien hero.
+- <img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core" width="18" height="18" align="absmiddle" /> **Mid-Run Core Morphs (`9.0s`)**: Picking up an Omnitrix Core transforms your runner into a distinct alien form (`+150` base pts, `+6%` Surge) with an expanding dual-ring `transformRig` burst and instant limb-pose transfer (`setForm()`). When the timer hits `0.0s`, players revert to Ben—or back to their permanently equipped alien hero.
 - <img src="./src/assets/gif/shield.gif" alt="Safety Grace" width="18" height="18" align="absmiddle" /> **Post-Expiry Safety Grace (`0.75s`)**: Whenever any timed form or Glitch Shift expires naturally, the engine grants **`0.75s`** of invulnerability (`FORM_REVERT_INVULN_DURATION`) so players phasing or hovering inside an obstacle never suffer an unfair sudden crash.
-- <img src="./src/assets/gif/sparkle.gif" alt="Glitch Shift" width="18" height="18" align="absmiddle" /> **Omnitrix Timeout Glitch Shift (`28%` Chance)**: When a timed alien form ends naturally (without an armor break), there is a **`28%` chance** the Omnitrix malfunctions into an unstable **`4.5s` Glitch Shift** (`OMNITRIX TIMEOUT! GLITCH SHIFT +200`) into another alien before reverting (never chains infinitely).
+- <img src="./src/assets/gif/sparkle.gif" alt="Glitch Shift" width="18" height="18" align="absmiddle" /> **Omnitrix Timeout Glitch Shift (`28%` Chance)**: When a timed alien form ends naturally (without an armor break), there is a **`28%` chance** the Omnitrix malfunctions into an unstable **`4.5s` Glitch Shift** (`OMNITRIX TIMEOUT! GLITCH SHIFT +200`) into another alien before reverting (strictly capped to 1 chain per Core pickup).
 - <img src="./src/assets/svg/hero-ghostfreak.svg" alt="Ghostfreak Phase" width="18" height="18" align="absmiddle" /> **Ghostfreak Balance (`1.5s` Burst / `6.5s` Recharge)**: While a timed Omnitrix Core / Glitch Shift Ghostfreak phases continuously for its duration, permanently equipping Ghostfreak activates a tactical **`1.5s` Spectral Phase** whenever crossing an obstacle followed by a **`6.5s` cooldown** (`SPECTRAL PHASE READY!` HUD meter &amp; notice), keeping leaderboards fair across all heroes.
 - <img src="./src/assets/gif/smash.gif" alt="Alien Armor" width="18" height="18" align="absmiddle" /> **Alien Armor Impact Absorption**: Taking a fatal hit in **any alien form** breaks Alien Armor, triggers `45ms` hitstop + shockwave, grants **`0.9s`** invulnerability, safely vaults over trains (`velY = 5.5`) or rail gaps (`velY = 11.0`), clears non-train hazards, and drops to Ben Tennyson until the next Omnitrix Core pickup.
 
 ---
 
-## Power-Ups, 5-Tier Upgrade Mastery Trees, Mystery Boxes & Boosters
+## Classic Feet-First 3D Slide Choreography & Plumber Laser Blaster Engineering
+
+### Unified Classic Feet-First 3D Power Slide (`characterModels.ts` &amp; `RunnerEngine.ts`)
+
+Every ground slide (`0.70s` window) runs a choreographed 3-stage kinematic curve with `THREE.MathUtils.damp` joint blending, zero per-frame allocations, and automatic consecutive-slide re-snap (`prevSlideProgress` reset):
+
+1. **Stage 1 · Whip Drop-In (`0.00s -> 0.10s`)**: Explosive hip drop (`targetBodyY = 0.31m–0.43m` calibrated per hero height to guarantee zero ground clipping), fast forward leg thrust (`leftLeg.rotation.x ~ -0.50 .. -0.56 rad` reaching straight down `-Z`), and snappy squash pulse.
+2. **Stage 2 · Dynamic Classic Speed Carve (`0.10s -> 0.83 progress`)**:
+   - **All 8 Bipedal Forms (`ben`, `xlr8`, `diamondhead`, `heatblast`, `fourarms`, `upgrade`, `stinkfly`, `ghostfreak`)**: Recline backward at **`targetPitch = +0.96 .. +1.08 rad`** so the hero slides **feet-first down the track**, trailing knee flared cleanly sideways (`rightLeg.rotation.z = +0.78`), free hand sweeping upward for superhero balance (or crossed in a Petrosapien crystal shield-brace for Diamondhead), trailing hand dragging sparks near the track (`rightArm.rotation.x = +0.88`), and chin tucked positively forward (`headGroup.rotation.x = slidePitch - 0.24`) so eyes stay locked straight ahead down the subway rails.
+   - **Alien-Specific Flair**: **XLR8** carves with an extra `-0.44 rad` skate yaw &amp; stabilizing rudder tail; **Four Arms** skims dual spark trails with lower Tetramand fists; **Heatblast** flares crown/fist flames (`1.42x` scale) in a rocket heel-surf; **Upgrade** pulses harmonic liquid-circuit ripples; **Stinkfly** tucks high-frequency wings flat against his reclined spine; **Ghostfreak** hovers slightly higher in an undulating spectral shadow glide.
+   - **Non-Bipedal &amp; Hoverboard Stances**: **Wildmutt** braces into a coiled quadrupedal front-paw predator skid; riders on the **Galvan Hoverboard** drop into an athletic **Low Surf-Carve + 1-Hand Nose Grab** above the mag-lev deck (`y > 0.55m`).
+   - **Aligned `slideRig` Ground-Skid VFX &amp; Camera**: Twin additive plasma skid streaks (`slideSkids`), forward boot slipstream crescent bow (`slideAeroArc`), friction ring halo, 6 arcing ember cones (`slideSparkDarts`), subtle `slideCamDip` (`-0.52m`), and `+3.4°` FOV widening keep the visual punch tight without clipping rails or blocking oncoming trains.
+3. **Stage 3 · Athletic Kip-Up Recovery (`0.83 -> 1.00 progress`)**: Smoothstepped spring recovery (`recover`) lifts hips back to `baseHeight`, snaps legs into forward sprint stride, and raises torso pitch cleanly—or seamlessly chains into a mid-slide jump or consecutive slide re-snap.
+
+### Dual Shoulder-Mounted Plumber Laser Blasters (`laserBlaster` Rig)
+
+- **Articulated Shoulder Pods &amp; Aim Convergence**: Dual crimson-gold cannons deploy above the hero's shoulders (`getBlasterMountOffset()` tracks upright vs. sliding stance cleanly), unfold via articulated gimbal arms, spin **3 counter-rotating plasma accelerator coils**, reciprocate inner slide barrels backward (`pow(recoil, 0.55)`), and converge yaw/pitch toward the exact target coordinates ahead (`blasterAimX`, `blasterAimY`, `blasterAimZ`) with additive muzzle star bursts and expanding shock rings.
+- **Auto-Zap Target Priority &amp; Cleanup**: Scans obstacles ahead up to `38m` (`49.4m` at Lv.3+) and fires twin crimson beams across `low_barrier`, `laser_gate`, `saw_blade`, `shock_pylon`, `drone`, and `spike_pit`, cleanly suppressing/hiding active beams during Jetpack flight, revives, and station lobby transitions.
+
+---
+
+## Power-Ups, 5-Tier Upgrade Trees, Mystery Boxes & Boosters
 
 Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRADE_COSTS = [90, 160, 250, 360, 500]` Orb Coins) and renders pooled 3D character rigs + particle emitters:
 
@@ -294,13 +419,13 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
       <td align="center"><img src="./src/assets/gif/jump_shoes.gif" alt="Jump Shoes GIF" width="46" height="46" /></td>
       <td><strong>Cyber Jump Shoes</strong></td>
       <td><code>9.5s</code> &rarr; <code>18.5s</code><br />(<code>+1.8s</code> / Lv)</td>
-      <td>Glowing 3D spring boots granting <strong>Super-Leap</strong> (<code>17.5 m/s</code> vs <code>14.5</code>) and a mid-air <strong>Double Jump</strong> (<code>14.4 m/s</code>) onto train rooftops.</td>
+      <td>Glowing 3D spring boots granting <strong>Super-Leap</strong> (<code>17.5 m/s</code> vs <code>14.5</code>) and a mid-air <strong>360° Double Jump</strong> (<code>14.4 m/s</code>) onto train rooftops.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/magnet.gif" alt="Orb Magnet GIF" width="46" height="46" /></td>
       <td><strong>Orb Magnet</strong></td>
       <td><code>8.0s</code> &rarr; <code>17.0s</code><br />(<code>+1.8s</code> / Lv)</td>
-      <td>3D horseshoe magnet rig pulling orbs smoothly across all 3 lanes inside a wide capture envelope.</td>
+      <td>3D horseshoe magnet rig pulling orbs smoothly across all 3 lanes inside a wide magnetic suction envelope.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/multiplier.gif" alt="2X Score Core GIF" width="46" height="46" /></td>
@@ -312,7 +437,7 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
       <td align="center"><img src="./src/assets/gif/shield.gif" alt="Omni-Shield GIF" width="46" height="46" /></td>
       <td><strong>Omni-Shield</strong></td>
       <td><code>14.0s</code> &rarr; <code>26.5s</code><br />(<code>+2.5s</code> / Lv)</td>
-      <td>Rotating wireframe dome absorbing 1 fatal hit of any kind—including Boss lasers and Rail Gap pits—with <code>0.9s</code> invulnerability.</td>
+      <td>Rotating wireframe dome absorbing 1 fatal hit of any kind—including Boss lasers and Rail Gap pits—with <code>0.9s</code>–<code>1.05s</code> invulnerability &amp; Lv.3+ shockwave clear.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/time_slow.gif" alt="Chrono-Watch Time Slow GIF" width="46" height="46" /></td>
@@ -324,7 +449,7 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
       <td align="center"><img src="./src/assets/gif/hoverboard.gif" alt="Galvan Hoverboard GIF" width="46" height="46" /></td>
       <td><strong>Galvan Hoverboard</strong></td>
       <td><code>10.0s</code> &rarr; <code>18.0s</code><br />(<code>+1.6s</code> / Lv)</td>
-      <td>Mag-lev energy surfboard hovering over <code>rail_gap</code> &amp; <code>spike_pit</code> traps with limbo-carve slides, <strong><code>1</code> free crash save</strong>, and <code>1.22x</code> sprint speed at Lv. 5.</td>
+      <td>Mag-lev energy surfboard hovering over <code>rail_gap</code> &amp; <code>spike_pit</code> traps with low surf-carve slides, <strong><code>1</code> free crash save</strong>, and <code>1.22x</code> sprint speed at Lv. 5.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/laser_blaster.gif" alt="Plumber Laser Blaster GIF" width="46" height="46" /></td>
@@ -336,7 +461,7 @@ Every core power-up upgrades across **Lv. 1–5** in the Station Armory (`UPGRAD
       <td align="center"><img src="./src/assets/gif/omnitrix.gif" alt="Omnitrix Core GIF" width="46" height="46" /></td>
       <td><strong>Omnitrix Core</strong></td>
       <td><code>9.0s</code> morph<br />(<code>+150</code> base pts)</td>
-      <td>Mid-run transformation into a different alien hero with <code>+6%</code> Surge charge and hero-tinted shockwave particles.</td>
+      <td>Mid-run transformation into a different alien hero with <code>+6%</code> Surge charge and hero-tinted dual-ring shockwave particles.</td>
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/surge.gif" alt="Omnitrix Surge GIF" width="46" height="46" /></td>
@@ -432,7 +557,7 @@ All **27 bespoke animated GIF assets** in `src/assets/gif/` are rendered via `An
       <td align="center"><img src="./src/assets/gif/settings.gif" alt="settings.gif" width="44" height="44" /><br /><sub><code>settings.gif</code><br />Settings</sub></td>
       <td align="center"><img src="./src/assets/gif/sparkle.gif" alt="sparkle.gif" width="44" height="44" /><br /><sub><code>sparkle.gif</code><br />Claim / Best</sub></td>
       <td align="center"><img src="./src/assets/gif/lock.gif" alt="lock.gif" width="44" height="44" /><br /><sub><code>lock.gif</code><br />Locked Gear</sub></td>
-      <td align="center" colspan="3"><sub><strong>All 27 GIFs</strong> pre-loaded &amp; cached offline by VitePWA Workbox (`CacheFirst`)</sub></td>
+      <td align="center" colspan="3"><sub><strong>All 27 GIFs</strong> pre-loaded &amp; cached offline by VitePWA Workbox (<code>CacheFirst</code>)</sub></td>
     </tr>
   </tbody>
 </table>
@@ -558,12 +683,31 @@ Customize your runner's Omnitrix suit dial, 3D sprint particle wake, and the Bel
 
 ---
 
-## 3D Express Fleet, 4 Rotating Bosses, SVGs & Texture Pipeline
+## 10 Obstacle Hazards, Hitboxes & Swept Collision Matrix
+
+All **10 hazard classes** feature distinct hitbox envelopes (`getObstacleHalfZ()`), **10 × 4 choreographed 3D crash death animations**, and fair counter-play mechanics:
+
+| Hazard (`ObstacleKind`) | Hitbox (`halfW / halfZ / Y`) | Counter-Play &amp; Special Interactions | Death Cause |
+| :--- | :---: | :--- | :--- |
+| **`hover_train`** | `1.12m × 5.28m × 0–3.04m` | Ride rooftop (`y = 3.04m`) via `ramp`, `jump_shoes`, or side `ROOF TRANSFER!`; side-glance bounces non-lethally (`1.65s` dizzy) | `hover_train` |
+| **`moving_train`** | `1.12m × 5.28m × 0–3.04m` | `+14.0 m/s` closing speed (`1.35s` horn + `EXPRESS [L/C/R]` warning); smash 1 per form as **Four Arms** (`+350` pts) | `moving_train` |
+| **`ramp`** | `1.06m × 2.02m × 0–3.04m` | Sloped launch incline (`y = 0m -> 3.04m`) onto coupled train roofs (`VAULT COMBO! +90`); side wall bounces safely | *(Climbable)* |
+| **`low_barrier`** | `0.94m × 0.26m × 0–1.25m` | **Jump** cleanly over (`y > 1.25m`), shatter (`Diamondhead`/`Four Arms`), phase (`Ghostfreak`), zap (`Blaster`), or `Surge` | `low_barrier` |
+| **`laser_gate`** | `0.94m × 0.26m × 1.15–2.8m` | **Classic Slide** cleanly underneath, shatter (`Diamondhead`/`Four Arms`), phase (`Ghostfreak`), or zap (`Blaster`) | `laser_gate` |
+| **`drone`** | `0.85m × 0.28m × 1.15–2.5m` | **Slide** under or **Switch Lane**; incinerated by **Heatblast Fire Aura** (`+150`), shattered by Diamondhead/Four Arms, or zapped by Blaster | `drone` |
+| **`rail_gap`** | `1.05m × 1.55m` (pit) | **Jump** (`y > 0.35m`) or glide straight across with **Galvan Hoverboard**; Shield Lv.1+ vaults cleanly out of pit | `rail_gap` |
+| **`saw_blade`** | `0.92m × 0.42m × 0–1.35m` | **Jump** over spinning plasma disc (`y = 2.3m` arc orbs), phase (`Ghostfreak`), zap (`Blaster`), or `Surge` | `saw_blade` |
+| **`spike_pit`** | `1.02m × 1.15m` (trench) | **Jump** over cryo trench or glide across on **Galvan Hoverboard**; zapped by **Plumber Laser Blaster** | `spike_pit` |
+| **`shock_pylon`** | `0.88m × 0.42m × 0–3.2m` | **Switch Lane** around tall high-voltage pillar; destructible via **Plumber Blaster**, Alien Armor, Shield/Hoverboard save | `shock_pylon` |
+
+---
+
+## 3D Express Fleet, 4 Rotating Bosses, 22 SVGs & 12 Texture Shaders
 
 ### Brand Logo & Standalone Vector SVGs (`public/` & `src/assets/svg/`)
 
 - **Redesigned Octagonal Kinetic Omnitrix Logo**: Features a chamfered gunmetal-titanium octagonal housing (`public/icon.svg`), precision calibration hex bolts, cyber-circuit hourglass wings with a center lock diamond, and a matching athletic speed-plate title lockup (`Ben10TitleLockup` & `OmnitrixEmblemSvg` in `src/components/SvgIcons.tsx`, plus animated rotation/pulse in `AnimatedIcon.tsx`).
-- **All standalone SVGs are zero-404 local assets** (`22` SVG files in `src/assets/svg/` + `public/icon.svg`). Core 3D texture `.svg` files are rasterized asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes, while hero, zone, boss, and schematic SVGs enrich documentation and modals:
+- **22 Standalone Zero-404 Local SVGs (`src/assets/svg/`) + `public/icon.svg`**: Core 3D textures rasterize asynchronously via `urlToCanvasTexture()` (`THREE.SRGBColorSpace`, up to `8x` anisotropy) straight onto Three.js meshes, while hero, zone, boss, and schematic SVGs enrich documentation and modals:
 
 | Preview | File Path | Resolution / Role |
 | :---: | :--- | :--- |
@@ -688,34 +832,42 @@ Every `1,500m` (outside active Orb Rush), a boss deploys overhead (`createSentry
   </tbody>
 </table>
 
-### 12 Inline Vector SVGs & React SVG Components
+### 12 Inline Vector SVGs &amp; Procedural CanvasTexture Library (`svgAssets.ts` &amp; `materials.ts`)
 
 - **12 Inline 3D Mesh SVG Textures (`src/game/svgAssets.ts`)**: `OMNITRIX_SVG`, `BEN_FACE_SVG`, `JACKET_10_SVG`, `HAZARD_BARRIER_SVG`, `HOVER_TRAIN_SVG`, `DRONE_CREST_SVG`, `GALVAN_TRAIN_SIDE_SVG`, `GALVAN_TRAIN_FRONT_SVG`, `PLUMBER_TRAIN_SIDE_SVG`, `PLUMBER_TRAIN_FRONT_SVG`, `RUST_TANKER_SIDE_SVG`, and `RUST_TANKER_FRONT_SVG` — rasterized cleanly with `svgToCanvasTexture()`.
 - **Custom React UI SVGs (`src/components/SvgIcons.tsx`)**: Extruded metallic `Ben10TitleLockup` SVG hero logo, `OmnitrixEmblemSvg` crest, `DailyChallengeSvg`, `CosmeticsPaletteSvg`, and `HeroAvatarIcon` (`HeroPortraitSvg` for Stinkfly, Ghostfreak, Upgrade &amp; Wildmutt, also exported as standalone SVGs in `src/assets/svg/hero-*.svg`).
 
 ---
 
-## Deep Gameplay Systems, 3D Slide Choreography, Style Tricks & Daily Runs
+## Deep Gameplay Systems, Style Tricks, Scoring Formulas & Daily Runs
 
-- **Orb Rush (`1,000m`)**: Every `1,000m`, upcoming obstacles clear cleanly ahead of the player for a **`5.0s`** unobstructed 3-lane sky/ground **Orb Rush** stream (`4.5m` row spacing).
+### Exact Scoring &amp; Multiplier Formulas
+
+| Score Source | Base Value | Multipliers &amp; Stacking Upgrades |
+| :--- | :---: | :--- |
+| **Omnitrix Orb** | `25` pts | `× Score Mult (1x or 2x)` × `Combo (1x / 2x at 10+ / 3x at 25+)` × `Upgrade (1.5x)` × `Chrono Lv.5 (1.3x)` + `2X Score Lv.5 (+25)` |
+| **Orb Wallet Coins** | `+1` Coin | `× 2` as **Heatblast** (`+2` wallet coins per orb collected) + `+5` bonus Coins every `100m` survived |
+| **Close-Call Near-Miss** | `50` pts | `× 2` as **Wildmutt** (`100` base pts), `+6%` Surge (`1.5x` as Wildmutt), triggers **XLR8 `0.3s` Dodge Slow-Mo** |
+| **Omnitrix Core / Power-Up** | `150` / `120` pts | `+6%` Surge charge on pickup |
+| **Crystal / Titan Smash** | `200` / `250` pts | **Diamondhead** (`+200`), **Four Arms** (`+250`), **Four Arms Train Smash** (`+350`), **Heatblast Drone Burn** (`+150`) |
+| **Boss Wave Survived** | `500` pts + `25` Orbs | Scales with active `2X Score Core` multiplier |
+
+### Style Trick Callouts (`styleCallout`)
+
+- **`ROOF TRANSFER! +120`** (`+5%` Surge) — Side-hopping directly from one train rooftop onto an adjacent train rooftop.
+- **`VAULT COMBO! +90`** (`+4%` Surge) — Springing cleanly up onto an elevated train roof or ramp crest.
+- **`FAST-FALL SLAM! +80`** (`+4%` Surge) — Slamming downward onto a train roof with fast-fall slide.
+- **`SPECTRAL PHASE! +180`** (`+6%` Surge) — Phasing cleanly through barriers, laser gates, or drones as Ghostfreak.
+- **`PERFECT DODGE! +140`** (`+6%` Surge) &amp; **`UNTOUCHABLE x3! +240`** (`+8%` Surge) — Consecutive close-call streaks without taking damage.
+
+### Core Gameplay Events &amp; Protections
+
+- **Orb Rush (`1,000m` Intervals)**: Every `1,000m`, upcoming obstacles clear cleanly ahead of the player for a **`5.0s`** unobstructed 3-lane sky/ground **Orb Rush** stream (`4.5m` row spacing).
 - **Non-Blocking Play HUD**: Pickup and event alerts render as slim, translucent single-line chips tucked high in the upper sky well above the track horizon on mobile and integrated into the top-center bar on tablet/desktop (`0px` track obstruction), keeping oncoming trains and the runner completely clear.
-- **Upgraded Form-Specific 3D Slide Choreography & Ground-Skid VFX (`characterModels.ts`)**:
-  - **3-Stage Slide Curve + `slideRig` Plasma Ground Streaks**: Every ground slide fires an instant low-crouch snap-in, dynamic lean carve, dual glowing ground-skid plasma streaks, shockwave crescent skid wake, and continuous spark embers without clipping into rails or train roofs (`slideCamDip` + subtle turbo FOV boost).
-  - **Form-Tailored Slide Postures**: **Ben / Diamondhead / Heatblast / Four Arms / Upgrade** execute a tilted pro baseball power-slide; **XLR8** drops into a sideways speed-skate drift on wheel-feet; **Wildmutt** holds a quadrupedal predator pounce-skim; **Stinkfly** tucks wings into a low-altitude jet skim; **Ghostfreak** phases into an undulating shadow glide; and any **Galvan Hoverboard** rider locks flush onto the floating deck in a dramatic **Limbo-Carve** stance.
-  - **Aerial Fast-Fall Dive**: Swiping down mid-air curls the hero into a tucked meteor air-dive slam (`fastFallActive`) that converts smoothly into a high-impact landing absorb or instant ground slide.
-- **Style Trick Callouts (`styleCallout`)**:
-  - **`ROOF TRANSFER! +120`** (`+5%` Surge) — Side-hopping directly from one train rooftop onto an adjacent train rooftop.
-  - **`VAULT COMBO! +90`** (`+4%` Surge) — Springing cleanly up onto an elevated train roof or ramp crest.
-  - **`FAST-FALL SLAM! +80`** (`+4%` Surge) — Slamming downward onto a train roof with fast-fall slide.
-  - **`SPECTRAL PHASE! +180`** (`+6%` Surge) — Phasing cleanly through barriers, laser gates, or drones as Ghostfreak.
-  - **`PERFECT DODGE! +140`** (`+6%` Surge) &amp; **`UNTOUCHABLE x3! +240`** (`+8%` Surge) — Consecutive close-call streaks without taking damage.
-- **Combo Tiers &amp; Near-Misses**:
-  - **Orb Streak Combos**: Chain orbs within `1.2s` to trigger **`COMBO x2`** (`10+` orbs) and **`COMBO x3`** (`25+` orbs) on orb scores (`25` base pts × score mult × combo mult).
-  - **Close-Call Near-Misses**: Narrowly dodging beside, leaping over, or sliding under obstacles awards **`+50` base pts** (`2x` as Wildmutt), **`+6%` Surge**, and triggers **XLR8's `0.3s` dodge slow-mo**.
-- **Side-Glance Dizzy Stumble &amp; Outer Wall Bump**: Switching sideways into a train flank, tall ramp side, or outer road wall triggers a **non-lethal side bounce** (`1.65s` dizzy stumble at `0.84x` speed, spark burst &amp; camera wobble) instead of an instant crash.
-- **40 Choreographed 3D Death Animations (`10` Causes × `4` Variants Each) &amp; KO Halo (`characterModels.ts`)**:
-  - Dedicated multi-stage impact physics, Dutch-roll crash camera arcs, and cause-tinted shockwaves for `hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, `boss_laser`, `saw_blade`, `spike_pit`, and `shock_pylon` — each randomly rolling across **`4` distinct variants (`0–3`)** paired with `45–85ms` hitstop, Omnitrix red timeout strobing, and an orbiting **3D KO Dizzy Stars Halo**.
-- **Second-Chance Revives**: Up to `3` revives per run (`50 -> 100 -> 200` Orb Coins) during a `5.0s` prompt, clearing `40m` ahead, slowing pace (`0.85x` for `2.0s`), and granting `2.5s` invulnerability.
+- **Aerial Fast-Fall Dive**: Swiping down mid-air curls the hero into a tucked meteor air-dive slam (`fastFallActive` -> `velY <= -26.5 m/s`) that converts smoothly into a high-impact landing absorb (`fastFallLandTimer`) without accidentally triggering an unwanted ground slide on touch-down.
+- **Side-Glance Dizzy Stumble &amp; Outer Wall Bump**: Switching sideways into a train flank, tall ramp side, or outer road wall triggers a **non-lethal side bounce** (`1.65s` dizzy stumble at `0.84x` speed, spark burst, camera wobble &amp; orbiting KO stars) instead of an instant crash.
+- **40 Choreographed 3D Death Animations (`10` Causes × `4` Variants Each)**: Dedicated multi-stage impact physics, Dutch-roll crash camera arcs, and cause-tinted shockwaves across all 10 hazard causes (`0–3` variants per cause), paired with `45–85ms` hitstop, Omnitrix red overload strobing, and orbiting **3D KO Dizzy Stars Halo**.
+- **Second-Chance Revives**: Up to `3` revives per run (`50 -> 100 -> 200` Orb Coins) during a `5.0s` prompt (timer pauses automatically on tab switch/blur), clearing `40m` ahead, slowing pace (`0.85x` for `2.0s`), and granting `2.5s` invulnerability.
 - **Daily Seeded Challenge Mode**: Launch a daily challenge run (`DAILY · YYYY-MM-DD`) backed by deterministic `hashSeed` + `Mulberry32` PRNG so every player faces the identical wave layout, moving trains, and Mystery Box sequence for that calendar day, tracked in a separate **Daily Challenge** leaderboard tab.
 
 ---
@@ -807,6 +959,13 @@ Smooth `2.0s` sky, fog, hemisphere/key lighting, building facade, roof, and trac
 ### 14 Deterministic Wave Patterns (`P0`–`P13` in `waveGenerator.ts`)
 
 Every wave uses unbiased Fisher–Yates lane shuffling (`shuffleLanesInto`), anti-repeat memory (`lastPatternA` / `lastPatternB`), speed-scaled corridor gaps (`>= 25m`), and runtime anti-clipping clamping so express trains never overtake stationary cars ahead in the same lane:
+
+- **Distance Escalation Pools (`getCandidatePatterns(dist)`)**:
+  - `0–199m` (*Easy Intro*): `[P0, P1, P1, P2, P9, P11]` — barriers, climbable rooftops, power-ups &amp; single saws.
+  - `200–449m` (*Midway Ramp-Up*): `[P1, P2, P3, P4, P5, P7, P7, P8, P9, P9, P11, P12]` — moving expresses, roof transfers, rail gaps &amp; cryo pits unlock.
+  - `450–599m` (*Express Corridor*): adds `P10` (dual moving expresses) &amp; `P13` (shock pylons).
+  - `600–1199m` (*High Intensity*): adds `P6` (stair zigzag) &amp; doubles `P5` train canyon weight.
+  - `1200m+` (*Overdrive Tier*): doubles `P10` dual express weight for peak high-speed reflex play.
 
 <p align="center">
   <img src="./src/assets/svg/wave-patterns-diagram.svg" alt="3-Lane Procedural Fairness Schematic (P0-P13)" width="88%" />
@@ -919,7 +1078,7 @@ Every wave uses unbiased Fisher–Yates lane shuffling (`shuffleLanesInto`), ant
       </td>
       <td align="center"><code>P11</code></td>
       <td align="center"><code>100m+</code> (dual at <code>260m+</code>)</td>
-      <td><strong>Plasma Saw Blade Gauntlet</strong>: spinning ground saw discs (`y = 2.3m` arc orbs) paired with a barrier/second saw &amp; open orb lane</td>
+      <td><strong>Plasma Saw Blade Gauntlet</strong>: spinning ground saw discs (<code>y = 2.3m</code> arc orbs) paired with a barrier/second saw &amp; open orb lane</td>
     </tr>
     <tr>
       <td align="center">
@@ -996,34 +1155,67 @@ Each badge in the **Station Badges** modal (`AchievementsModal`) pairs a stagger
 
 ---
 
-## Hybrid Audio (MP3 + WebAudio), Accessibility, HUD & PWA Engine
+## Hybrid Audio (MP3 + WebAudio Synthesizers), Accessibility, HUD & PWA Engine
 
 ### Hybrid Audio Pipeline (`src/game/audio.ts`)
 
-Combines **8 pooled HTML5/WebAudio-decoded MP3 effects** (`src/assets/sfx/`), synthesized oncoming train horns (`playHorn()`), and dynamic procedural WebAudio background synth loops (`lobby` chill groove vs. `run` high-energy bassline + arp), controlled by independent **Music** (`42%` default) and **SFX** (`78%` default) volume sliders + mute toggle:
+Combines **8 pooled HTML5 / decoded WebAudio MP3 effects** (`src/assets/sfx/`), a dynamic compressor bus (`sfxCompressor`), stereo lane panning (`-1..+1`), **24+ procedural WebAudio SFX synthesizers**, and **speed-reactive adaptive background synth music** (`lobby` chill groove vs. `run` driving bass + arp), controlled by independent **Music** (`42%` default) and **SFX** (`78%` default) sliders + instant mute toggle:
 
-| Sound Key | File | Pool Size | Trigger Event |
-| :--- | :--- | :---: | :--- |
-| `start` | `src/assets/sfx/start.mp3` | `2` | Countdown finishes &amp; hero sprints onto track |
-| `orb` | `src/assets/sfx/orb.mp3` | `6` | Rapid-fire Orb collection &amp; combo streaks |
-| `lane` | `src/assets/sfx/lane.mp3` | `4` | Lane switch &amp; lobby tap hero pose |
-| `jump` | `src/assets/sfx/jump.mp3` | `3` | Ground leap &amp; Jump Shoes mid-air double-jump |
-| `slide` | `src/assets/sfx/slide.mp3` | `3` | Ground slide &amp; aerial fast-fall |
-| `transform` | `src/assets/sfx/transform.mp3` | `2` | Omnitrix Core, Power-Ups, Surge, Boss clear &amp; Orb Rush |
-| `smash` | `src/assets/sfx/smash.mp3` | `3` | Alien smash, side-graze stumble, shield break &amp; boss fire |
-| `crash` | `src/assets/sfx/crash.mp3` | `2` | Fatal collision impact |
+<table>
+  <thead>
+    <tr>
+      <th align="left">Pooled MP3 Effect</th>
+      <th align="center">Pool</th>
+      <th align="left">Trigger Event</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>start.mp3</code> (<code>start</code>)</td><td align="center"><code>2</code></td><td>Countdown finishes &amp; hero sprints out of Bellwood Station</td></tr>
+    <tr><td><code>orb.mp3</code> (<code>orb</code>)</td><td align="center"><code>6</code></td><td>Rapid-fire Orb pickup with rising pitch per combo streak</td></tr>
+    <tr><td><code>lane.mp3</code> (<code>lane</code>)</td><td align="center"><code>4</code></td><td>Stereo-panned lane swap &amp; station lobby hero tap pose</td></tr>
+    <tr><td><code>jump.mp3</code> (<code>jump</code>)</td><td align="center"><code>3</code></td><td>Ground leap &amp; high-pitched Cyber Jump Shoes double-jump</td></tr>
+    <tr><td><code>slide.mp3</code> (<code>slide</code>)</td><td align="center"><code>3</code></td><td>Ground power slide &amp; high-speed mid-air fast-fall dive</td></tr>
+    <tr><td><code>transform.mp3</code> (<code>transform</code>)</td><td align="center"><code>2</code></td><td>Omnitrix Core morphs, Surge overdrive &amp; power-ups</td></tr>
+    <tr><td><code>smash.mp3</code> (<code>smash</code>)</td><td align="center"><code>3</code></td><td>Alien obstacle shatter, side-graze stumble &amp; boss fire</td></tr>
+    <tr><td><code>crash.mp3</code> (<code>crash</code>)</td><td align="center"><code>2</code></td><td>Fatal collision impact &amp; KO shockwave</td></tr>
+  </tbody>
+</table>
 
-### Accessibility, Performance & PWA Architecture
+<details>
+<summary><strong>24+ Procedural WebAudio Spatial &amp; Event Synthesizers</strong> (<code>src/game/audio.ts</code>)</summary>
+<br />
 
-- **Graphics Quality (`Auto / High / Low`)**: `Auto` benchmarks lobby FPS for `3.0s` (`45 FPS` threshold) and steps down cleanly to `Low` (`1x` DPR, no shadows/toneMapping, `0.35x` particle density) on slower GPUs or software GL (`SwiftShader` / `llvmpipe`); honors `prefers-reduced-motion`.
-- **Touch Reachability & Tuning**: Choose `Swipe + Arrows`, `Arrows Only`, or `Swipe Only`; **One-Hand Mode** (`Split`, `Left Thumb`, or `Right Thumb`); **On-Screen Button Size** (`Compact`, `Normal`, `Large`, all `>= 44px` hit targets); **Swipe Sensitivity** (`0.60x–1.60x`); **Jump/Slide Input Buffer** (`80–260ms`); and **Haptic Vibration** toggle.
+| Procedural Method | Acoustic Signature &amp; Gameplay Feedback |
+| :--- | :--- |
+| `playHorn(pan)` | Dual-tone Bellwood express locomotive chord warning `1.35s` before oncoming `moving_train` |
+| `playTrainPassBy(pan, isMoving)` | Stereo-panned Doppler wind/rail rush as subway cars streak past adjacent lanes |
+| `playTrainRumbleTick(pan)` | Rhythmic rail joint clack while sprinting alongside or atop multi-car train roofs |
+| `playTrainSmash()` | Heavy sub-bass boom + metallic screech when **Four Arms** shatters an express train |
+| `playPowerUp(kind)` | Unique bespoke synth arpeggio / chord tailored to each of the 8 power-ups |
+| `playLaserShot(pan)` | Twin sawtooth plasma chirp fired by **Plumber Laser Blaster** shoulder cannons |
+| `playTurboPad()` / `playNearMiss(pan)` | Rising frequency turbine whoosh on Track Turbo Pads &amp; tight obstacle grazes |
+| `playMysteryBox()` / `playReward()` / `playPurchase()` | Slot roulette arpeggio, crystalline chest fanfare, and tactile shop register click |
+| `playShieldSave(kind)` | Harmonic forcefield deflection chime (Omni-Shield vs. Galvan Hoverboard) |
+| `playGhostPhase()` | Filtered phase-shift shimmer during Ectonurite Spectral Phase traversal |
+| `playStyleCombo(tier)` | Escalating harmonic chime across `ROOF TRANSFER`, `VAULT COMBO`, and `UNTOUCHABLE` |
+| `playZoneTransition()` / `playOrbRush()` | Sub-bass atmospheric swell on zone entry &amp; triumphant 3-lane Orb Rush chord |
+| `playBossWarning()` / `playBossLaser()` / `playBossDefeat()` | Pulsing siren lock-on, heavy orbital beam sweep, and boss clear bounty fanfare |
+| `playRevive()` / `playOmnitrixTimeout()` | Restorative second-chance chime &amp; Glitch Shift detuned malfunction chirp |
+| `playLand(heavy, onTrainRoof)` / `playSlamThud(heavy)` | Hollow steel thud on train rooftops vs. heavy tarmac fast-fall stomp |
+
+</details>
+
+### Accessibility, Performance &amp; PWA Architecture
+
+- **Graphics Quality (`Auto / High / Low`)**: `Auto` benchmarks lobby FPS for `3.0s` (`45 FPS` threshold) and steps down cleanly to `Low` (`1x` DPR, no shadows/toneMapping, `0.35x` particle density) on slower GPUs or software GL (`SwiftShader` / `llvmpipe`); honors `prefers-reduced-motion` (`0.15x` shake scale).
+- **Touch Reachability &amp; Tuning**: Choose `Swipe + Arrows`, `Arrows Only`, or `Swipe Only`; **One-Hand Mode** (`Split`, `Left Thumb`, or `Right Thumb`); **On-Screen Button Size** (`Compact`, `Normal`, `Large`, all `>= 44px` hit targets); **Swipe Sensitivity** (`0.60x–1.60x`); **Jump/Slide Input Buffer** (`80–260ms`); and **Haptic Vibration** toggle.
 - **Colorblind-Friendly Mode**: Switches red/green hazards, track borders &amp; warning chips to high-contrast **Okabe-Ito Blue / Orange** with geometric markers (`▲` / `●`).
 - **Focus-Trapped Modals (`useAccessibleModal.ts`)**: Keyboard `Tab` / `Shift+Tab` cycling, focus restoration on close, and `Esc` dismissal on every dialog.
 - **PWA Offline Caching (`vite.config.ts` &amp; `PwaStatus.tsx`)**: Pre-caches core app shell/JS/SFX/SVG bundles and applies `CacheFirst` runtime caching to animated GIFs, audio, and fonts, paired with in-app install prompts, iOS Safari instructions, update notifications, and an offline mode banner.
 
 ---
 
-## Controls & Interactive 3D Lobby
+## Controls, Interactive 3D Lobby & `?debug=1` Telemetry HUD
 
 <p align="center">
   <img src="./src/assets/svg/controls-hud-diagram.svg" alt="Keyboard, Mobile Swipe &amp; 3D Lobby Controls Diagram" width="88%" />
@@ -1064,7 +1256,7 @@ Combines **8 pooled HTML5/WebAudio-decoded MP3 effects** (`src/assets/sfx/`), sy
     </tr>
     <tr>
       <td align="center"><img src="./src/assets/gif/smash.gif" alt="Slide Fast-Fall GIF" width="28" height="28" /></td>
-      <td><strong>Slide / Fast-Fall</strong></td>
+      <td><strong>Classic Slide / Fast-Fall</strong></td>
       <td>Swipe Down or <code>↓</code> Touch Arrow</td>
       <td><code>↓</code> or <code>S</code></td>
     </tr>
@@ -1093,7 +1285,7 @@ Combines **8 pooled HTML5/WebAudio-decoded MP3 effects** (`src/assets/sfx/`), sy
       <td align="center"><img src="./src/assets/gif/sparkle.gif" alt="Perf Overlay GIF" width="28" height="28" /></td>
       <td><strong>Perf Overlay (Dev/QA)</strong></td>
       <td>Append <code>?debug=1</code> to URL</td>
-      <td>Shows FPS, Frame Time, Quality, DPR, Draw Calls &amp; Triangles</td>
+      <td>Shows live FPS, Frame ms, Quality, DPR, Draw Calls &amp; Triangles (<code>DebugOverlay.tsx</code>)</td>
     </tr>
   </tbody>
 </table>
@@ -1110,28 +1302,29 @@ All core gameplay constants live in `TUNING` (`src/game/RunnerEngine.ts`), `WAVE
 | `src/game/RunnerEngine.ts` | `WAVE_MIN_GAP` / `WAVE_SPEED_GAP_MULT` | `25` / `1.15` | Minimum Z spacing between obstacle waves |
 | `src/game/RunnerEngine.ts` | `FORM_DURATION` / `FORM_REVERT_INVULN_DURATION` | `9.0` / `0.75` | Mid-run Core morph length (s) &amp; post-expiry invuln grace |
 | `src/game/RunnerEngine.ts` | `GHOSTFREAK_PHASE_DURATION` / `COOLDOWN` | `1.5` / `6.5` | Equipped Ghostfreak Spectral Phase burst &amp; recharge timers (s) |
-| `src/game/RunnerEngine.ts` | `DEFAULT_JUMP_SHOES_DURATION` / `SURGE_DURATION` | `9.5` / `2.8` | Base Jump Shoes timer (s) and Omnitrix Surge duration (s) |
-| `src/game/RunnerEngine.ts` | `REVIVE_COSTS` | `[50, 100, 200]` | Wallet orb cost per revive (max `3` per run, `2.5s` invuln) |
+| `src/game/RunnerEngine.ts` | `DEFAULT_JETPACK` .. `LASER_BLASTER` | `6.5s`–`14.0s` | Base duration (s) across all 8 upgradeable power-ups |
+| `src/game/RunnerEngine.ts` | `SURGE_DURATION` / `ORB_RUSH_DURATION` | `2.8` / `5.0` | Omnitrix Surge Overdrive (s) &amp; `1,000m` Orb Rush duration (s) |
+| `src/game/RunnerEngine.ts` | `REVIVE_COSTS` / `REVIVE_INVULN_DURATION` | `[50, 100, 200]` / `2.5` | Wallet orb cost per revive (max `3` per run, `40m` clear, `0.85x` slow) |
 | `src/game/RunnerEngine.ts` | `MOVING_TRAIN_WARN_SEC` | `1.35` | Advance visual + horn warning before oncoming express |
 | `src/game/RunnerEngine.ts` | `SENTRY_BOSS_INTERVAL_DIST` / `SALVOS` | `1500` / `3` | Distance interval between Boss encounters &amp; laser salvos |
 | `src/game/RunnerEngine.ts` | `SIDE_DIZZY_DURATION` / `SIDE_DIZZY_SPEED_MULT` | `1.65` / `0.84` | Side-graze dizzy stumble duration (s) and speed multiplier |
-| `src/game/RunnerEngine.ts` | `AUTO_QUALITY_MIN_FPS` | `45` | FPS threshold for `Auto` &rarr; `Low` fallback |
+| `src/game/RunnerEngine.ts` | `AUTO_QUALITY_MIN_FPS` | `45` | FPS threshold for `Auto` &rarr; `Low` fallback after `3.0s` sample |
 | `src/game/waveGenerator.ts` | `MOVING_TRAIN_MIN_DIST` / `HIGH_WEIGHT_DIST` | `200` / `1200` | Express Train &amp; Rail Gap start (`200m`) and heavy wave ramp (`1200m`) |
 | `src/game/progression.ts` | `UPGRADE_COSTS` / `DAILY_STREAK_REWARDS` | `[90..500]` / `[20..200]` | Shop upgrade pricing and 7-day login coin payouts |
-| `src/game/settings.ts` | `DEFAULT_SETTINGS` | `music: 0.42`, `sfx: 0.78`, `buffer: 160ms` | Default audio levels, `both` controls, `normal` scale |
+| `src/game/settings.ts` | `DEFAULT_SETTINGS` | `music: 0.42`, `sfx: 0.78`, `buffer: 160ms` | Default audio levels, `swipe` controls, `1.0x` sensitivity, `normal` scale |
 
 ---
 
-## Testing, 14,000-Wave Fairness Simulator & QA Checklist
+## Testing (`68` Tests), 14,000-Wave Fairness Simulator & QA Checklist
 
-### Automated Test Suites (`65` Tests Across `6` Vitest Suites)
+### Automated Test Suites (`68` Passing Tests Across `6` Vitest Suites)
 
-- `src/game/__tests__/runnerEngine.test.ts` (**31 tests**) — Ghostfreak expiry &amp; Glitch Shift `0.75s` invulnerability grace, permanent Ghostfreak phase burst/cooldown, countdown guard on `finishAndRecordRun()`, `Time Slow` / `Hoverboard` / `Laser Blaster` power-up logic, and revive accounting.
+- `src/game/__tests__/runnerEngine.test.ts` (**33 tests**) — Fixed substepping at 20 FPS, swept lane/roof collisions, ramp-to-train-roof handoff, Shield &amp; Hoverboard Lv.3 shockwaves (preserving vaulted trains), Boss laser shield absorbs, Omnitrix overload/revive restoration, Ghostfreak expiry &amp; cooldown, fast-fall vs. grounded slide separation, re-slide count stability, Blaster beam cleanup on Jetpack/Revive/Title, and countdown guards.
 - `src/game/__tests__/progression.test.ts` (**21 tests**) — Legacy schema v1–v7 migrations, XP level-up payouts, hero/cosmetic unlocks, Lv.1–5 upgrade paths (all 8 power-ups), Welcome Pack, daily streak reset logic, seeded mission scaling, and two-tab checkpoint `tabId`/`runId` deduplication.
-- `src/game/__tests__/audio.test.ts` (**4 tests**) — Non-DOM music context safety, async `AudioContext.resume()` unlock sequencing &amp; primer cleanup, layered SFX synth accents, and instant HTMLAudio pool mute/pause enforcement.
+- `src/game/__tests__/audio.test.ts` (**5 tests**) — Non-DOM music context safety, async `AudioContext.resume()` unlock sequencing &amp; primer cleanup, layered SFX synth accents, and instant HTMLAudio pool mute/pause enforcement.
 - `src/game/__tests__/waveGenerator.test.ts` (**3 tests**) — Deterministic `hashSeed` / `Mulberry32` reproducibility and pattern generation constraints across `P0–P13` distance tiers.
 - `src/game/__tests__/leaderboard.test.ts` (**3 tests**) — Local leaderboard ranking, standard vs. daily challenge filtering, and top-entry capping.
-- `src/game/__tests__/deathAnimations.test.ts` (**3 tests**) — All `10` obstacle death causes × `4` choreographed variants (`40` sequences) plus form-specific 3D slide rigs &amp; Hoverboard limbo-carve postures.
+- `src/game/__tests__/deathAnimations.test.ts` (**3 tests**) — All `10` obstacle death causes × `4` choreographed variants (`40` sequences), unified classic feet-first reclined slide pitch/leg/head posture across all 8 bipedal forms, non-clipping clearance (`minLegY > -0.14`), kip-up recovery, and Hoverboard deck posture (`y > 0.55`).
 - `scripts/sim-waves.mjs` — Executes **`2,000` full simulated runs × `7` distance checkpoints (`14,000` waves)** verifying zero impossible 3-lane train walls, zero `rail_gap` + overhead combos, zero Z overlaps, and zero colliding pickups across `P0–P13`.
 
 ### Manual QA Checklist
@@ -1139,7 +1332,7 @@ All core gameplay constants live in `TUNING` (`src/game/RunnerEngine.ts`), `WAVE
 - [ ] **Station Lobby**: Lobby UI renders before/during Three.js boot, hero drag-rotate &amp; tap pose work, Daily Reward / Welcome Drops grant Orbs, Loadout drawer shows Hero 4-bar stats &amp; arms Boosters without deducting them if countdown is canceled.
 - [ ] **Station Badges &amp; Missions**: All 12 Station Badges display animated GIFs, smooth progress bars, and pulsing ready-to-claim glows; Daily Missions update accurately after runs.
 - [ ] **Controls &amp; Accessibility**: Swipe, Split Arrows, One-Hand Left/Right Thumb pads all respond cleanly (`>= 44px` hit targets); `Tab` / `Shift+Tab` and `Esc` trap &amp; close every modal; Colorblind mode switches red/green hazards &amp; orbs to Blue/Orange + `▲`/`●` badges.
-- [ ] **Core Gameplay**: Notifications stay compact in the upper sky without blocking the runner; Moving Train triggers `EXPRESS [L|C|R]` alert + horn (`200m+`), Rail Gaps &amp; Cryo Spike Pits can be jumped/shielded/hoverboarded, Jump Shoes grant Super-Leap + Double Jump, Ground Slides deploy plasma skid trails, Bosses rotate at `1500m+` with `>= 1` safe lane, Near-Miss `"CLOSE! +50"` and Style Trick callouts appear, Side-graze triggers dizzy bounce, Revive prompt deducts `50 -> 100 -> 200`.
+- [ ] **Core Gameplay**: Notifications stay compact in the upper sky without blocking the runner; Moving Train triggers `EXPRESS [L|C|R]` alert + horn (`200m+`), Rail Gaps &amp; Cryo Spike Pits can be jumped/shielded/hoverboarded, Jump Shoes grant Super-Leap + Double Jump, Classic Ground Slides deploy plasma skid trails without rail clipping, Bosses rotate at `1500m+` with `>= 1` safe lane, Near-Miss `"CLOSE! +50"` and Style Trick callouts appear, Side-graze triggers dizzy bounce, Revive prompt deducts `50 -> 100 -> 200`.
 - [ ] **Death Animations**: All 10 crash causes (`hover_train`, `moving_train`, `low_barrier`, `laser_gate`, `drone`, `rail_gap`, `boss_laser`, `saw_blade`, `spike_pit`, `shock_pylon`) play 4 distinct variants each (`40` sequences) with KO dizzy stars above the hero.
 - [ ] **Persistence &amp; PWA**: Top-5 Best Runs, Daily Leaderboard, 12 Badges, 9 Heroes, 12 Cosmetics, 8 Lv.1–5 Power-Up Trees, and Missions stay synced across reload and never double-count across tabs; offline mode shows `Offline Mode — Playing from cache`; `?debug=1` shows live FPS/DPR/draw calls.
 
@@ -1272,7 +1465,7 @@ npx surge dist
 npm ci                                                # Clean deterministic install
 npm run dev                                           # Start Vite dev server at http://localhost:3000
 npm run lint                                          # TypeScript strict check (tsc --noEmit)
-npm test                                              # Run all 65 Vitest unit tests across 6 test suites
+npm test                                              # Run all 68 Vitest unit tests across 6 test suites
 node --experimental-strip-types scripts/sim-waves.mjs # Run 2,000-seed wave fairness simulator (14,000 waves)
 npm run build                                         # Build production + PWA bundle into dist/
 npm run preview                                       # Preview built dist/ locally
@@ -1299,8 +1492,8 @@ npm run clean                                         # Remove dist/ and dev-dis
 ├── scripts/
 │   └── sim-waves.mjs                # 2,000-seed deterministic wave passability verifier (14,000 waves)
 ├── public/
-│   ├── _headers                     # Copied to dist/_headers for Netlify Drop caching
-│   ├── _redirects                   # Copied to dist/_redirects for Netlify Drop SPA routing
+│   ├── _headers                     # Copied to dist/_headers for Netlify Drop & Cloudflare caching
+│   ├── _redirects                   # Copied to dist/_redirects for Netlify Drop & Cloudflare SPA routing
 │   ├── icon.svg                     # Redesigned octagonal kinetic Omnitrix vector emblem
 │   ├── og-image.jpg                 # Social OpenGraph preview card (1200x630)
 │   ├── robots.txt                   # Search engine crawl directives
@@ -1318,13 +1511,13 @@ npm run clean                                         # Remove dist/ and dev-dis
     │   └── useAccessibleModal.ts    # Focus trap, focus restore & Escape key handler
     ├── assets/
     │   ├── gif/                     # 27 animated hero, power-up, booster & station badge GIFs
-    │   ├── images/                  # Key art & gameplay showcase renders
+    │   ├── images/                  # 7 key art & concept showcase renders
     │   ├── sfx/                     # 8 pooled MP3 sound effects
     │   └── svg/                     # 22 SVGs: station sign, trains, 4 bosses, 5 zones, 4 heroes & schematics
     └── game/
         ├── RunnerEngine.ts          # Main loop, 5 zones, swept collision, slide camera/sparks, 4 bosses, glitch shifts
         ├── waveGenerator.ts         # Fair wave builder (P0-P13), Mulberry32 PRNG, Express Trains, Traps & Rail Gaps
-        ├── characterModels.ts       # All 9 articulated 3D heroes + 8 power-up rigs + slideRig + 10x4 KO death rigs
+        ├── characterModels.ts       # All 9 articulated 3D heroes + 8 power-up rigs + classic slide + 10x4 KO death rigs
         ├── worldBuilder.ts          # Station lobby, 4 express train designs, 4 bosses, weather & particle pools
         ├── progression.ts           # Economy, 9 heroes, 8 Lv.1-5 perk trees, 12 cosmetics, 12 badges, missions, two-tab sync
         ├── leaderboard.ts           # LeaderboardProvider interface + LocalLeaderboardProvider (Standard/Daily)
@@ -1332,23 +1525,24 @@ npm run clean                                         # Remove dist/ and dev-dis
         ├── settings.ts              # Audio, graphics quality, control mode, sensitivity, buffer & colorblind
         ├── materials.ts             # Procedural CanvasTextures, PBR materials & Okabe-Ito colorblind palette
         ├── svgAssets.ts             # 12 inline SVGs & SVG-to-CanvasTexture helpers
-        ├── audio.ts                 # Pooled MP3 SFX, horn pitch, mute enforcement & WebAudio dynamic music loops
+        ├── audio.ts                 # Pooled MP3 SFX, 24+ WebAudio synth FX & dynamic music loops
         └── __tests__/
-            ├── audio.test.ts        # Audio unlock, primer cleanup, synth accents & mute enforcement tests
-            ├── deathAnimations.test.ts # 10x4 death sequences & form-specific 3D slide choreography tests
-            ├── leaderboard.test.ts  # Leaderboard ranking & daily mode filter tests
-            ├── progression.test.ts  # Economy, upgrades, migrations & two-tab checkpoint tests
-            ├── runnerEngine.test.ts # Engine invuln grace, Ghostfreak cooldown, power-ups & countdown guards
-            └── waveGenerator.test.ts# Seeded PRNG & P0-P13 wave fairness constraint tests
+            ├── audio.test.ts        # Audio unlock, primer cleanup, synth accents & mute enforcement tests (5)
+            ├── deathAnimations.test.ts # 10x4 death sequences & classic 3D slide choreography tests (3)
+            ├── leaderboard.test.ts  # Leaderboard ranking & daily mode filter tests (3)
+            ├── progression.test.ts  # Economy, upgrades, migrations & two-tab checkpoint tests (21)
+            ├── runnerEngine.test.ts # Engine invuln grace, shockwaves, Blaster cleanup, Ghostfreak cooldown (33)
+            └── waveGenerator.test.ts# Seeded PRNG & P0-P13 wave fairness constraint tests (3)
 ```
 
 ---
 
-## Troubleshooting & Browser Support
+## Troubleshooting, Browser Support & Performance Tuning
 
-- **WebGL Unavailable or Low FPS**: Requires a WebGL2-capable browser (Chrome/Edge/Firefox/Safari 15+). When running under software rendering (`SwiftShader` / `llvmpipe`) or below `45 FPS` in `Auto` mode, the engine automatically steps down to `Low` quality. You can also switch **Graphics Quality &rarr; Low** manually in Settings (reloading disables WebGL antialiasing if needed).
+- **WebGL Unavailable or Low FPS**: Requires a WebGL2-capable browser (Chrome/Edge/Firefox/Safari 15+). When running under software rendering (`SwiftShader` / `llvmpipe`) or below `45 FPS` in `Auto` mode, the engine automatically steps down to `Low` quality (`1x` DPR, shadows disabled, `0.35x` particle spawn density). You can also switch **Graphics Quality &rarr; Low** manually in Settings (reloading disables WebGL antialiasing if needed).
 - **Private Browsing / Restricted Storage**: If browser `localStorage` throws quota or security errors, `src/game/storage.ts` transparently activates an in-memory session store and emits a single non-blocking notice banner so runs continue uninterrupted.
-- **No Audio on First Click**: Browsers suspend WebAudio until the first pointer/key gesture; `soundManager.unlock()` binds capture listeners automatically on the first tap or keystroke.
+- **No Audio on First Click**: Browsers suspend WebAudio until the first pointer/key gesture; `soundManager.unlock()` binds capture listeners automatically on the first tap or keystroke and decodes all 8 MP3 pools asynchronously.
+- **Inspecting Live Draw Calls &amp; Frame Budgets**: Append `?debug=1` to any dev or production URL to toggle `DebugOverlay.tsx` and watch real-time FPS, frame time ms, active DPR, quality tier, draw calls, and scene triangles.
 
 ---
 
